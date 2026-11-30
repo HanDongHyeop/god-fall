@@ -1,6 +1,7 @@
 /* 판 밖 성장: 저장, 장비·슬롯·합성·뽑기·신·재능·임무, 능력치 계산. 화면 코드 없음 */
 'use strict';
 const SAVE_KEY = 'gf_save_v1';
+const SAVE_BACKUP_KEY = 'gf_save_v1_bak';
 const Meta = {
   s: null,
   fresh() {
@@ -24,7 +25,10 @@ const Meta = {
     };
   },
   load() {
-    try { const t = localStorage.getItem(SAVE_KEY); if (t) { const o = JSON.parse(t); if (o && o.v === 1) { const old = !o.weapons, oldG = o.gradeV !== 2; this.s = Object.assign(this.fresh(), o, { bestV: o.bestV || 0 }); this.migrate(old, oldG); this.tick(); return; } } } catch (e) {}
+    const valid = t => { try { const o = JSON.parse(t); return o && o.v === 1 ? o : null; } catch (e) { return null; } };
+    let o = null; try { o = valid(localStorage.getItem(SAVE_KEY)); } catch (e) {}
+    if (!o) { try { o = valid(localStorage.getItem(SAVE_BACKUP_KEY)); } catch (e) {} }
+    if (o) { const old = !o.weapons, oldG = o.gradeV !== 2; this.s = Object.assign(this.fresh(), o, { bestV: o.bestV || 0 }); this.migrate(old, oldG); this.tick(); return; }
     this.s = this.fresh(); this.isNew = true;   // v38 저장이 없던 새 계정(첫 플레이 흐름을 켤지 ui.js가 정한다)
   },
   /* 예전 저장(별 0~8)을 레벨 1~4로 옮긴다. 참고 영상의 2·5·8성 = 능력 Lv.2·3·4 */
@@ -45,7 +49,7 @@ const Meta = {
     for (const g of Object.values(s.gods)) if (g.level === undefined) { const a = g.star || 0; g.level = 1 + (a >= 2) + (a >= 5) + (a >= 8); delete g.star; }
     for (const k of Object.keys(s.slotLv)) s.slotLv[k] = Math.min(LV_MAX, s.slotLv[k]);
   },
-  save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.s)); } catch (e) {} },
+  save() { try { const next = JSON.stringify(this.s), prev = localStorage.getItem(SAVE_KEY); if (prev) { try { const p = JSON.parse(prev); if (p && p.v === 1) localStorage.setItem(SAVE_BACKUP_KEY, prev); } catch (e) {} } localStorage.setItem(SAVE_KEY, next); } catch (e) {} },
   reset() { this.s = this.fresh(); this.save(); },
   /* 시간 흐름: 에너지 회복, 하루 초기화 */
   tick() {

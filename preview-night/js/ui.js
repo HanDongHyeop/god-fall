@@ -35,9 +35,13 @@ const UI = {
   boot() {
     Meta.tick();
     sfx.muted = !!Meta.s.opt.mute;
+    sfx.bgmVol = Meta.s.opt.bgmVol == null ? (Meta.s.opt.bgm === false ? 0 : .34) : Meta.s.opt.bgmVol;
+    sfx.sfxVol = Meta.s.opt.sfxVol == null ? .5 : Meta.s.opt.sfxVol;
     this.chapterView = Meta.s.chapter;
     this.buildNav(); this.warm(); this.go('battle');
     $('tver').textContent = verText();   // v38.1 타이틀 아래 빌드 표시(폰에 새 버전이 들어왔는지 눈으로 확인)
+    $('tver').hidden = !!window.GF_RELEASE_MODE;
+    document.body.classList.toggle('release-mode', !!window.GF_RELEASE_MODE);
     const dev = /[?&]dev=1/.test(location.search);
     if (dev) { $('gear').style.display = 'block'; }
     $('pause').onclick = () => this.pause();
@@ -252,6 +256,7 @@ const UI = {
     return true;
   },
   showResult(r, rw) {
+    if (rw.cleared && typeof GFLog === 'function') GFLog('챕터 클리어', `챕터 ${r.chapter + 1}`);
     $('pause').classList.remove('on');
     const items = rw.drops.map(it => itemTile(it, 'mini', 'div')).join('');
     const sc = Object.keys(rw.scrolls).map(k => `<div class="cu"><img src="${uiIcon('cur_scroll')}" alt=""><img class="mini" style="inset:auto;left:-6%;top:-6%;width:44%;height:44%" src="${uiIcon(k === 'weapon' ? 'w_' + Meta.s.god : k + '_a')}" alt=""><b class="oL">${rw.scrolls[k]}</b></div>`).join('');
@@ -596,10 +601,29 @@ const UI = {
     el.onclick = e => { const b = e.target.closest('[data-t]'); const p0 = Meta.power(); if (b && !b.disabled && Meta.talentUp(b.dataset.t)) { sfx.upgrade(); this.render(); powerPill(p0, Meta.power()); } };
   },
   settings() {
-    this.popup(`<div class="card-pop" style="--c:#a2622a;--d:#5e3414"><div class="hd">설정</div><button class="x" data-close>✕</button><div class="ip-acts"><button class="btn blue" id="stMute">소리 ${sfx.muted ? '켜기' : '끄기'}</button></div><div class="ip-acts"><button class="btn blue" id="stIntro">인트로 다시 보기</button></div><div class="ip-acts"><button class="btn blue" id="stTut">튜토리얼 다시 하기</button></div><div class="ip-acts"><button class="btn red" id="stReset">처음부터 다시</button></div><div class="note">GOD FALL 개발판 ${verText()}. 저장은 이 브라우저에 됩니다.</div></div>`);
+    const o = Meta.s.opt, legacy = o.bgmVol == null;
+    // v68 음량 막대는 '기본 = 100%'로 보인다(0~150%). 저장은 실제 크기(배경음 기본 .34 · 효과음 기본 .5)
+    const DEF = { stBgm: .34, stSfx: .5 }, pct = (id, v) => Math.round(v / DEF[id] * 10) * 10;
+    const range = (id, label, v) => `<label class="st-range">${label}<input id="${id}" type="range" min="0" max="150" step="10" value="${pct(id, v)}"><b id="${id}v">${pct(id, v)}%</b></label>`;
+    const enc = t => btoa(unescape(encodeURIComponent(t))), dec = t => decodeURIComponent(escape(atob(t.trim())));
+    this.popup(`<div class="card-pop st-pop" style="--c:#a2622a;--d:#5e3414"><div class="hd">설정</div><button class="x" data-close>✕</button><div class="st-scroll">${range('stBgm','배경음',legacy ? (o.bgm === false || o.mute ? 0 : .34) : o.bgmVol)}${range('stSfx','효과음',legacy && o.mute ? 0 : (o.sfxVol == null ? .5 : o.sfxVol))}<label class="st-vib"><input id="stVib" type="checkbox" ${o.vibrate === false ? '' : 'checked'}> 진동 켜기</label><div class="ip-acts"><button class="btn blue" id="stMute">소리 ${sfx.muted ? '켜기' : '끄기'}</button></div><div class="ip-acts"><button class="btn blue" id="stCopy">저장 코드 복사</button><button class="btn blue" id="stPaste">저장 코드 붙여넣기</button></div><div class="st-paste" id="stPasteBox" hidden><textarea id="stCode" rows="3" placeholder="복사해 둔 저장 코드를 여기에 붙여넣으세요" spellcheck="false"></textarea><div class="ip-acts"><button class="btn red" id="stApply">이 코드로 바꾸기</button></div></div><div class="ip-acts"><button class="btn blue" id="stLog">기록 복사</button></div><div class="ip-acts"><button class="btn blue" id="stIntro">인트로 다시 보기</button></div><div class="ip-acts"><button class="btn blue" id="stTut">튜토리얼 다시 하기</button></div><div class="ip-acts"><button class="btn red" id="stReset">처음부터 다시</button></div><div class="note">GOD FALL${window.GF_RELEASE_MODE ? '' : ` 개발판 ${verText()}`}. 저장은 이 브라우저에 됩니다.</div></div></div>`);
     $('stIntro').onclick = () => { this.closePop(); Intro.play(() => {}); };
     $('stTut').onclick = () => { this.closePop(); $('lobby').classList.remove('on'); sfx.init(); startTutorial({ chapter: 0, replay: true }); };   // v38.1 예전 계정도 튜토리얼을 볼 수 있게
     $('stMute').onclick = e => { sfx.setMute(!sfx.muted); e.target.textContent = `소리 ${sfx.muted ? '켜기' : '끄기'}`; };
+    const update = () => { sfx.setVolumes(+$('stBgm').value / 100 * DEF.stBgm, +$('stSfx').value / 100 * DEF.stSfx); $('stBgmv').textContent = $('stBgm').value + '%'; $('stSfxv').textContent = $('stSfx').value + '%'; $('stMute').textContent = '소리 끄기'; };
+    $('stBgm').oninput = $('stSfx').oninput = update;
+    $('stVib').onchange = e => { Meta.s.opt.vibrate = e.target.checked; Meta.save(); };
+    $('stCopy').onclick = async () => { try { await navigator.clipboard.writeText(enc(JSON.stringify(Meta.s))); this.toast('저장 코드를 복사했습니다'); } catch (e) { this.toast('복사할 수 없습니다'); } };
+    // v68 저장 코드 붙여넣기: 브라우저 입력창(prompt) 대신 설정 창 안 입력칸 + 두 번 눌러 확인(처음부터 다시와 같은 방식).
+    //   새로 고칠 때 beforeunload 자동 저장이 옛 상태로 덮어쓰지 않게 Meta.s를 먼저 바꾸고 저장한 뒤 다시 연다(옮기기 · 이전 처리는 다시 열 때 load()가 한다)
+    $('stPaste').onclick = () => { const b = $('stPasteBox'); b.hidden = !b.hidden; if (!b.hidden) { $('stCode').value = ''; $('stCode').focus(); } };
+    $('stApply').onclick = e => {
+      let v = null; try { v = JSON.parse(dec($('stCode').value)); } catch (er) {}
+      if (!v || v.v !== 1) { this.toast('저장 코드가 올바르지 않습니다'); e.target.dataset.k = ''; e.target.textContent = '이 코드로 바꾸기'; return; }
+      if (!e.target.dataset.k) { e.target.dataset.k = 1; e.target.textContent = '한 번 더 누르면 지금 저장이 바뀝니다'; return; }
+      Meta.s = v; Meta.save(); location.reload();
+    };
+    $('stLog').onclick = async () => { try { await navigator.clipboard.writeText(localStorage.getItem('gf_log_v1') || ''); this.toast('기록을 복사했습니다'); } catch (e) { this.toast('복사할 수 없습니다'); } };
     $('stReset').onclick = e => { if (e.target.dataset.k) { Meta.reset(); this.closePop(); this.go('battle'); this.toast('처음부터 시작합니다'); } else { e.target.dataset.k = 1; e.target.textContent = '한 번 더 누르면 지워집니다'; } };
   },
 };

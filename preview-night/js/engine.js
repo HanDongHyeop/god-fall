@@ -66,23 +66,23 @@ const FONT = '"Jua","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-
 
 /* ───── 소리: Web Audio 합성. 타격감의 절반이라 프로토타입부터 넣는다 ───── */
 const sfx = {
-  ctx: null, master: null, muted: false, last: {},
+  ctx: null, master: null, muted: false, last: {}, bgmVol: .34, sfxVol: .5,
   init() {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
     try {
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-      this.ctx = new AC(); this.master = this.ctx.createGain(); this.master.gain.value = .5; const lim = this.ctx.createDynamicsCompressor(); lim.threshold.value = -9; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = .003; lim.release.value = .12; const soft = this.ctx.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.value = 7000; soft.Q.value = .5; this.master.connect(soft); soft.connect(lim); lim.connect(this.ctx.destination); this.loadPack();
+      this.ctx = new AC(); this.master = this.ctx.createGain(); this.master.gain.value = this.sfxVol;   /* v68 효과음 음량 = master(기본 .5 = 예전과 같음) */ const lim = this.ctx.createDynamicsCompressor(); lim.threshold.value = -9; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = .003; lim.release.value = .12; const soft = this.ctx.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.value = 7000; soft.Q.value = .5; this.master.connect(soft); soft.connect(lim); lim.connect(this.ctx.destination); this.loadPack();
     } catch (e) { this.ctx = null; }
   },
   tone(type, f0, f1, dur, vol = .3, delay = 0) {
-    if (!this.ctx || this.muted) return;
+    if (!this.ctx || this.muted || !this.sfxVol) return;
     const t = this.ctx.currentTime + delay, o = this.ctx.createOscillator(), g = this.ctx.createGain();
     o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
     o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + .02);
   },
   noise(dur, vol = .3, cut = 2000, delay = 0) {
-    if (!this.ctx || this.muted) return;
+    if (!this.ctx || this.muted || !this.sfxVol) return;
     const c = this.ctx, n = Math.floor(c.sampleRate * dur), b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0);
     for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
     const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime + delay;
@@ -133,9 +133,11 @@ const sfx = {
   drum(i) { this.tone('triangle', 90 + i * 14, 60 + i * 10, .12, .3); this.noise(.06, .18, 900 + i * 260); },
   // 등급이 오를 때: 단계가 높을수록 높고 길고 화려하다
   cardUp(s) { this.tone('triangle', 420 + s * 180, 900 + s * 320, .16 + s * .05, .22); this.tone('sine', 840 + s * 360, 1700 + s * 500, .1 + s * .06, .12); this.noise(.12 + s * .05, .1 + s * .04, 4200 + s * 900); if (s === 3) this.tone('square', 1320, 2640, .35, .08); },
-  setMute(m) { this.muted = m; if (typeof Meta !== 'undefined') { Meta.s.opt.mute = m; Meta.save(); } if (this.bgmGain) { const g = this.bgmGain.gain; if (this.ctx && g.cancelScheduledValues) g.cancelScheduledValues(this.ctx.currentTime); g.value = this.bgmLevel(); } if (this.bgmEl) this.bgmEl.volume = this.bgmLevel(); },
+  setMute(m) { this.muted = m; if (typeof Meta !== 'undefined') { Meta.s.opt.mute = m; Meta.save(); } this.updateVolumes(); },
+  setVolumes(bgm, sfxv) { this.bgmVol = Math.max(0, Math.min(1, bgm)); this.sfxVol = Math.max(0, Math.min(1, sfxv)); this.muted = false; this.updateVolumes(); if (typeof Meta !== 'undefined') { Meta.s.opt.bgmVol = this.bgmVol; Meta.s.opt.sfxVol = this.sfxVol; Meta.s.opt.mute = false; Meta.save(); } },
+  updateVolumes() { if (this.master) this.master.gain.value = this.sfxVol; const v = this.bgmLevel(); if (this.bgmGain) { const g = this.bgmGain.gain; if (this.ctx && g.cancelScheduledValues) g.cancelScheduledValues(this.ctx.currentTime); g.value = v; } if (this.bgmEl) this.bgmEl.volume = v; },
   /* v57 배경음 크기: 평소 .34, 카드 · 결과 · 일시정지 창이 떠 있는 동안(duck) 절반, 소리 끄기면 0 */
-  bgmLevel() { return this.muted ? 0 : this._duck ? .17 : .34; },
+  bgmLevel() { return this.muted ? 0 : this.bgmVol * (this._duck ? .5 : 1); },
   duck(on) {
     on = !!on; if (on === !!this._duck) return; this._duck = on; const v = this.bgmLevel();
     if (this.bgmGain && this.ctx) { const g = this.bgmGain.gain, t = this.ctx.currentTime; try { g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(v, t + .3); } catch (e) { g.value = v; } }
@@ -207,7 +209,7 @@ Object.assign(sfx, {
   },
   play(k, vol = 1, rate = 1, delay = 0) {
     const b = this.buf[k]; if (!b) return false;
-    if (!this.ctx || this.muted) return true;
+    if (!this.ctx || this.muted || !this.sfxVol) return true;
     if (this.voices >= 10) return true;
     const c = this.ctx, s = c.createBufferSource(), g = c.createGain(), t = c.currentTime + delay;
     s.buffer = b; s.playbackRate.value = rate * (.97 + Math.random() * .06); g.gain.value = vol;

@@ -3,14 +3,17 @@
 'use strict';
 (() => {
   const KEY = 'gf_debug', stage = document.getElementById('stage');
-  let god = false, again = 0, eel = false, combo = '';
-  try { const d = JSON.parse(localStorage.getItem(KEY) || '{}'); god = !!d.god; eel = !!d.eel; combo = d.combo === 'endless' ? 'endless' : ''; } catch (e) {}
-  const keep = () => { try { localStorage.setItem(KEY, JSON.stringify({ god, eel, combo })); } catch (e) {} };
+  if (window.GF_RELEASE_MODE || window.GF_SHOW_DEBUG === false) { const b = document.getElementById('gfDebugBtn'); if (b) b.hidden = true; return; }   // v68 N02 출시 모습이면 디버그를 만들지 않는다
+  let god = false, again = 0, eel = false, combo = '', read = '';
+  try { const d = JSON.parse(localStorage.getItem(KEY) || '{}'); god = !!d.god; eel = !!d.eel; combo = d.combo === 'endless' ? 'endless' : ''; read = READ_MODES.includes(d.read) ? d.read : ''; } catch (e) {}
+  const keep = () => { try { localStorage.setItem(KEY, JSON.stringify({ god, eel, combo, read })); } catch (e) {} };
   const setGod = v => { god = v; game.god = v; keep(); btn.classList.toggle('god', v); btn.textContent = v ? '무적 ON' : '디버그'; };
   /* v43 뱀장어(심연의 장어) 모드 열기 · 잠그기: 조건(챕터 3 클리어) 없이 [도전]에서 바로 해 볼 수 있게. 저장은 건드리지 않고 이 기기의 디버그 기억에만 둔다 → 잠그면 원래 조건대로 */
   const setEel = v => { eel = v; window.__dbgMode = { eel: v }; keep(); };
   // v56 콤보 규칙 A/B: '' = 지금 규칙(5콤보에서 신성 폭주, 폭주 중엔 안 셈), 'endless' = 끝없는 콤보(skills.js comboEndless). 이 기기의 디버그 기억에만 남는다
   const setCombo = v => { combo = v === 'endless' ? 'endless' : ''; window.__comboRule = combo; keep(); };
+  // v68 N08 판 읽기 쉽게 A/B(render.js readMode): '' 지금 · 'rim' 괴물 밝은 윤곽 · 'red' + 밟으면 안 되는 괴물 붉은 윤곽 · 'dim' + 배경 한 단계 어둡게. 기본은 지금 그대로
+  const setRead = v => { read = READ_MODES.includes(v) ? v : ''; window.__readMode = read; keep(); };
 
   const btn = document.createElement('button'); btn.id = 'dbgBtn'; btn.setAttribute('aria-label', '디버그');
   const panel = document.createElement('div'); panel.id = 'dbg';
@@ -65,6 +68,7 @@
       ${Array.from({ length: CHAPTERS }, (_, c) => `<div class="dr"><span>챕터 ${c + 1} · ${chapterInfo(c).name}</span>${b(`go:${c}:${W(c, 'fight')}`, '1판')}${b(`go:${c}:${W(c, 'rest')}`, '휴식 1')}${b(`go:${c}:${W(c, 'mid')}`, '중간 보스 판')}${b(`go:${c}:${W(c, 'rest', 2)}`, '휴식 2')}${b(`go:${c}:${W(c, 'fight', 5)}`, '8판')}${b(`go:${c}:${W(c, 'boss')}`, '보스')}${b(`mini:${c}`, '함정 방')}</div>`).join('')}
       <div class="dr">${b('chOpen', '챕터 전부 열기')}${b('chLock', '챕터 잠그기')}</div>
       <h5>콤보 규칙 비교(A/B) · 지금: ${combo ? '끝없이' : '지금 규칙'}</h5><div class="dr">${b('combo:', '지금 규칙', combo ? '' : 'on')}${b('combo:endless', '끝없이', combo ? 'on' : '')}</div><div style="font-size:.82em;line-height:1.5;opacity:.85">지금 규칙 = 5번 밟으면 신성 폭주, 폭주 중에는 세지 않음<br>끝없이 = 땅에 닿을 때까지 계속 셈 · 5콤보를 더 채울 때마다 폭주 시간 다시 가득 · 착지하면 콤보만큼 파편(15콤보부터 체력도)</div>
+      <h5>판 읽기 쉽게 비교(A/B) · 지금: ${READ_NAME[read]}</h5><div class="dr">${READ_MODES.map(m => b('read:' + m, READ_NAME[m], read === m ? 'on' : '')).join('')}</div><div style="font-size:.82em;line-height:1.5;opacity:.85">한 번에 한 가지씩 더해진다: 윤곽 = 모든 괴물 둘레에 흰 빛 → 가시 빨강 = 밟으면 다치는 괴물(가시 · 거머리 · 그림자 등)만 붉은 빛 → 배경 어둡게 = 뒤 배경만 한 단계 어둡게(괴물 · 발판은 그대로)</div>
       <h5>도전 모드</h5><div class="dr"><span>뱀장어(심연의 장어) · ${eel ? '디버그로 열림(횟수 제한 없음)' : Meta.clearedN() >= MODES.eel.open ? '원래 조건으로 열려 있음' : `잠김(챕터 ${MODES.eel.open} 클리어 필요)`}</span>${eel ? b('eel:0', '뱀장어 모드 잠그기', 'no') : b('eel:1', '뱀장어 모드 열기', 'on')}</div>
       <h5>재화</h5><div class="dr">${b('gold+', '골드 +10만')}${b('gem+', '보석 +1만')}${b('en', '에너지 채우기')}${b('sc+', '스크롤 전부 +100')}${b('cur0', '재화 전부 0', 'no')}</div>
       <h5>캐릭터</h5>${gods}
@@ -84,6 +88,7 @@
     if (k === 'tutOff') { delete s.ftue; Guide.stop(); }
     if (k === 'god') setGod(!god);
     else if (k === 'combo') { setCombo(x || ''); say(combo ? '콤보 규칙: 끝없이(땅에 닿을 때까지 계속 셈)' : '콤보 규칙: 지금 규칙으로 돌아왔습니다'); }
+    else if (k === 'read') { setRead(x || ''); say('판 읽기 쉽게: ' + READ_NAME[read]); }
     else if (k === 'eel') { setEel(x === '1'); say(eel ? '뱀장어 모드를 열었습니다: 전투 탭의 [도전]에서 시작' : '뱀장어 모드를 원래 조건으로 되돌렸습니다'); }
     else if (k === 'next') { if (game.isBossWave && game.boss) game.boss = null; game.room = null; game.saved = null; game.minis = null; document.getElementById('mPause').classList.remove('on'); resume = null; panel.classList.remove('on'); nextWave(); return; }
     else if (k === 'kill') { setGod(false); panel.classList.remove('on'); resume = null; game.state = 'play'; game.hitStop = 0; game.p.hp = 0; gameOver(); return; }
@@ -113,6 +118,6 @@
   }
   btn.onclick = () => { sfx.tap(); open(); };
   panel.onclick = e => { const t = e.target.closest('[data-a]'); if (t && !t.disabled) { sfx.tap(); act(t.dataset.a); } };
-  setGod(god); setEel(eel); setCombo(combo);
-  window.GF.debug = { open, close, act, setGod, setEel, setCombo };
+  setGod(god); setEel(eel); setCombo(combo); setRead(read);
+  window.GF.debug = { open, close, act, setGod, setEel, setCombo, setRead };
 })();

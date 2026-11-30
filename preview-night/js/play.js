@@ -35,7 +35,7 @@ const sectorOf = w => chapterOf(w) + 1;
 const isBossWave = w => STAGE_PLAN[stageOf(w) - 1] === 'boss';
 const isRestWave = w => STAGE_PLAN[stageOf(w) - 1] === 'rest';
 const isMidWave = w => STAGE_PLAN[stageOf(w) - 1] === 'mid';
-const vibrate = n => { try { if (navigator.vibrate) navigator.vibrate(n); } catch (e) {} };
+const vibrate = n => { try { if (Meta.s.opt.vibrate !== false && navigator.vibrate) navigator.vibrate(n); } catch (e) {} };
 
 function runStats() {
   const st = Meta.stats(game.godId);
@@ -59,6 +59,7 @@ function startRun(opt = {}) {
   sfx.init();
   const g = game;
   g.godId = opt.god || Meta.s.god; g.chapter = opt.chapter !== undefined ? opt.chapter : Meta.s.chapter;
+  if (typeof GFLog === 'function') GFLog('판 시작', `챕터 ${g.chapter + 1}, 판 ${opt.wave || (1 + g.chapter * STAGES)}`);
   loadGod(g.godId);
   const st = runStats();
   g.p = newPlayer();
@@ -404,6 +405,8 @@ function revive() {
   input.clearAll(); input.blockUntil = performance.now() + 200; sfx.reward(); vibrate(30);
 }
 function finishRun(gaveUp) {
+  if (typeof GFLog === 'function') GFLog('판 끝', `챕터 ${game.chapter + 1}, 판 ${stageOf(game.wave)}, ${gaveUp ? '포기' : game.p && game.p.hp > 0 ? '생존' : '사망'}`);
+  if (!gaveUp && game.p && game.p.hp <= 0 && typeof GFLog === 'function') GFLog('사망', `판 ${game.wave}`);
   const g = game;
   if (g.mode) { modeFinish(gaveUp); return; }   // v42 도전 모드는 점수로 정산한다(modes.js)
   g.state = 'result';
