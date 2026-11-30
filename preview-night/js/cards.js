@@ -113,7 +113,9 @@ function pityUp(boost) {
   const h = pt.hero >= P.after ? (pt.hero - P.after + 1) * P.hero : 0, l = (!P.specialLegendOnly || boost) && pt.legend >= P.after ? (pt.legend - P.after + 1) * P.legend : 0;
   return [0, h + l * .5, l];
 }
-function cardUpNow(boost) { const n = Meta.clearedN(), e = CARD_EARLY.find(x => n < x[0]), b = boost ? CARD_UP.boost : CARD_UP.base; return e ? b.map((v, i) => Math.max(v, e[1][i])) : b; }
+function cardUpNow(boost, clearedN = Meta.clearedN()) { const e = CARD_EARLY.find(x => clearedN < x[0]), b = boost ? CARD_UP.boost : CARD_UP.base; return e ? b.map((v, i) => Math.max(v, e[1][i])) : b; }
+// v68 N20 확률 정보: 카드 한 장이 각 등급(일반 · 희귀 · 영웅 · 전설)이 될 확률(연속 보정 · 첫 판 예외는 빼고, rollTier와 같은 사다리)
+function cardTierOdds(boost, clearedN = Meta.clearedN(), firstRun = false) { const up = cardUpNow(boost, clearedN), cap = firstRun ? 2 : 3, p = [0, 0, 0, 0]; let reach = 1; for (let t = 0; t < cap; t++) { p[t] = reach * (1 - up[t]); reach *= up[t]; } p[cap] = reach; return p; }
 function rollTier(boost, from = 0, pity) { const up = cardUpNow(boost), cap = game.firstRun ? 2 : 3; let t = from; while (t < cap && Math.random() < up[t] + (pity ? pity[t] : 0)) t++; return t; }   // v39 첫 판은 영웅까지(전설은 첫 카드 창의 확정 1장뿐)
 /* pool에서 t등급 카드를 하나 뽑아 뺀다. 그 등급이 비었으면 한 칸씩 내려가며 찾고, 그래도 없으면 위로 찾는다.
    v32: 같은 등급 안에서는 무게(CARD_W, 카드의 w)대로 뽑는다. 유도탄 묶음(seek)은 다른 카드보다 잘 나온다(일반·희귀·영웅 1.2, 전설 1.08) */

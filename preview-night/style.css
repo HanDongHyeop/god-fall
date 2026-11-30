@@ -958,6 +958,11 @@ img { display: block; -webkit-user-drag: none; }
 #stage .st-pop .st-vib input { accent-color: var(--ac); }
 #stage .st-paste textarea { color: var(--i1); background: var(--p3); border: calc(var(--u) * .3) solid var(--ln); border-radius: var(--rad); }
 #stage .st-paste textarea::placeholder { color: var(--i3); }
+#stage .odds-row { background: var(--p2); border-radius: var(--rad); }
+#stage .odds-row b { color: var(--i1); }
+#stage .odds-row small, #stage .odds-note { color: var(--i3); }
+#stage .odds-cells i { color: var(--i2); }
+#stage .odds-pop h4 { color: var(--ac); }
 /* UI 풍:끝 */
 
 /* 설정 창: 모바일 화면 안에서 내용만 스크롤 */
@@ -969,3 +974,13 @@ img { display: block; -webkit-user-drag: none; }
 #stage .st-pop .ip-acts { margin: calc(var(--u) * 1.2) 0; }
 #stage .st-paste textarea { display: block; width: 100%; box-sizing: border-box; font: inherit; font-size: calc(var(--u) * 3.2); line-height: 1.4; padding: calc(var(--u) * 1.6); resize: none; word-break: break-all; }
 #stage .st-paste[hidden] { display: none; }
+/* v68 N20 확률 정보 창: 내용만 스크롤 */
+#stage .odds-pop { max-height: min(92%, 780px); }
+#stage .odds-scroll { overflow-y: auto; min-height: 0; padding: calc(var(--u) * 1) 0 calc(var(--u) * 2); }
+#stage .odds-pop h4 { margin: calc(var(--u) * 2.6) 0 calc(var(--u) * 1.2); font-size: calc(var(--u) * 3.6); font-weight: 400; }
+#stage .odds-row { margin: calc(var(--u) * 1.2) 0; padding: calc(var(--u) * 1.6) calc(var(--u) * 2.2); }
+#stage .odds-row b { display: block; font-size: calc(var(--u) * 3.3); font-weight: 400; }
+#stage .odds-cells { display: flex; flex-wrap: wrap; gap: calc(var(--u) * .6) calc(var(--u) * 2.6); margin-top: calc(var(--u) * .8); font-size: calc(var(--u) * 3.3); }
+#stage .odds-cells i { font-style: normal; margin-right: calc(var(--u) * .8); }
+#stage .odds-row small { display: block; margin-top: calc(var(--u) * .6); font-size: calc(var(--u) * 2.8); line-height: 1.35; }
+#stage .odds-note { margin: calc(var(--u) * 2) 0 0; font-size: calc(var(--u) * 2.8); line-height: 1.45; word-break: keep-all; }

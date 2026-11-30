@@ -600,13 +600,27 @@ const UI = {
     setHTML(el, `<div class="scroll"><div class="h2 oL" style="padding:calc(var(--u)*3) calc(var(--u)*3) 0">재능: 골드로 영구히 강해집니다</div><div class="tal">${TALENTS.map(t => { const l = s.talent[t.id] || 0, mx = l >= t.max, c = t.cost(l); return `<div class="tc"><img src="${uiIcon(t.icon)}" alt=""><div class="nm oL">${t.name}</div><div class="lvv">Lv.${l} / ${t.max}</div><div class="dsc">${t.desc}</div><button class="btn green" data-t="${t.id}" ${mx || s.gold < c ? 'disabled' : ''}><span class="pr oL">${mx ? '최대' : `<img src="${uiIcon('cur_gold')}" alt="">${fmt(c)}`}</span></button></div>`; }).join('')}</div></div>`);
     el.onclick = e => { const b = e.target.closest('[data-t]'); const p0 = Meta.power(); if (b && !b.disabled && Meta.talentUp(b.dataset.t)) { sfx.upgrade(); this.render(); powerPill(p0, Meta.power()); } };
   },
+  /* v68 N20 확률 정보(한국 출시 때 확률형 상품 확률 공개). 숫자는 모두 코드의 실제 값에서 계산한다(data.js CHESTS · GOD_CHEST · CARD_UP · CARD_EARLY · CARD_PITY,
+     meta.js chestOdds · cards.js cardTierOdds) → 수치를 바꾸면 표도 저절로 바뀐다 */
+  oddsInfo() {
+    const pc = v => (v * 100).toFixed(1) + '%', row = (name, cells, note) => `<div class="odds-row"><b>${name}</b><div class="odds-cells">${cells.map(([n, v]) => `<span><i>${n}</i>${pc(v)}</span>`).join('')}</div>${note ? `<small>${note}</small>` : ''}</div>`;
+    const god = row(GOD_CHEST.name, Object.entries(GOD_CHEST.rate).map(([k, v]) => [k + ' 신', v]), `${GOD_CHEST.pity}회 안에 전설 신 조각 확정`);
+    const boxes = CHESTS.map(C => row(C.name, Meta.chestOdds(C.id).map(x => [GRADES[x.tier].name, x.probability]), [C.pity ? `${C.pity}회 안에 ${GRADES[3].name} 이상 1개 확정` : '', C.featured ? `무기는 ${pc(C.featured)} 확률로 이번 회차 신의 무기` : '', C.shard && C.shard[0] ? `${pc(C.shard[0])} 확률로 신의 조각 ${C.shard[1]}개 함께` : ''].filter(Boolean).join(' · '))).join('');
+    const ranges = []; let from = 0; for (const [n] of CARD_EARLY) { ranges.push([from, n, from === 0 ? `챕터 ${n}개 깨기 전` : `챕터 ${from}~${n - 1}개 깬 뒤`]); from = n; }
+    ranges.push([from, null, ranges.length ? `챕터 ${from}개 이상 깬 뒤` : '']);
+    const cards = [[false, '판 끝 카드 창'], [true, '중간 보스 · 빛나는 선물']].map(([boost, nm]) => ranges.map(([n, , lb]) => row(nm + (lb ? ' · ' + lb : ''), cardTierOdds(boost, n).map((v, i) => [TIER_SEQ[i], v]))).join('')).join('');
+    this.popup(`<div class="card-pop odds-pop" style="--c:#a2622a;--d:#5e3414"><div class="hd">확률 정보</div><button class="x" data-close>✕</button><div class="odds-scroll">
+      <h4 class="oL">상점: 한 번 뽑을 때 등급 확률</h4>${god}${boxes}
+      <h4 class="oL">판 안 능력 카드: 카드 한 장의 등급 확률</h4>${cards}
+      <p class="odds-note">카드 창에 나오는 카드 한 장마다 위 확률로 등급이 정해집니다. 영웅 이상이 ${CARD_PITY.after}번 넘게 안 나오면 다음부터 조금씩 오릅니다(전설은 중간 보스 · 빛나는 선물에서만). 처음 하는 판은 첫 카드 창에 전설 1장이 확정이고, 그 뒤는 영웅까지만 나옵니다.</p></div></div>`);
+  },
   settings() {
     const o = Meta.s.opt, legacy = o.bgmVol == null;
     // v68 음량 막대는 '기본 = 100%'로 보인다(0~150%). 저장은 실제 크기(배경음 기본 .34 · 효과음 기본 .5)
     const DEF = { stBgm: .34, stSfx: .5 }, pct = (id, v) => Math.round(v / DEF[id] * 10) * 10;
     const range = (id, label, v) => `<label class="st-range">${label}<input id="${id}" type="range" min="0" max="150" step="10" value="${pct(id, v)}"><b id="${id}v">${pct(id, v)}%</b></label>`;
     const enc = t => btoa(unescape(encodeURIComponent(t))), dec = t => decodeURIComponent(escape(atob(t.trim())));
-    this.popup(`<div class="card-pop st-pop" style="--c:#a2622a;--d:#5e3414"><div class="hd">설정</div><button class="x" data-close>✕</button><div class="st-scroll">${range('stBgm','배경음',legacy ? (o.bgm === false || o.mute ? 0 : .34) : o.bgmVol)}${range('stSfx','효과음',legacy && o.mute ? 0 : (o.sfxVol == null ? .5 : o.sfxVol))}<label class="st-vib"><input id="stVib" type="checkbox" ${o.vibrate === false ? '' : 'checked'}> 진동 켜기</label><div class="ip-acts"><button class="btn blue" id="stMute">소리 ${sfx.muted ? '켜기' : '끄기'}</button></div><div class="ip-acts"><button class="btn blue" id="stCopy">저장 코드 복사</button><button class="btn blue" id="stPaste">저장 코드 붙여넣기</button></div><div class="st-paste" id="stPasteBox" hidden><textarea id="stCode" rows="3" placeholder="복사해 둔 저장 코드를 여기에 붙여넣으세요" spellcheck="false"></textarea><div class="ip-acts"><button class="btn red" id="stApply">이 코드로 바꾸기</button></div></div><div class="ip-acts"><button class="btn blue" id="stLog">기록 복사</button></div><div class="ip-acts"><button class="btn blue" id="stIntro">인트로 다시 보기</button></div><div class="ip-acts"><button class="btn blue" id="stTut">튜토리얼 다시 하기</button></div><div class="ip-acts"><button class="btn red" id="stReset">처음부터 다시</button></div><div class="note">GOD FALL${window.GF_RELEASE_MODE ? '' : ` 개발판 ${verText()}`}. 저장은 이 브라우저에 됩니다.</div></div></div>`);
+    this.popup(`<div class="card-pop st-pop" style="--c:#a2622a;--d:#5e3414"><div class="hd">설정</div><button class="x" data-close>✕</button><div class="st-scroll">${range('stBgm','배경음',legacy ? (o.bgm === false || o.mute ? 0 : .34) : o.bgmVol)}${range('stSfx','효과음',legacy && o.mute ? 0 : (o.sfxVol == null ? .5 : o.sfxVol))}<label class="st-vib"><input id="stVib" type="checkbox" ${o.vibrate === false ? '' : 'checked'}> 진동 켜기</label><div class="ip-acts"><button class="btn blue" id="stMute">소리 ${sfx.muted ? '켜기' : '끄기'}</button></div><div class="ip-acts"><button class="btn blue" id="stCopy">저장 코드 복사</button><button class="btn blue" id="stPaste">저장 코드 붙여넣기</button></div><div class="st-paste" id="stPasteBox" hidden><textarea id="stCode" rows="3" placeholder="복사해 둔 저장 코드를 여기에 붙여넣으세요" spellcheck="false"></textarea><div class="ip-acts"><button class="btn red" id="stApply">이 코드로 바꾸기</button></div></div><div class="ip-acts"><button class="btn blue" id="stOdds">확률 정보</button><button class="btn blue" id="stLog">기록 복사</button></div><div class="ip-acts"><button class="btn blue" id="stIntro">인트로 다시 보기</button></div><div class="ip-acts"><button class="btn blue" id="stTut">튜토리얼 다시 하기</button></div><div class="ip-acts"><button class="btn red" id="stReset">처음부터 다시</button></div><div class="note">GOD FALL${window.GF_RELEASE_MODE ? '' : ` 개발판 ${verText()}`}. 저장은 이 브라우저에 됩니다.</div></div></div>`);
     $('stIntro').onclick = () => { this.closePop(); Intro.play(() => {}); };
     $('stTut').onclick = () => { this.closePop(); $('lobby').classList.remove('on'); sfx.init(); startTutorial({ chapter: 0, replay: true }); };   // v38.1 예전 계정도 튜토리얼을 볼 수 있게
     $('stMute').onclick = e => { sfx.setMute(!sfx.muted); e.target.textContent = `소리 ${sfx.muted ? '켜기' : '끄기'}`; };
@@ -623,6 +637,7 @@ const UI = {
       if (!e.target.dataset.k) { e.target.dataset.k = 1; e.target.textContent = '한 번 더 누르면 지금 저장이 바뀝니다'; return; }
       Meta.s = v; Meta.save(); location.reload();
     };
+    $('stOdds').onclick = () => { this.closePop(); setTimeout(() => this.oddsInfo(), 140); };
     $('stLog').onclick = async () => { try { await navigator.clipboard.writeText(localStorage.getItem('gf_log_v1') || ''); this.toast('기록을 복사했습니다'); } catch (e) { this.toast('복사할 수 없습니다'); } };
     $('stReset').onclick = e => { if (e.target.dataset.k) { Meta.reset(); this.closePop(); this.go('battle'); this.toast('처음부터 시작합니다'); } else { e.target.dataset.k = 1; e.target.textContent = '한 번 더 누르면 지워집니다'; } };
   },

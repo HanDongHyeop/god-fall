@@ -210,6 +210,7 @@ const Meta = {
     return results;
   },
   addItem(d, g, god) { const s = this.s, it = { uid: 'u' + (s.nextUid++), d, g, isNew: true }; if (GEAR[d].slot === 'weapon') it.god = god || s.god; s.inv.push(it); return it; },
+  chestOdds(id) { const C = CHESTS.find(c => c.id === id); return C ? Object.entries(C.rate).map(([tier, probability]) => ({ tier: +tier, probability })) : []; },
   rollGrade(C, forceEpic) {
     if (forceEpic) return 3;
     const e = Object.entries(C.rate).map(([g, p]) => [+g, p]); let r = Math.random();
