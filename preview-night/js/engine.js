@@ -399,17 +399,23 @@ $('optMute').onchange = e => { sfx.muted = e.target.checked; };
 
 /* ───── 이펙트 ─────
    헤르메스의 무기는 바람에 실어 던지는 날개 편지다. 총구 불꽃 대신 바람·깃털·종이로 통일한다 */
+/* v68 N19 '효과 줄이기'(설정, 느린 폰용): 입자 수를 절반으로, 화면의 작은 입자를 최대 FX_LOW_CAP개로. 타격 반응(흔들림 · 멈칫 · 소리 · 숫자)은 그대로 */
+const FX_LOW_CAP = 110, FX_SMALL = new Set(['dot', 'chunk', 'spr', 'puff', 'bit']);
+const fxLow = () => { try { return !!Meta.s.opt.lowFx; } catch (e) { return false; } };
+const fxN = n => fxLow() ? Math.ceil(n / 2) : n;
 function puff(x, y, n = 3, spread = 12, r = 6) {
-  for (let i = 0; i < n; i++) game.fx.push({ type: 'puff', x: x + (i - (n - 1) / 2) * spread * .55, y: y - Math.random() * 7, vx: (i - (n - 1) / 2) * (38 + Math.random() * 44), vy: -4 - Math.random() * 38, r: r * (.5 + Math.random() * .75), t: 0, life: .2 + Math.random() * .09 });
+  n = fxN(n); for (let i = 0; i < n; i++) game.fx.push({ type: 'puff', x: x + (i - (n - 1) / 2) * spread * .55, y: y - Math.random() * 7, vx: (i - (n - 1) / 2) * (38 + Math.random() * 44), vy: -4 - Math.random() * 38, r: r * (.5 + Math.random() * .75), t: 0, life: .2 + Math.random() * .09 });
 }
 function gust(x, y, r = 30) { game.fx.push({ type: 'gust', x, y, r, t: 0, life: .22 }); }
 function feathers(x, y, n, sp = 90) {
+  n = fxN(n);
   for (let i = 0; i < n; i++) {
     const a = Math.random() * Math.PI * 2;
     game.fx.push({ type: 'spr', name: Math.random() < .5 ? 'fx_feather1' : 'fx_feather2', x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * .6 - 20, g: 110, drag: 4, rot: Math.random() * 6, vr: (Math.random() - .5) * 7, w: 10 + Math.random() * 3, flutter: 22, ph: Math.random() * 6, t: 0, life: .55 + Math.random() * .35 });
   }
 }
 function paperBits(x, y, n = 2) {
+  n = fxN(n);
   for (let i = 0; i < n; i++) {
     const a = -Math.PI / 2 + (Math.random() - .5) * 2.6, sp = 90 + Math.random() * 120;
     game.fx.push({ type: 'spr', name: 'fx_scrap', x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, g: 520, drag: 1.6, rot: Math.random() * 6, vr: (Math.random() - .5) * 16, w: 6 + Math.random() * 3, t: 0, life: .3 + Math.random() * .15 });
@@ -419,12 +425,14 @@ function paperBits(x, y, n = 2) {
 // 그림 조각: 블록·항아리 그림을 그대로 잘라 날린다(같은 질감)
 function popup(x, y, text, col = '#fff', big = false) { game.popups.push({ x, y, text, col, t: 0, big }); }
 function sparks(x, y, n, col, sp = 150, life = .35, r = 2.4) {
+  n = fxN(n);
   for (let i = 0; i < n; i++) {
     const a = Math.random() * Math.PI * 2, v = sp * (.3 + Math.random());
     game.fx.push({ type: 'dot', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, life: life * (.5 + Math.random() * .7), r: r * (.6 + Math.random() * .8), col, g: 400 });
   }
 }
 function chunks(x, y, n, cols, sp = 220, size = 4.5) {
+  n = fxN(n);
   for (let i = 0; i < n; i++) {
     const a = Math.random() * Math.PI * 2, v = sp * (.4 + Math.random());
     game.fx.push({ type: 'chunk', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 70, t: 0, life: .55 + Math.random() * .3, r: size * (.6 + Math.random() * .8), rot: Math.random() * 6, vr: (Math.random() - .5) * 18, col: cols[i % cols.length] });
@@ -485,6 +493,7 @@ function fxUpdate(dt) {
     } else if (f.type === 'dot' || f.type === 'chunk') { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += (f.type === 'chunk' ? 950 : (f.g || 200)) * dt; if (f.vr) f.rot += f.vr * dt; f.vx *= Math.exp(-1.6 * dt); }
   }
   g.fx = g.fx.filter(f => f.t < f.life);
+  if (g.fx.length > FX_LOW_CAP && fxLow()) { let over = g.fx.length - FX_LOW_CAP; g.fx = g.fx.filter(f => over <= 0 || !FX_SMALL.has(f.type) || (over--, false)); }   // v68 N19 오래된 작은 입자부터 뺀다
   for (const m of g.popups) m.t += dt;
   g.popups = g.popups.filter(m => m.t < (m.dmg ? .6 : 1));
 }
