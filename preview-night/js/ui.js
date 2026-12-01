@@ -620,8 +620,21 @@ const UI = {
     sfx.rumble(); (this._gaT || []).forEach(clearTimeout); this._gaT = [];
     // 두구두구: 튈 때마다 북소리가 빨라지고 높아진다
     if (lv === 'ep' || lv === 'lg') [180, 640, 1020, 1300, 1500, 1640, 1740, 1820].forEach((t, i) => this._gaT.push(setTimeout(() => { sfx.drum(i); if (i % 2 === 0) vibrate(18 + i * 4); }, t * dur / 2000)));
-    let shown = false;
+    let shown = false, lidded = false;
+    /* v69 Y04 뚜껑 들림(0.28초): 두구두구가 끝나면 상자 그림을 뚜껑(이음매 위) · 몸통 두 조각으로 나눠 뚜껑만 튀어 오르고 틈에서 빛이 솟은 뒤 번쩍 → 결과.
+       새 그림 없이 지금 그림을 자른다(이음매 높이 = LID). 신의 소환 상자는 이미 열린 그림이라 하지 않는다. 누르면 바로 결과 */
+    const LID = { chest_silver: .5, chest_obsidian: .47, chest_prism: .5 };
     const show = () => {
+      if (shown || lidded) return; const ch = el.querySelector('.ga-chest'), seam = LID[C.icon];
+      if (!ch || !seam || window.__noLid) { showRes(); return; }
+      lidded = true; this._gaT.forEach(clearTimeout); this._gaT = [];
+      const st = ch.parentNode, box = `left:${ch.offsetLeft}px;top:${ch.offsetTop}px;width:${ch.offsetWidth}px;height:${ch.offsetHeight}px;--seam:${seam * 100}%`;
+      ch.style.visibility = 'hidden';
+      st.insertAdjacentHTML('beforeend', `<i class="ga-beam" style="${box}"></i><img class="ga-chest ga-half base" src="${ch.src}" alt="" style="${box}"><img class="ga-chest ga-half lid" src="${ch.src}" alt="" style="${box}">`);
+      sfx.equip(); vibrate(25);
+      this._gaT.push(setTimeout(showRes, 280));
+    };
+    const showRes = () => {
       if (shown) return; shown = true; this._gaT.forEach(clearTimeout); this._gaT = []; el.onclick = null;
       sfx.bigBoom(); sfx.reward(); if (lv === 'ep' || lv === 'lg') { sfx.cardUp(lv === 'lg' ? 3 : 2); vibrate(80); }
       const order = res.map((r, i) => ({ r, i, k: rankOf(r) })).sort((a, b) => b.k - a.k || a.i - b.i).map(o => o.r), n = order.length;
@@ -639,8 +652,8 @@ const UI = {
       [...el.querySelectorAll('.ga-it.g2,.ga-it.g3')].forEach(c => this._gaT.push(setTimeout(() => { if (c.isConnected) sparkBurst(c, getComputedStyle(c).getPropertyValue('--g').trim() || '#fff', 16, 1.3); }, parseInt(c.style.animationDelay) + 180)));
       $('gaOk').onclick = () => { sfx.tap(); this._gaT.forEach(clearTimeout); el.classList.remove('on'); this.render(); };
     };
-    this._gaT.push(setTimeout(show, dur));
-    el.onclick = e => { if (!shown && !e.target.closest('#gaOk')) show(); };
+    this._gaT.push(setTimeout(show, Math.max(0, dur - 280)));   // 뚜껑 장면(0.28초)을 끝부분에 겹쳐 전체 시간은 그대로
+    el.onclick = e => { if (!shown && !e.target.closest('#gaOk')) showRes(); };   // 누르면(두구두구 · 뚜껑 중 언제든) 바로 결과 — 예전처럼
   },
 
   /* v69 Y04 합성 공개(기대): 합성이 끝나면 상자와 같은 공개 화면 — 번쩍 → '합성 성공!' → 결과 장비가 가운데 크게(등급 이름표 · 높은 등급은 빛 · 불꽃) → 확인.

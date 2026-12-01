@@ -125,7 +125,7 @@ function bossTick(dt) {
       inkBurst(b.x, b.y - hh * .5, 60, [b.def.col[0], b.def.col[1]], true);
       for (let i = 0; i < 26; i++) spawnShards(b.x + (Math.random() - .5) * b.w, b.y - Math.random() * hh, 10);
       healBy(p.maxHp * .25); popup(WORLD_W / 2, g.cam + view.worldH * .36, '보스 처치! 체력 25% 회복', '#ffe27a', true);
-      g.portal = { x: WORLD_W / 2, y: floorY - 34, r: 34, k: 1 };
+      g.portal = { x: WORLD_W / 2, y: floorY - 34, r: 34, k: 1 }; later(.9, () => { if (g.portal) sfx.door(); });   // v69 Y07 보스 처치 뒤 조용하던 포탈: 폭발이 잦아들 무렵 열리는 소리
       g.boss = null; g.state = 'play'; p.inv = 1.5; g.camLock = true;
     }
     return;

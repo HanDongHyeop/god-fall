@@ -74,7 +74,7 @@
       <h5>캐릭터</h5>${gods}
       <h5>장비 레벨 (칸마다)</h5>${slots}<div class="dr">${b('slAll', '전부 Lv.1로', 'no')}</div>
       <h5>장비 지급</h5><div class="dr">${GRADES.map((G, i) => b('give:' + i, G.name + ' 6칸')).join('')}</div>
-      <h5>튜토리얼</h5><div class="dr">${b('tut', '튜토리얼 처음부터')}${b('tutLobby', '로비 안내부터')}${b('tutOff', '안내 끄기', 'no')}</div>
+      <h5>튜토리얼</h5><div class="dr">${b('tut', '튜토리얼 처음부터')}${b('tutLobby', '로비 안내부터')}${b('tutOff', '안내 끄기', 'no')}${b('unlDemo', '기능 열림 장면 보기')}</div>
       <h5>초기화</h5><div class="dr">${b('wipe', again ? '한 번 더 누르면 지웁니다' : '저장 전체 초기화', 'no')}</div></div>`;
   }
   function act(a) {
@@ -84,6 +84,7 @@
     if (k === 'mini') { startMiniAt(+x); return; }
     // v38 첫 플레이 흐름 다시 보기
     if (k === 'tut') { s.ftue = { stage: 0, high: 0, tips: {} }; Meta.save(); for (const id of ['mResult', 'mPause', 'mCont', 'mCard']) { const el = document.getElementById(id); if (el) el.classList.remove('on'); } resume = null; panel.classList.remove('on'); document.getElementById('lobby').classList.remove('on'); sfx.init(); if (s.god !== 'hermes') Meta.selectGod('hermes'); startTutorial({ chapter: 0 }); return; }
+    if (k === 'unlDemo') { s.unl = { on: 1 }; Meta.save(); close(); if (inRun()) UI.backToLobby(); else { UI.go('battle'); UI.unlockFlow(); } return; }   // v69 N13 지금 저장에 '새 계정 열림 순서'를 켜서 깬 챕터만큼 열림 장면을 본다(이미 깬 사람은 재능 → 대장간 차례로)
     if (k === 'tutLobby') { s.ftue = { stage: 1, high: 0, tips: {} }; Meta.save(); close(); if (inRun()) UI.backToLobby(); else UI.ftueLobby(); return; }
     if (k === 'tutOff') { delete s.ftue; Guide.stop(); }
     if (k === 'god') setGod(!god);
