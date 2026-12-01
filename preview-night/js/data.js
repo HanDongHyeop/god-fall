@@ -167,7 +167,7 @@ const CONTINUE_COST = [100, 200], CONTINUE_SEC = 10;
 /* ───── 재능(골드로 올리는 영구 능력) ───── */
 /* v69 N13 기능 열림 순서(호흡-노출 시점): 첫 플레이 흐름을 탄 새 계정만 기능을 하나씩 연다. need = 보스를 깨야 하는 챕터(0 = 챕터 1).
    예전 저장 · 자동 시험 계정은 처음부터 다 열려 있다(Meta.s.unl이 없음). 열릴 때 로비에서 자물쇠가 깨지는 장면 + 안내 한 번(ui.js unlockFlow) */
-const UNLOCK = { talent: { need: 0, name: '재능' }, forge: { need: 1, name: '대장간' } };
+const UNLOCK = { talent: { need: 0, name: '재능' }, forge: { need: 1, name: '대장간' }, modes: { need: 1, name: '도전', scene: true } };   // modes = 열림 장면만(잠금 자체는 예전대로 modes.js MODES.open)
 /* v69 N12 방치 보상 '신전의 공물'(호흡-하루: 다시 들어올 이유). ★숫자는 임시값 — 오너 확인 필요(카드 · 성장 설계와 함께 정한다). 여기 한 곳만 바꾸면 된다.
    챕터 1을 깬 뒤부터 시간이 흐르는 만큼 쌓이고(앱을 꺼 둔 동안도) capH 시간에서 멈춘다. 깬 챕터 수(보통 + 어려움, Meta.clearedN)가 많을수록 많이 쌓인다.
    어림: 챕터 1만 깬 사람 8시간 = 골드 320(챕터 1 한 판 ≈ 380) + 두루마리 4장 */

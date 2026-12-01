@@ -390,7 +390,7 @@ const Meta = {
     return { list: L, n: L.filter(x => x.act).length };
   },
   // v69 N13 기능 열림: s.unl = { on: 1, talent: 1(열림 장면을 봄) … }. on이 없으면(예전 저장 · 시험 계정) 전부 열림
-  featOpen(id) { const u = this.s.unl, U = UNLOCK[id]; return !u || !u.on || !U || !!u[id] || !!this.s.cleared[U.need]; },
+  featOpen(id) { const u = this.s.unl, U = UNLOCK[id]; if (U && U.scene) return true; return !u || !u.on || !U || !!u[id] || !!this.s.cleared[U.need]; },
   featNew() { const u = this.s.unl; if (!u || !u.on) return null; return Object.keys(UNLOCK).find(k => !u[k] && this.s.cleared[UNLOCK[k].need]) || null; },
   featSeen(id) { const u = this.s.unl; if (u && !u[id]) { u[id] = 1; this.save(); } },
   featLockMsg(id) { const n = UNLOCK[id].need; return `챕터 ${n + 1} · ${chapterInfo(n).name} 보스를 처치하면 열립니다`; },

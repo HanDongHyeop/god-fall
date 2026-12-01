@@ -124,6 +124,10 @@ const UI = {
     const steps = id === 'talent' ? [
       { sel: tab('talent'), pre: brk(tab('talent')), text: '<b>재능</b>이 열렸어!<br>어느 신으로 싸워도 계속 남는 힘이야.' },
       { sel: '#s_talent .tc', mode: 'card', limit: 2500, text: '골드로 <b>공격력 · 체력</b>을 영원히 올려.<br>판이 어렵게 느껴지면 먼저 들러 봐!' },
+    ] : id === 'modes' ? [
+      { sel: tab('battle'), skipIf: () => this.tab === 'battle', text: '<b>도전</b>이 열렸어! 전투 탭으로 가 보자.' },
+      { pre: brk('#bModes'), sel: '#bModes', text: '<b>도전</b>이 열렸어!<br>에너지 없이 하루 두 번, 보스와 겨뤄 보상을 받아.' },
+      { sel: '#pop .md', mode: 'card', limit: 2500, text: '<b>보스 봉인전</b>: 2분 동안 보스에게 준 피해가 점수야.<br>챕터 3을 깨면 <b>심연의 장어</b>도 열려.' },
     ] : [
       { sel: tab('gear'), skipIf: () => this.tab === 'gear', text: '<b>대장간</b>이 열렸어! 장비 탭으로 가 보자.' },
       { pre: () => { if (this.sub !== 'gear') { this.sub = 'gear'; this.r_gear(); } brk('#bForge')(); }, sel: '#bForge', text: '<b>대장간</b>이 열렸어!<br>같은 장비를 모아 <b>한 등급 위</b>로 합성하는 곳이야.' },
@@ -172,6 +176,7 @@ const UI = {
     // v43 [보통 | 어려움] 탭: 같은 섬 6개를 두 난이도로 본다. 화살표는 고른 난이도 안에서만 움직인다. 어려움 탭은 어려움 1이 열릴 때(보통 3 클리어) 풀린다
     const N = BIOMES.length, hard = CI.deep, n = v % N, hardOn = Meta.chapterOpen(N), hardNew = hardOn && !s.cleared[N] && !s.hardSeen;
     const today = Meta.todayList(), idle = Meta.idleState();   // v69 N12
+    const mLock = !(modeOpen('seal') || modeOpen('eel')) || (s.unl && s.unl.on && !s.unl.modes);   // v69 N13 새 계정은 열림 장면을 볼 때까지 자물쇠를 남긴다(누르면 창은 열림)
     const dtab = `<button class="todaybtn oL" id="bToday"><img src="${uiIcon('cur_scroll')}" alt=""><span>할 일</span>${today.n ? `<b class="cnt">${today.n}</b>` : ''}</button><div class="dtab"><button class="dt oL ${hard ? '' : 'on'}" data-h="0">보통</button><button class="dt hd oL ${hard ? 'on' : ''} ${hardOn ? '' : 'lock'}" data-h="1">${hardOn ? '' : `<img src="${uiIcon('ico_lock')}" alt="">`}어려움${hardNew && !hard ? '<i class="dot"></i>' : ''}</button></div>`;
     const hardInfo = hard ? `<div class="ch-hard oL"><span><b>규칙</b> 분노한 괴물 · 가시 함정 턱 · 하트 절반</span><span><b>보상</b> 골드 · 두루마리 · 보석 3배 + <img src="${uiIcon('cur_abyss')}" alt="">${ABYSS.name}</span></div>` : '';
     el.className = 'screen on battle';
@@ -184,7 +189,7 @@ const UI = {
     const tgt = BIOMES.findIndex((B, i) => !s.cleared[base + i]), jump = tgt >= 0 && tgt !== n ? `<button class="jump ${tgt > n ? 'r' : 'l'}" data-jump="${tgt}"><small>깰 차례</small><b>${tgt > n ? '' : '‹‹ '}${tgt + 1}${tgt > n ? ' ››' : ''}</b></button>` : '';
     setHTML(el, `${dtab}<div class="ch-title oL"><span class="ch-no ${hard ? 'hd' : ''}">${CI.no}</span>${CI.B.name}</div><div class="ch-sub oL">${CI.sub}</div><div class="ch-best oL">${s.cleared[v] ? '클리어' : `최고 기록: ${best} / ${STAGES}판`}</div><div class="ch-pips">${pips}</div>${rec ? `<div class="ch-rec ${Meta.power() >= rec ? 'ok' : 'low'} oL"><img src="${uiIcon('cur_power')}" alt="">권장 전투력 <b>${fmt(rec)}</b></div>` : ''}
       <div class="isle-wrap"><div class="isles">${isles}</div><button class="arrow l oL" data-d="-1" ${n === 0 ? 'disabled' : ''}>‹</button><button class="arrow r oL" data-d="1" ${n === N - 1 ? 'disabled' : ''}>›</button>${jump}${open ? '' : `<div class="lockmsg oL">${Meta.chapterLockMsg(v)}</div>`}${hardInfo}</div>
-      <div class="startbar"><button class="btn gold start" id="bStart" ${open ? '' : 'disabled'}><span>시작</span><small><img src="${uiIcon('cur_energy')}" alt="">×5</small></button><div class="bsub">전투 ${STAGE_PLAN.filter(k => k === 'fight').length}판 · 휴식 ${STAGE_PLAN.filter(k => k === 'rest').length}판 · 중간 보스 · 최종 보스</div><button class="btn blue modesbtn ${modeOpen('seal') || modeOpen('eel') ? '' : 'lock'}" id="bModes">도전${modeOpen('seal') && (modeLeft('seal') + (modeOpen('eel') ? modeLeft('eel') : 0)) > 0 ? '<i class="dot"></i>' : ''}</button>${idle ? `<button class="btn idlebtn ${idle.ready ? 'ready' : ''} ${idle.full ? 'full' : ''}" id="bIdle"><img src="${uiIcon('chest_open')}" alt=""><span class="oL">공물</span><i class="ibar"><i style="width:${Math.round(idle.ms / idle.cap * 100)}%"></i></i>${idle.ready ? '<i class="dot"></i>' : ''}</button>` : ''}</div>`);
+      <div class="startbar"><button class="btn gold start" id="bStart" ${open ? '' : 'disabled'}><span>시작</span><small><img src="${uiIcon('cur_energy')}" alt="">×5</small></button><div class="bsub">전투 ${STAGE_PLAN.filter(k => k === 'fight').length}판 · 휴식 ${STAGE_PLAN.filter(k => k === 'rest').length}판 · 중간 보스 · 최종 보스</div><button class="btn blue modesbtn ${mLock ? 'lock' : ''}" id="bModes">${!mLock ? '' : `<i class="nlock"><img src="${uiIcon('ico_lock')}" alt=""></i>`}도전${modeOpen('seal') && (modeLeft('seal') + (modeOpen('eel') ? modeLeft('eel') : 0)) > 0 ? '<i class="dot"></i>' : ''}</button>${idle ? `<button class="btn idlebtn ${idle.ready ? 'ready' : ''} ${idle.full ? 'full' : ''}" id="bIdle"><img src="${uiIcon('chest_open')}" alt=""><span class="oL">공물</span><i class="ibar"><i style="width:${Math.round(idle.ms / idle.cap * 100)}%"></i></i>${idle.ready ? '<i class="dot"></i>' : ''}</button>` : ''}</div>`);
     el.onclick = e => {
       const a = e.target.closest('.arrow'); if (a && !a.disabled) { sfx.tap(); this.slideTo(base + clamp(n + +a.dataset.d, 0, N - 1), 260); return; }
       const jp = e.target.closest('.jump'); if (jp) { sfx.tap(); this.slideTo(base + +jp.dataset.jump, 420); return; }
