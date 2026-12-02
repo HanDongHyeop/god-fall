@@ -4,8 +4,8 @@
 'use strict';
 const famLv = fam => { let n = 0; for (const id of game.cards) { const c = CARD_BY[id]; if (c && c.fam === fam) n = Math.max(n, c.lv); } return n; };
 /* 유도: 탄이 사라지기 전까지, 탄에서 r 안에 있는 일반 몬스터 쪽으로 휜다. turn = 초당 꺾이는 각도(라디안) */
-// v32: 영웅(사냥매의 눈) 칸을 넣어 4단. 일반 40 · 희귀 80 · 영웅 150 · 전설 240
-const SEEK = [null, { r: 40, turn: 4, col: '#9ff5d0' }, { r: 80, turn: 6, col: '#7fc4ff' }, { r: 150, turn: 8, col: '#5ee8ff' }, { r: 240, turn: 10, col: '#e6a8ff' }];
+// v32: 영웅(사냥매의 눈) 칸을 넣어 4단. 거리 = data.js CARD_K.seek(v67b 일반 36 · 희귀 70 · 영웅 120 · 전설 180, 그 전 40 · 80 · 150 · 240)
+const SEEK = [null, { r: CARD_K.seek[0], turn: 4, col: '#9ff5d0' }, { r: CARD_K.seek[1], turn: 6, col: '#7fc4ff' }, { r: CARD_K.seek[2], turn: 8, col: '#5ee8ff' }, { r: CARD_K.seek[3], turn: 10, col: '#e6a8ff' }];
 /* 궤도 구슬: n개, 반지름 R, 크기 size, 공격력 배율 dmg, 적 탄 막기 block. 전설은 불·얼음·번개·바람 4원소 */
 const ORB = [null,
   { n: 2, R: 40, size: 5.5, dmg: .3, spd: 3.6, block: false },
@@ -21,8 +21,8 @@ function fireVolley(x, y, hand, mul, big) {
   if (g.st.sun5) { g.p.noteN = (g.p.noteN || 0) + 1; g.p.sunNote = g.p.noteN % 5 === 0; if (g.p.sunNote) { mul *= 1.5 + g.st.sun5; big = true; } }
   if (lv === 0) { godShot(x, y, 0, 1150, hand, { mul, big }); return; }
   if (lv === 1) { for (const d of [-7, 7]) godShot(x + d, y, 0, 1150, hand, { mul: mul * .62, big }); return; }
-  if (lv === 2) { godShot(x, y, 0, 1150, hand, { mul, big }); for (const s of [-1, 1]) godShot(x, y, s * 330, 1100, hand, { mul: mul * .3, big }); return; }
-  for (const [vx, ratio] of [[-600, .25], [-300, .3], [0, 1], [300, .3], [600, .25]]) godShot(x, y, vx, 1100 - Math.abs(vx) * .12, hand, { mul: mul * ratio, big, fan: true });
+  if (lv === 2) { godShot(x, y, 0, 1150, hand, { mul, big }); for (const s of [-1, 1]) godShot(x, y, s * 330, 1100, hand, { mul: mul * CARD_K.side, big }); return; }
+  for (const [vx, ratio] of [[-600, CARD_K.fanOut], [-300, CARD_K.fanIn], [0, 1], [300, CARD_K.fanIn], [600, CARD_K.fanOut]]) godShot(x, y, vx, 1100 - Math.abs(vx) * .12, hand, { mul: mul * ratio, big, fan: true });
 }
 /* v36 신마다 한 번 쏠 때 나가는 모양: 헤라는 깃털 2개(양옆으로 갈라짐), 아프로디테는 꽃잎 3장(부채꼴), 나머지는 1발 */
 const GOD_SPREAD = { feather: [[-150, 0], [150, 0]], rose: [[-95, -6], [0, 0], [95, -6]] };   // v36 밸런스: 꽃잎은 가까이서 3장이 모두 맞는 산탄

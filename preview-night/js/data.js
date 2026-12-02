@@ -226,9 +226,13 @@ const MON_SKILL = {
 };
 /* v63(2026-11-26 밤) 챕터 1 → 2 난이도 계단(호흡보고: 챕터 2 첫 판 받는 피해가 분당 약 490 = 챕터 1 끝의 6배, 원인 1위 그림자).
    shade2 = 챕터 2에서 그림자 비율 배수(판 1 · 2 / 4 · 5 / 그 뒤), shadeTaste = 챕터 1 마지막 전투 판에 미리 섞는 그림자 무게, wi2 = 챕터 2 판별 능력 · 강화 단계(원래 [0,1,1,2,2,...]), skill2 = 챕터 2 첫 두 판 능력 개체 비율 배수 */
-const CLIFF = { shade2: [.3, .6, 1], shadeTaste: 1, wi2: [0, 0, 0, 1, 1, 1, 1, 2, 2], skill2: .6, dmg: [.65, .8] };   // dmg = 보통 챕터 2~6에서 판 1 · 2 / 4 · 5의 괴물 피해 배수(그 뒤 1)
-const cliffDmg = w => { const c = chapterOf(w), s = stageOf(w); return c < 1 || c > 5 ? 1 : s <= 2 ? CLIFF.dmg[0] : s <= 5 ? CLIFF.dmg[1] : 1; };
-const shadeRamp = w => chapterOf(w) !== 1 ? 1 : stageOf(w) <= 2 ? CLIFF.shade2[0] : stageOf(w) <= 5 ? CLIFF.shade2[1] : CLIFF.shade2[2];
+const CLIFF = { shade2: [.3, .6, 1], shadeTaste: 1, wi2: [0, 0, 0, 1, 1, 1, 1, 2, 2], skill2: .6, dmg: [.65, .8],
+  // v70(2026-12-02 밤, 오너 허락) 챕터 2 → 3 계단: 보통 챕터 3에만. [판 1 · 2, 판 4 · 5, 그 뒤] — dmg3 = 괴물 피해 배수, shade3 · urchin3 = 그림자 · 가시 성게 비율 배수, wall3 = 가시 장벽 확률 배수, space3 = 공중 괴물 간격 배수(클수록 성김, 1.4 = 챕터 2 첫 판 간격), wi3 = 판별 능력 · 강화 단계, skill3 = 첫 두 판 능력 개체 비율 배수
+  dmg3: [.42, .5, 1], shade3: [.5, .5, 1], urchin3: [.25, .25, 1], wall3: [.2, .5, 1], space3: [1.5, 1.3, 1], wi3: [0, 0, 0, 1, 1, 1, 1, 2, 2], skill3: .5 };   // dmg = 보통 챕터 2~6에서 판 1 · 2 / 4 · 5의 괴물 피해 배수(그 뒤 1)
+const cliffStep = w => { const s = stageOf(w); return s <= 2 ? 0 : s <= 5 ? 1 : 2; };
+const cliffDmg = w => { const c = chapterOf(w), i = cliffStep(w); return c < 1 || c > 5 ? 1 : c === 2 ? CLIFF.dmg3[i] : i < 2 ? CLIFF.dmg[i] : 1; };
+const shadeRamp = w => chapterOf(w) === 1 ? CLIFF.shade2[cliffStep(w)] : chapterOf(w) === 2 ? CLIFF.shade3[cliffStep(w)] : 1;
+const urchinRamp = w => chapterOf(w) === 2 ? CLIFF.urchin3[cliffStep(w)] : 1, wallRamp = w => chapterOf(w) === 2 ? CLIFF.wall3[cliffStep(w)] : 1, spaceRamp = w => chapterOf(w) === 2 ? CLIFF.space3[cliffStep(w)] : 1;
 const MON_SKILL_RATE = [.3, .6, .9];          // 챕터 안 웨이브 1·2·3에서 능력을 가진 개체 비율. 챕터 1은 기본 행동만 익히는 챕터라 능력이 없다(MON_SKILL.b1은 심층 챕터 7에서 쓴다)
 const ELITE = { rate: [0, .08, .16], hp: 2.4, size: 1.3, gem: 3 };
 /* 재사용 대기(초)와 강화 개체일 때 바뀌는 값 */
@@ -409,5 +413,5 @@ const CARD_THEME = { chance: .2 };
 const CARD_EARLY = [];   // v39 초반 후한 확률을 없앴다(예전 [[1, [.85, .70, .50]], [3, [.72, .56, .42]]]: 챕터 1을 깨기 전 카드 창의 63%에 전설 → 보스가 한 방). 이제 첫 판만 '첫 카드 창 전설 1장 확정 + 그 뒤 영웅까지'(cards.js firstRun), 두 번째 판부터 기본 확률
 /* v38 챕터별 권장 전투력: 성장 시뮬레이션(tools/test/econ_v38.py)에서 '이 전투력이면 60판쯤 해 본 실력으로 60% 깬다'로 뽑은 값. 전투 화면에 내 전투력과 견주어 보여 준다 */
 const REC_POWER = [440, 990, 1600, 2020, 2260, 2730, 1800, 2250, 2550, 3050, 3750, 4400];   // v46 어려움 6개: 새 난이도 단계를 보통 값에 견주어 잡고 몬스터 · 기믹 몫 12%를 얹었다(추정, 성장 시뮬은 다시 안 돌림)   // econ_v38 무과금 하루 10판 프로필, 클리어율 60% 지점
-const CARD_K = { chain: .45, chainN: 2, corpse: .35, pierceN: 2, hydra: .15, avatarPct: .35 };   // v67a 카드 숫자 한곳(문구와 같은지 qa_v67a가 본다): 번개 탄 옮겨 가는 피해 · 마리 수, 망자의 폭죽 폭발, 관통 횟수, 신의 현현 공격력 %
+const CARD_K = { chain: .28, chainN: 1, corpse: .18, pierceN: 1, hydra: .1, avatarPct: .35, side: .2, fanIn: .22, fanOut: .16, owl: .24, strike: .85, heavyPct: .25, aresCrit: .12, seek: [36, 70, 120, 180] };   // v67a 카드 숫자 한곳(문구와 같은지 qa_v67a가 본다): 번개 탄 옮겨 가는 피해 · 마리 수, 망자의 폭죽 폭발, 관통 횟수, 히드라 독니, 신의 현현 공격력 %. v67b(오너 '아직 세, 더 낮춰', 31번 문서 2-5) 더 낮추고 세 갈래 양옆 · 부채 안쪽/바깥 · 올빼미 · 낙뢰 · 무거운 일격(+20%로 내리면 발사 간격 +20%와 상쇄돼 이득이 0 → +25% 그대로) · 아레스 치명 · 유도 거리(일반 ~ 전설)도 여기로 모았다
 const CARD_PITY = { after: 4, hero: .12, legend: .05, specialLegendOnly: true };   // v67a 전설 연속 보정은 중간 보스·빛나는 선물에만

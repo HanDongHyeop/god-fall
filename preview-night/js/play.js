@@ -92,7 +92,7 @@ function pickKind(R, w) {
     if ((k === 'tick' || k === 'leech') && w < 2 && game.chapter === 0) continue;
     if ((k === 'spit' || k === 'shade') && w < 3 && game.chapter === 0) continue;
     if (k === 'tick' || k === 'spit' || k === 'mound') continue;   // 땅 위 괴물은 발판에 따로 놓는다
-    const n = k === 'shade' ? Math.round(tbl[k] * shadeRamp(w)) : tbl[k];   // v63 그림자는 계단처럼(챕터 1 → 2 난이도 절벽의 첫째 원인)
+    const n = k === 'shade' ? Math.round(tbl[k] * shadeRamp(w)) : k === 'urchin' ? Math.round(tbl[k] * urchinRamp(w)) : tbl[k];   // v63 그림자는 계단처럼(챕터 1 → 2 난이도 절벽의 첫째 원인). v70 챕터 3은 가시 성게도
     for (let i = 0; i < n; i++) pool.push(k);
   }
   if (CLIFF.shadeTaste && chapterOf(w) === 0 && stageOf(w) === STAGE_PLAN.lastIndexOf('fight') + 1) for (let i = 0; i < CLIFF.shadeTaste; i++) pool.push('shade');   // v63 챕터 1 마지막 전투 판에서 그림자를 미리 맛본다
@@ -203,7 +203,7 @@ function buildWave() {
   // 황금 낙하: 발판마다 항아리, 공중에는 파편 덩어리(통과 발판 위)
   if (restKind === 'gold') for (const [c0, c1, rr] of landings) for (let c = c0; c <= c1; c += 2) if (!lvl.at(c, rr - 1)) g.jars.push({ x: (c + .5) * TILE, y: rr * TILE - 14, r: 13, alive: true });
   // 공중 적: 다운웰처럼 촘촘하게
-  const spacing = DIFF.spacing(w) * (g.zone === 'spike' ? ZONE.spike.spacing : 1) * (g.deep ? HARDM.spacing : 1) * FIELD_DENSE, endY = rest ? 0 : (boss ? g.arenaTop * TILE - 240 : F * TILE - 180);
+  const spacing = DIFF.spacing(w) * spaceRamp(w) * (g.zone === 'spike' ? ZONE.spike.spacing : 1) * (g.deep ? HARDM.spacing : 1) * FIELD_DENSE, endY = rest ? 0 : (boss ? g.arenaTop * TILE - 240 : F * TILE - 180);
   const free = (x, y) => lvl.at(Math.floor(x / TILE), Math.floor(y / TILE)) === EMPTY;
   for (let y = 380 + sh * TILE; y < endY; y += spacing * (.55 + R() * .9)) {
     const roll = R();
@@ -212,7 +212,7 @@ function buildWave() {
       for (let i = 0; i < n; i++) { const x = clamp(cx + (R() - .5) * 110, TILE + 12, WORLD_W - TILE - 12), yy = y + R() * 70; if (free(x, yy)) g.enemies.push(mkEnemy('bat', x, yy, { sleep: true, ph: R() * 6 })); }
       y += 40; continue;
     }
-    if (g.zone !== 'spike' && roll < .13 + Math.min(.12, L * .012)) { // 가시 장벽: 한 줄에 틈 하나
+    if (g.zone !== 'spike' && roll < .13 + Math.min(.12, L * .012) * wallRamp(w)) { // 가시 장벽: 한 줄에 틈 하나
       const gap = 1 + Math.floor(R() * (COLS - 3));
       for (let c = 1; c < COLS - 1; c += 2) { if (c === gap || c === gap + 1) continue; const x = (c + .5) * TILE; if (free(x, y)) g.enemies.push(mkEnemy('urchin', x, y, { baseX: x, baseY: y, ph: R() * 6, still: true })); }
       y += 70; continue;
@@ -483,7 +483,7 @@ function smite(x0) {
   for (const o of bigFoes()) { const P = foePt(o); if (P.y > top && P.y < bot) { const q = Math.abs(P.x - g.p.x) + Math.abs(P.y - g.p.y); if (q < d) { d = q; t = o; } } }
   if (!t) return;
   const P = foePt(t); g.fx.push({ type: 'zap', x: P.x, y: P.y, t: 0, life: .14 }); sfx.zap();
-  hitFoe(t, Math.round(atkNow()), false, P.x, P.y);
+  hitFoe(t, Math.round(atkNow() * CARD_K.strike), false, P.x, P.y);
 }
 /* 번개 사슬: e에서 가까운 n마리로 옮겨 간다. 보스·중간 보스(v33)도 옮겨 갈 대상이다. sx·sy = 첫 번째로 뻗을 자리(보스를 맞힌 탄 자리) */
 function chainFrom(e, n, dmg, sx, sy, n1 = n, k2 = .6) {   // v67a 앞 n1번은 60%(제우스 번개 전이), 그 뒤(번개 탄 카드 몫)는 k2
@@ -605,7 +605,7 @@ function tick(dt) {
     fireVolley(p.x, by, hand, mul, buff);
     if (has('echo') && p.shots % 3 === 0) fireVolley(p.x, by - 18, hand, mul, buff);   // v33: 갈래 탄도 통째로 한 번 더
     if (has('bounce')) fireBullet(p.x, by, (p.shotN % 2 ? 1 : -1) * 640, 960, false, hand, { mul: mul * .6, bounce: 3 });
-    if (has('owl')) { const [ox, oy] = petPos(0); fireBullet(ox, oy, 0, 1150, false, 0, { mul: mul * .28 * petMul(), seekR: 60, seekTurn: 10 }); if (game.petS && game.petS.pos && game.petS.pos[0]) petKick(0, ox, oy + 200, 'rgba(255,240,190,.9)'); }   // 올빼미 탄 피해 28%; 탄에 공격력·치명·관통·번개·불꽃·독니·유도가 붙는다
+    if (has('owl')) { const [ox, oy] = petPos(0); fireBullet(ox, oy, 0, 1150, false, 0, { mul: mul * CARD_K.owl * petMul(), seekR: 60, seekTurn: 10 }); if (game.petS && game.petS.pos && game.petS.pos[0]) petKick(0, ox, oy + 200, 'rgba(255,240,190,.9)'); }   // 올빼미 탄 피해 CARD_K.owl; 탄에 공격력·치명·관통·번개·불꽃·독니·유도가 붙는다
     if (has('strike') && p.shots % 5 === 0) smite();
     g.fx.push({ type: 'gustHand', x: p.x + hand, y: by - 3, t: 0, life: .09 });
     if (p.shotN % 3 === 0) feathers(p.x + (Math.random() - .5) * 20, p.y - 26, 1, 40);

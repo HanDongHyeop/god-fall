@@ -139,7 +139,7 @@ function makeMiniLayout(top = 9) {
       for (let c = c0; c <= c1; c++) for (let k = 0; k < th; k++) { const hh = h + k; if (hh > MINI_ROOM.maxH) continue; cells[hh + ':' + (flip ? 8 - c : c)] = mat; }
     }
     // v31 위층: 방이 높으면 다른 모양 하나를 얇은 발판으로 MINI_ROOM.upper칸 올려 깐다(위로 올라가 싸울 자리)
-    if (top >= 13 && tries < 150) {
+    if (top >= 13) {   // v70 예전에는 150번 실패하면 위층을 빼고 짜서 만 번에 1~4번 위층 없는 방이 나왔다 → 끝까지 깐다(다 실패하면 아래 기본 구조, 위층 있음)
       const up = names[ri(0, names.length - 1)], fl2 = ri(0, 1);
       for (const [c0, c1, h] of MINI_SHAPES[up](() => ONEWAY, () => ONEWAY)) { const hh = h + MINI_ROOM.upper; if (hh > top - 4) continue; /* 화면 위 제목 줄과 떨어지게 */ for (let c = c0; c <= c1; c++) { const k = hh + ':' + (fl2 ? 8 - c : c); if (!cells[k]) cells[k] = ONEWAY; } }
       // v32: 고른 모양이 낮은 조각뿐이면 위층이 비었다 → 9칸 이상 높이에 발판 하나는 꼭 깐다
@@ -152,7 +152,7 @@ function makeMiniLayout(top = 9) {
   }
   // 전부 실패하면 검증된 기본 구조
   const cells = {}; for (const [c0, c1, h] of [[1, 2, 3], [6, 7, 3], [3, 5, 6]]) for (let c = c0; c <= c1; c++) cells[h + ':' + c] = ONEWAY;
-  if (top >= 13) for (let c = 1; c <= 3; c++) cells[Math.min(top - 4, 10) + ':' + c] = ONEWAY;   // v32: 기본 구조에도 위층 발판
+  if (top >= 13) for (let c = 1; c <= 3; c++) cells['9:' + c] = ONEWAY;   // v32: 기본 구조에도 위층 발판. v70 높이 10 → 9(6칸 높이에서 점프 3칸으로 닿게)
   miniLast.shape = 'base'; miniLast.sig = 'base';
   return { shape: 'base', sig: 'base', cells };
 }

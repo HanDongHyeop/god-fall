@@ -117,13 +117,23 @@ const UI = {
   /* v69 N13 잠금 해제 장면: 로비에 돌아왔을 때 새로 열린 기능이 있으면 한 번 — 자물쇠가 깨지고 그 자리를 누르게 안내한다.
      창 · 다른 안내가 떠 있으면 잠깐 기다렸다가(최대 15초) 다시 본다 */
   unlockFlow(tries = 0) {
-    const id = Meta.featNew(); if (!id || !$('lobby').classList.contains('on')) return;
+    const id = (this.unlN || 0) >= 2 ? null : Meta.featNew();   // v70 한 번 로비에 올 때 장면은 둘까지(나머지는 다음에 돌아올 때)
+    if (!id || !$('lobby').classList.contains('on')) return;
     const f = Meta.s.ftue; if (f && f.stage < 2) return;   // 첫 로비 안내가 먼저(끝나면 다시 부른다)
     if (Guide.running || Guide.active || $('pop').classList.contains('on') || $('forge').classList.contains('on') || $('gacha').classList.contains('on')) { if (tries < 25) setTimeout(() => this.unlockFlow(tries + 1), 600); return; }
-    const tab = k => `.nb[data-tab="${k}"]`, brk = sel => () => { Meta.featSeen(id); const el = document.querySelector(sel); if (el) this.breakLock(el, () => this.refreshTop()); };
+    const tab = k => `.nb[data-tab="${k}"]`, god = id === 'god' ? GOD_BY[Meta.s.unl.gods[0]] : null, view0 = this.chapterView; let seen = false;
+    const done = () => { if (!seen) { seen = true; Meta.featSeen(id); } }, brk = sel => () => { done(); const el = document.querySelector(sel); if (el) this.breakLock(el, () => this.refreshTop()); };
     const steps = id === 'talent' ? [
       { sel: tab('talent'), pre: brk(tab('talent')), text: '<b>재능</b>이 열렸어!<br>어느 신으로 싸워도 계속 남는 힘이야.' },
       { sel: '#s_talent .tc', mode: 'card', limit: 2500, text: '골드로 <b>공격력 · 체력</b>을 영원히 올려.<br>판이 어렵게 느껴지면 먼저 들러 봐!' },
+    ] : id === 'god' ? [   // v70 새 신 합류(챕터 첫 클리어 보상): 얼굴을 눌러 신 목록으로 → 그 신 카드가 빛난다
+      { mode: 'card', text: `새 신 <b>${god.name}</b> 합류!<br>이제 함께 싸울 수 있어.`, pre: () => { done(); sfx.cardUp(2); } },
+      { sel: '#topbar .ava', text: '얼굴을 누르면 <b>신을 바꿀 수</b> 있어.' },
+      { sel: `.gc[data-god="${god.id}"]`, mode: 'card', limit: 2500, text: `<b>${god.name}</b> · ${god.rank}<br>골라서 <b>출전</b>을 누르면 다음 판부터 함께해!`, wait: () => { const el = document.querySelector(`.gc[data-god="${god.id}"]`); if (el && !el.classList.contains('joined')) { el.classList.add('joined'); sparkBurst(el, god.rankCol, 18, 1.1); } return !!el; } },
+    ] : id === 'hard' ? [   // v70 어려움 첫 열림: 자물쇠가 깨지고 한 번 눌러 보게 한 뒤 보던 보통 섬으로 되돌린다
+      { sel: tab('battle'), skipIf: () => this.tab === 'battle', text: '<b>어려움</b>이 열렸어! 전투 탭으로 가 보자.' },
+      { pre: brk('#s_battle .dt.hd'), sel: '#s_battle .dt.hd', text: '<b>어려움</b>이 열렸어!<br>같은 섬을 더 사납게, 보상은 세 배로.' },
+      { sel: '#s_battle .ch-hard', mode: 'card', limit: 2500, text: '괴물이 <b>분노</b>하고 하트가 절반이야.<br>충분히 강해졌을 때 도전해 봐!', after: () => { if (isHard(this.chapterView)) { this.chapterView = view0; this.r_battle(); } } },
     ] : id === 'modes' ? [
       { sel: tab('battle'), skipIf: () => this.tab === 'battle', text: '<b>도전</b>이 열렸어! 전투 탭으로 가 보자.' },
       { pre: brk('#bModes'), sel: '#bModes', text: '<b>도전</b>이 열렸어!<br>에너지 없이 하루 두 번, 보스와 겨뤄 보상을 받아.' },
@@ -133,7 +143,7 @@ const UI = {
       { pre: () => { if (this.sub !== 'gear') { this.sub = 'gear'; this.r_gear(); } brk('#bForge')(); }, sel: '#bForge', text: '<b>대장간</b>이 열렸어!<br>같은 장비를 모아 <b>한 등급 위</b>로 합성하는 곳이야.' },
       { sel: '#fgAll', mode: 'card', limit: 2500, text: '재료를 골라 합성하거나,<br><b>일괄 합성</b>으로 한 번에 합칠 수 있어.' },
     ];
-    Guide.run(steps, () => { Meta.featSeen(id); this.refreshTop(); if (Meta.featNew()) setTimeout(() => this.unlockFlow(), 500); });
+    this.unlN = (this.unlN || 0) + 1; Guide.run(steps, () => { done(); this.refreshTop(); if (Meta.featNew()) setTimeout(() => this.unlockFlow(), 500); });
   },
   /* v52 재화 연출(Y02): 위쪽 칸의 에너지 · 골드 · 보석이 바뀌면 —
      늘었을 때: 방금 누른 자리에서 재화 그림이 칸으로 날아와 꽂히고(0.5초) 숫자가 올라가며 칸이 한 번 튄다.
@@ -175,9 +185,10 @@ const UI = {
     const v = this.chapterView, CI = chapterInfo(v), open = Meta.chapterOpen(v), s = Meta.s, el = $('s_battle'), best = s.cleared[v] ? STAGES : s.best[v] || 0;
     // v43 [보통 | 어려움] 탭: 같은 섬 6개를 두 난이도로 본다. 화살표는 고른 난이도 안에서만 움직인다. 어려움 탭은 어려움 1이 열릴 때(보통 3 클리어) 풀린다
     const N = BIOMES.length, hard = CI.deep, n = v % N, hardOn = Meta.chapterOpen(N), hardNew = hardOn && !s.cleared[N] && !s.hardSeen;
+    const hardLk = !hard && !!(s.unl && s.unl.on) && Meta.hardNew();   // v70 새 계정은 열림 장면을 볼 때까지 자물쇠를 남긴다(눌러도 열린다)
     const today = Meta.todayList(), idle = Meta.idleState();   // v69 N12
     const mLock = !(modeOpen('seal') || modeOpen('eel')) || (s.unl && s.unl.on && !s.unl.modes);   // v69 N13 새 계정은 열림 장면을 볼 때까지 자물쇠를 남긴다(누르면 창은 열림)
-    const dtab = `<button class="todaybtn oL" id="bToday"><img src="${uiIcon('cur_scroll')}" alt=""><span>할 일</span>${today.n ? `<b class="cnt">${today.n}</b>` : ''}</button><div class="dtab"><button class="dt oL ${hard ? '' : 'on'}" data-h="0">보통</button><button class="dt hd oL ${hard ? 'on' : ''} ${hardOn ? '' : 'lock'}" data-h="1">${hardOn ? '' : `<img src="${uiIcon('ico_lock')}" alt="">`}어려움${hardNew && !hard ? '<i class="dot"></i>' : ''}</button></div>`;
+    const dtab = `<button class="todaybtn oL" id="bToday"><img src="${uiIcon('cur_scroll')}" alt=""><span>할 일</span>${today.n ? `<b class="cnt">${today.n}</b>` : ''}</button><div class="dtab"><button class="dt oL ${hard ? '' : 'on'}" data-h="0">보통</button><button class="dt hd oL ${hard ? 'on' : ''} ${hardOn && !hardLk ? '' : 'lock'}" data-h="1">${hardLk ? `<i class="nlock"><img src="${uiIcon('ico_lock')}" alt=""></i>` : hardOn ? '' : `<img src="${uiIcon('ico_lock')}" alt="">`}어려움${hardNew && !hard ? '<i class="dot"></i>' : ''}</button></div>`;
     const hardInfo = hard ? `<div class="ch-hard oL"><span><b>규칙</b> 분노한 괴물 · 가시 함정 턱 · 하트 절반</span><span><b>보상</b> 골드 · 두루마리 · 보석 3배 + <img src="${uiIcon('cur_abyss')}" alt="">${ABYSS.name}</span></div>` : '';
     el.className = 'screen on battle';
     // 판 9칸 미리보기: 전투 ● · 휴식 잎 · 중간 보스 ◆ · 보스. 넘은 판은 금색
@@ -290,7 +301,7 @@ const UI = {
     ], end);
   },
   enterGame() { $('lobby').classList.remove('on'); $('pause').classList.add('on'); $('mResult').classList.remove('on'); },
-  backToLobby() { verCheck(); this.cover(); game.state = 'title'; game.p = null; $('pause').classList.remove('on'); $('mResult').classList.remove('on'); $('mPause').classList.remove('on'); $('lobby').classList.add('on'); this.go('battle'); sfx.bgmFor && sfx.bgmFor('lobby'); ctx.clearRect(0, 0, view.W, view.H); if (Meta.s.ftue && Meta.s.ftue.stage === 1) setTimeout(() => this.ftueLobby(), 450); else setTimeout(() => this.unlockFlow(), 600); },
+  backToLobby() { verCheck(); this.unlN = 0; this.cover(); game.state = 'title'; game.p = null; $('pause').classList.remove('on'); $('mResult').classList.remove('on'); $('mPause').classList.remove('on'); $('lobby').classList.add('on'); this.go('battle'); sfx.bgmFor && sfx.bgmFor('lobby'); ctx.clearRect(0, 0, view.W, view.H); if (Meta.s.ftue && Meta.s.ftue.stage === 1) setTimeout(() => this.ftueLobby(), 450); else setTimeout(() => this.unlockFlow(), 600); },
   pause() {
     const g = game; if (g.state !== 'play') return;
     g.state = 'pause'; input.clearAll(); sfx.tap();

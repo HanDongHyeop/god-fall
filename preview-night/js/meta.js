@@ -359,6 +359,7 @@ const Meta = {
     if (r.bosses > 0) { s.cleared[r.chapter] = true; }
     // v38 챕터 첫 클리어 보상으로 주는 신(GOD_GET.chapter)
     let newGod = null; if (first) for (const id in GOD_GET) if (GOD_GET[id].chapter === r.chapter + 1 && this.giveGod(id)) newGod = id;
+    if (newGod && s.unl && s.unl.on) s.unl.gods = [...(s.unl.gods || []), newGod];   // v70 N13 새 신 합류 장면을 로비에서 한 번(새 계정만)
     this.save();
     return { newBest: done && (s.best[r.chapter] || 0) > best0, gold, gem, scrolls, drops, cleared: R.cleared, first, newGod, abyss, firstGem: first ? REWARD.gemFirstClear * (hard ? HARDM.gemFirst : 1) : 0 };
   },
@@ -391,8 +392,9 @@ const Meta = {
   },
   // v69 N13 기능 열림: s.unl = { on: 1, talent: 1(열림 장면을 봄) … }. on이 없으면(예전 저장 · 시험 계정) 전부 열림
   featOpen(id) { const u = this.s.unl, U = UNLOCK[id]; if (U && U.scene) return true; return !u || !u.on || !U || !!u[id] || !!this.s.cleared[U.need]; },
-  featNew() { const u = this.s.unl; if (!u || !u.on) return null; return Object.keys(UNLOCK).find(k => !u[k] && this.s.cleared[UNLOCK[k].need]) || null; },
-  featSeen(id) { const u = this.s.unl; if (u && !u[id]) { u[id] = 1; this.save(); } },
+  featNew() { const u = this.s.unl; if (!u || !u.on) return null; if (u.gods && u.gods.length) return 'god'; return Object.keys(UNLOCK).find(k => !u[k] && this.s.cleared[UNLOCK[k].need]) || (this.hardNew() ? 'hard' : null); },   // v70 새 신 합류가 먼저(챕터 보상), 어려움은 맨 뒤
+  hardNew() { const s = this.s; return this.chapterOpen(BIOMES.length) && !s.hardSeen && !s.cleared[BIOMES.length] && !(s.unl && s.unl.hard); },
+  featSeen(id) { const u = this.s.unl; if (!u) return; if (id === 'god') { if (u.gods && u.gods.length) { u.gods.shift(); this.save(); } } else if (!u[id]) { u[id] = 1; this.save(); } },
   featLockMsg(id) { const n = UNLOCK[id].need; return `챕터 ${n + 1} · ${chapterInfo(n).name} 보스를 처치하면 열립니다`; },
   chapterLockMsg(i) { const c = this.s.cleared, N = BIOMES.length; if (i < N) return `${chapterInfo(i - 1).name} 보스를 처치하면 열립니다`; return `보통 ${hardNeed(i) + 1} · ${chapterInfo(hardNeed(i)).name} 보스를 처치하면 열립니다`; },
 };
