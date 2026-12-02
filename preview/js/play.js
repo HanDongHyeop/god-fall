@@ -35,7 +35,7 @@ const sectorOf = w => chapterOf(w) + 1;
 const isBossWave = w => STAGE_PLAN[stageOf(w) - 1] === 'boss';
 const isRestWave = w => STAGE_PLAN[stageOf(w) - 1] === 'rest';
 const isMidWave = w => STAGE_PLAN[stageOf(w) - 1] === 'mid';
-const vibrate = n => { try { if (navigator.vibrate) navigator.vibrate(n); } catch (e) {} };
+const vibrate = n => { try { if (Meta.s.opt.vibrate !== false && navigator.vibrate) navigator.vibrate(n); } catch (e) {} };
 
 function runStats() {
   const st = Meta.stats(game.godId);
@@ -59,6 +59,7 @@ function startRun(opt = {}) {
   sfx.init();
   const g = game;
   g.godId = opt.god || Meta.s.god; g.chapter = opt.chapter !== undefined ? opt.chapter : Meta.s.chapter;
+  if (typeof GFLog === 'function') GFLog('판 시작', `챕터 ${g.chapter + 1}, 판 ${opt.wave || (1 + g.chapter * STAGES)}`);
   loadGod(g.godId);
   const st = runStats();
   g.p = newPlayer();
@@ -404,6 +405,8 @@ function revive() {
   input.clearAll(); input.blockUntil = performance.now() + 200; sfx.reward(); vibrate(30);
 }
 function finishRun(gaveUp) {
+  if (typeof GFLog === 'function') GFLog('판 끝', `챕터 ${game.chapter + 1}, 판 ${stageOf(game.wave)}, ${gaveUp ? '포기' : game.p && game.p.hp > 0 ? '생존' : '사망'}`);
+  if (!gaveUp && game.p && game.p.hp <= 0 && typeof GFLog === 'function') GFLog('사망', `판 ${game.wave}`);
   const g = game;
   if (g.mode) { modeFinish(gaveUp); return; }   // v42 도전 모드는 점수로 정산한다(modes.js)
   g.state = 'result';
@@ -480,7 +483,7 @@ function smite(x0) {
   for (const o of bigFoes()) { const P = foePt(o); if (P.y > top && P.y < bot) { const q = Math.abs(P.x - g.p.x) + Math.abs(P.y - g.p.y); if (q < d) { d = q; t = o; } } }
   if (!t) return;
   const P = foePt(t); g.fx.push({ type: 'zap', x: P.x, y: P.y, t: 0, life: .14 }); sfx.zap();
-  hitFoe(t, Math.round(atkNow()), false, P.x, P.y);
+  hitFoe(t, Math.round(atkNow() * CARD_K.strike), false, P.x, P.y);
 }
 /* 번개 사슬: e에서 가까운 n마리로 옮겨 간다. 보스·중간 보스(v33)도 옮겨 갈 대상이다. sx·sy = 첫 번째로 뻗을 자리(보스를 맞힌 탄 자리) */
 function chainFrom(e, n, dmg, sx, sy, n1 = n, k2 = .6) {   // v67a 앞 n1번은 60%(제우스 번개 전이), 그 뒤(번개 탄 카드 몫)는 k2
@@ -602,7 +605,7 @@ function tick(dt) {
     fireVolley(p.x, by, hand, mul, buff);
     if (has('echo') && p.shots % 3 === 0) fireVolley(p.x, by - 18, hand, mul, buff);   // v33: 갈래 탄도 통째로 한 번 더
     if (has('bounce')) fireBullet(p.x, by, (p.shotN % 2 ? 1 : -1) * 640, 960, false, hand, { mul: mul * .6, bounce: 3 });
-    if (has('owl')) { const [ox, oy] = petPos(0); fireBullet(ox, oy, 0, 1150, false, 0, { mul: mul * .28 * petMul(), seekR: 60, seekTurn: 10 }); if (game.petS && game.petS.pos && game.petS.pos[0]) petKick(0, ox, oy + 200, 'rgba(255,240,190,.9)'); }   // 올빼미 탄 피해 28%; 탄에 공격력·치명·관통·번개·불꽃·독니·유도가 붙는다
+    if (has('owl')) { const [ox, oy] = petPos(0); fireBullet(ox, oy, 0, 1150, false, 0, { mul: mul * CARD_K.owl * petMul(), seekR: 60, seekTurn: 10 }); if (game.petS && game.petS.pos && game.petS.pos[0]) petKick(0, ox, oy + 200, 'rgba(255,240,190,.9)'); }   // 올빼미 탄 피해 CARD_K.owl; 탄에 공격력·치명·관통·번개·불꽃·독니·유도가 붙는다
     if (has('strike') && p.shots % 5 === 0) smite();
     g.fx.push({ type: 'gustHand', x: p.x + hand, y: by - 3, t: 0, life: .09 });
     if (p.shotN % 3 === 0) feathers(p.x + (Math.random() - .5) * 20, p.y - 26, 1, 40);

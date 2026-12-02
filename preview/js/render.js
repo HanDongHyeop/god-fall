@@ -124,6 +124,10 @@ function drawShard(sh) {
   const h = (gold ? 21 : 14) * s, k = .55 + .45 * Math.abs(Math.cos(game.t * 4.5 + sh.x * .13)), w = h * im.naturalWidth / im.naturalHeight * k;
   ctx.drawImage(im, x - w / 2, y - h / 2, w, h);
 }
+/* v68 N08 판 읽기 쉽게 A/B(디버그 '판 읽기 쉽게 비교', 기본 '' = 지금 그대로). 단계는 앞 것을 포함한다:
+   rim = 괴물 둘레 흰 빛(그림자 흐림으로 실루엣을 따라감 · 오프스크린 캔버스 안 씀) · red = 밟으면 다치는 괴물(stomp:false)은 붉은 빛 + 몸 뒤 붉은 기운 · dim = 뒤 배경만 한 단계 어둡게 */
+const READ_MODES = ['', 'rim', 'red', 'dim'], READ_NAME = { '': '지금', rim: '윤곽', red: '+가시 빨강', dim: '+배경 어둡게' };
+const readLv = () => game.tut ? 0 : Math.max(0, READ_MODES.indexOf(window.__readMode || ''));
 function drawEnemy(e) {
   const s = view.s, E = ENEMY[e.kind], x = wx(e.x), y = wy(e.y), g = game;
   if (y < -70 || y > view.H + 70) return;
@@ -156,11 +160,14 @@ function drawEnemy(e) {
   ctx.scale(sx, sy);
   const dy = ground ? -h : -E.h * sc * s / 2 - extH;
   // 어두운 맵과 분리하는 옅은 빛
-  const gr = Math.max(w, h) * .7, gl = ctx.createRadialGradient(0, dy + h / 2, gr * .25, 0, dy + h / 2, gr); gl.addColorStop(0, 'rgba(255,214,240,.2)'); gl.addColorStop(1, 'rgba(255,214,240,0)'); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(0, dy + h / 2, gr, 0, 7); ctx.fill();
+  const rl = readLv(), bad = rl >= 2 && !E.stomp;   // v68 N08
+  const gr = Math.max(w, h) * .7, gl = ctx.createRadialGradient(0, dy + h / 2, gr * .25, 0, dy + h / 2, gr); gl.addColorStop(0, bad ? `rgba(255,40,70,${.34 + .1 * Math.sin(g.t * 5 + e.x)})` : 'rgba(255,214,240,.2)'); gl.addColorStop(1, bad ? 'rgba(255,40,70,0)' : 'rgba(255,214,240,0)'); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(0, dy + h / 2, gr, 0, 7); ctx.fill();
   if (e.kind === 'shade') ctx.globalAlpha = .82 + Math.sin(g.t * 7 + e.x) * .12;
   ctx.globalAlpha *= fadeA;
   if (e.tele > 0) ctx.translate((Math.random() - .5) * 2.4 * s, 0);
+  if (rl) { ctx.shadowColor = bad ? '#ff2e55' : 'rgba(255,248,236,.95)'; ctx.shadowBlur = (bad ? 9 : 6) * s * view.dpr; }   // v68 N08 둘레 빛(그림의 투명 부분을 따라 번진다)
   ctx.drawImage(im, -w / 2, dy, w, h);
+  if (rl) { if (bad) ctx.drawImage(im, -w / 2, dy, w, h); ctx.shadowBlur = 0; ctx.shadowColor = 'transparent'; }   // 붉은 빛은 두 번 그려 더 진하게
   if (e.flash > 0 && ok(wim)) { ctx.globalAlpha = 1; ctx.drawImage(wim, -w / 2, dy, w, h); }
   else if ((e.stoneU || 0) > g.t && ok(wim)) { ctx.globalAlpha = .34; ctx.drawImage(wim, -w / 2, dy, w, h); }   // v36 돌이 된 적
   ctx.restore(); ctx.globalAlpha = 1;
@@ -512,6 +519,7 @@ function render(dt) {
   const miniRoom = g.room && g.room.kind === 'mini';
   if (g.room) drawRoomBg();   // v40 방마다 다른 배경 그림(발판 뒤)
   if (miniRoom) drawRoomBack();
+  if (readLv() >= 3 && !miniRoom) { ctx.fillStyle = 'rgba(8,6,20,.30)'; ctx.fillRect(-20, -40, view.W + 40, view.H + 80); }   // v68 N08 배경만 한 단계 어둡게(발판 · 괴물은 이 뒤에 그린다)
   drawSkillsBack(); drawTiles(); drawDoors(); drawRest(); drawPortal(); if (!g.minis) drawBossBits();
   if (g.room && !miniRoom) drawRoomBack();
   // 중간 보스는 발판과 어두운 막 앞에 그린다. 바닥 아래만 잘라 땅에서 올라오는 모습은 그대로 둔다

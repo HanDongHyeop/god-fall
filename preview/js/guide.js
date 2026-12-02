@@ -4,6 +4,7 @@
    - Guide.card(o)  : 멈추고 설명한다. 아무 데나 누르면 넘어간다(0.45초 뒤부터)
    - Guide.force(o) : 밝은 곳만 누를 수 있다(강제 터치). 누르면 그 버튼이 실제로 눌리고 다음으로 간다
    - Guide.chip(t)  : 판 안에서 '지금 할 일' 알약(위쪽). chipDone()이면 초록 체크 뒤 사라진다
+   - Guide.tip(o)   : v68 판 안 말풍선. 멈추지 않고 주인공 머리 위에 짧은 말 + 누를 곳 테두리(tipHide로 닫음)
    - Guide.run(steps, onEnd) : 로비 안내를 차례로. 걸음마다 대상이 나타나길 기다리고, 4초 안에 없으면 건너뛴다(절대 멈춰 서지 않게)
    o = { sel | el | rect{x,y,w,h}(무대 기준 px), text, round, pad, onDone, name } */
 const Guide = (() => {
@@ -12,7 +13,8 @@ const Guide = (() => {
   root.innerHTML = `<i class="g-hole"></i><i class="g-b g-bt"></i><i class="g-b g-bb"></i><i class="g-b g-bl"></i><i class="g-b g-br"></i><i class="g-catch"></i>
     <i class="g-ring"></i><i class="g-hand"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M24 6c3.3 0 6 2.7 6 6v15.5l2.2-.4c2.3-.4 4.5.6 5.7 2.4 2-.9 4.5-.4 6 1.300 1 .2 2.900 1.100 4.100 2.600C50.400 35.900 52 38.800 52 42v4c0 8.800-7.200 16-16 16h-4c-5.300 0-10.200-2.600-13.200-7L9.700 41.600c-1.700-2.500-1.100-5.900 1.300-7.700 2.300-1.700 5.500-1.400 7.400.7l-.4.500V12c0-3.300 2.700-6 6-6z" fill="#fff" stroke="#1a1838" stroke-width="3" stroke-linejoin="round"/></svg></i>
     <div class="g-box"><img class="g-face" src="assets/god/hermes/big_bare.webp" alt=""><div class="g-tx"><b class="g-name oL">헤르메스</b><p class="g-p"></p><small class="g-more">화면을 누르면 계속</small></div></div>
-    <div class="g-chip"><i></i><span class="oL"></span></div><button class="g-skip" type="button">건너뛰기</button>`;
+    <div class="g-chip"><i></i><span class="oL"></span></div><button class="g-skip" type="button">건너뛰기</button>
+    <i class="g-tring"></i><div class="g-tip"><p></p></div>`;
   stage.appendChild(root);
   const q = c => root.querySelector(c), hole = q('.g-hole'), ring = q('.g-ring'), hand = q('.g-hand'), box = q('.g-box'), ptx = q('.g-p'), more = q('.g-more'), chipEl = q('.g-chip'), skip = q('.g-skip');
   const B = { t: q('.g-bt'), b: q('.g-bb'), l: q('.g-bl'), r: q('.g-br') }, catcher = q('.g-catch');
@@ -101,8 +103,31 @@ const Guide = (() => {
     };
     next();
   }
+  /* v68 N17 판 안 말풍선(멈추지 않는다): 주인공 머리 위에 짧은 말 + (있으면) 눌러야 할 곳에 깜박이는 테두리.
+     o = { text, anchor: () => rect(말풍선이 붙을 곳, 보통 주인공), at: () => rect | null(테두리), round } */
+  const tipEl = q('.g-tip'), tipP = q('.g-tip p'), tring = q('.g-tring');
+  let tipO = null, tipRaf = 0;
+  function tipPlace() {
+    if (!tipO) return;
+    const s = sRect(), W = s.width, u = W / 100, a = tipO.anchor && tipO.anchor();
+    if (a) {
+      const bw = tipEl.offsetWidth, bh = tipEl.offsetHeight, cx = a.x + a.w / 2;
+      const x = Math.max(3 * u, Math.min(W - bw - 3 * u, cx - bw / 2));
+      let y = a.y - bh - 2.2 * u; const below = y < 24 * u; if (below) y = a.y + a.h + 2.2 * u;   // 위쪽 알약 · 체력 막대와 겹치면 아래로
+      tipEl.style.left = x + 'px'; tipEl.style.top = y + 'px'; tipEl.style.setProperty('--tx', Math.max(3 * u, Math.min(bw - 3 * u, cx - x)) + 'px'); tipEl.classList.toggle('below', below);
+    }
+    const r = tipO.at && tipO.at();
+    tring.style.display = r ? 'block' : 'none';
+    if (r) { const pad = 1.2 * u, x0 = Math.max(1.2 * u, r.x - pad), x1 = Math.min(W - 1.2 * u, r.x + r.w + pad);   // 화면 밖으로 나간 테두리는 화면 안쪽에서 끊는다
+      tring.style.left = x0 + 'px'; tring.style.top = (r.y - pad) + 'px'; tring.style.width = Math.max(0, x1 - x0) + 'px'; tring.style.height = (r.h + pad * 2) + 'px'; tring.style.borderRadius = (tipO.round ? Math.max(r.w, r.h) : 2.4 * u) + 'px'; }
+  }
+  function tip(o) {
+    tipO = o; tipP.innerHTML = o.text || ''; tipEl.className = 'g-tip'; void tipEl.offsetWidth; tipEl.className = 'g-tip on';
+    cancelAnimationFrame(tipRaf); const tick = () => { if (!tipO) return; tipPlace(); tipRaf = requestAnimationFrame(tick); }; tick();
+  }
+  function tipHide() { tipO = null; cancelAnimationFrame(tipRaf); tipEl.className = 'g-tip'; tring.style.display = 'none'; }
   function chip(text) { clearTimeout(chipT); chipEl.querySelector('span').textContent = text; chipEl.className = 'g-chip on'; }
   function chipDone(text) { chipEl.querySelector('span').textContent = text || '잘했어요!'; chipEl.className = 'g-chip on ok'; if (typeof sfx !== 'undefined' && sfx.reward) sfx.reward(); clearTimeout(chipT); chipT = setTimeout(() => { chipEl.className = 'g-chip'; }, 1100); }
   function chipHide() { clearTimeout(chipT); chipEl.className = 'g-chip'; }
-  return { card: o => open(o, 'card'), force: o => open(o, 'force'), close, run, chip, chipDone, chipHide, get active() { return !!cur; }, state() { return cur ? { mode: cur.mode, rect: rectOf(cur), text: cur.text || '', sel: cur.sel || '' } : null; }, get running() { return !!seq; }, stop() { seq = null; close(); chipHide(); } };
+  return { card: o => { tipHide(); open(o, 'card'); }, force: o => open(o, 'force'), close, run, chip, chipDone, chipHide, tip, tipHide, get tipText() { return tipO ? tipP.textContent : ''; }, get active() { return !!cur; }, state() { return cur ? { mode: cur.mode, rect: rectOf(cur), text: cur.text || '', sel: cur.sel || '' } : null; }, get running() { return !!seq; }, stop() { seq = null; close(); chipHide(); tipHide(); } };
 })();

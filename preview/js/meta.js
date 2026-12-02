@@ -1,6 +1,7 @@
 /* 판 밖 성장: 저장, 장비·슬롯·합성·뽑기·신·재능·임무, 능력치 계산. 화면 코드 없음 */
 'use strict';
 const SAVE_KEY = 'gf_save_v1';
+const SAVE_BACKUP_KEY = 'gf_save_v1_bak';
 const Meta = {
   s: null,
   fresh() {
@@ -24,7 +25,10 @@ const Meta = {
     };
   },
   load() {
-    try { const t = localStorage.getItem(SAVE_KEY); if (t) { const o = JSON.parse(t); if (o && o.v === 1) { const old = !o.weapons, oldG = o.gradeV !== 2; this.s = Object.assign(this.fresh(), o, { bestV: o.bestV || 0 }); this.migrate(old, oldG); this.tick(); return; } } } catch (e) {}
+    const valid = t => { try { const o = JSON.parse(t); return o && o.v === 1 ? o : null; } catch (e) { return null; } };
+    let o = null; try { o = valid(localStorage.getItem(SAVE_KEY)); } catch (e) {}
+    if (!o) { try { o = valid(localStorage.getItem(SAVE_BACKUP_KEY)); } catch (e) {} }
+    if (o) { const old = !o.weapons, oldG = o.gradeV !== 2; this.s = Object.assign(this.fresh(), o, { bestV: o.bestV || 0 }); this.migrate(old, oldG); this.tick(); return; }
     this.s = this.fresh(); this.isNew = true;   // v38 저장이 없던 새 계정(첫 플레이 흐름을 켤지 ui.js가 정한다)
   },
   /* 예전 저장(별 0~8)을 레벨 1~4로 옮긴다. 참고 영상의 2·5·8성 = 능력 Lv.2·3·4 */
@@ -45,7 +49,7 @@ const Meta = {
     for (const g of Object.values(s.gods)) if (g.level === undefined) { const a = g.star || 0; g.level = 1 + (a >= 2) + (a >= 5) + (a >= 8); delete g.star; }
     for (const k of Object.keys(s.slotLv)) s.slotLv[k] = Math.min(LV_MAX, s.slotLv[k]);
   },
-  save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.s)); } catch (e) {} },
+  save() { try { const next = JSON.stringify(this.s), prev = localStorage.getItem(SAVE_KEY); if (prev) { try { const p = JSON.parse(prev); if (p && p.v === 1) localStorage.setItem(SAVE_BACKUP_KEY, prev); } catch (e) {} } localStorage.setItem(SAVE_KEY, next); } catch (e) {} },
   reset() { this.s = this.fresh(); this.save(); },
   /* 시간 흐름: 에너지 회복, 하루 초기화 */
   tick() {
@@ -206,6 +210,7 @@ const Meta = {
     return results;
   },
   addItem(d, g, god) { const s = this.s, it = { uid: 'u' + (s.nextUid++), d, g, isNew: true }; if (GEAR[d].slot === 'weapon') it.god = god || s.god; s.inv.push(it); return it; },
+  chestOdds(id) { const C = CHESTS.find(c => c.id === id); return C ? Object.entries(C.rate).map(([tier, probability]) => ({ tier: +tier, probability })) : []; },
   rollGrade(C, forceEpic) {
     if (forceEpic) return 3;
     const e = Object.entries(C.rate).map(([g, p]) => [+g, p]); let r = Math.random();
@@ -360,6 +365,37 @@ const Meta = {
   clearedN() { let n = 0; while (n < CHAPTERS && this.s.cleared[n]) n++; return n; },
   // v43 보통은 앞 챕터를 깨면 열린다. 어려움 n은 보통 n+2(마지막은 보통 6)를 깨고, 앞 어려움도 깨야 열린다(예전 '차례로 12개'보다 일찍 열릴 뿐 닫히는 것은 없다)
   chapterOpen(i) { const c = this.s.cleared, N = BIOMES.length; if (i < N) return i === 0 || !!c[i - 1]; return i < CHAPTERS && !!c[hardNeed(i)]; },   // v49 어려움 n = 보통 n의 보스를 깨면 열린다(앞 어려움을 깰 필요 없음)
+  // v69 N12 신전의 공물(방치 보상): s.idleAt = 마지막으로 받은(또는 처음 열린) 시각. 챕터 1을 깨야 열린다
+  idleOpen() { return !!this.s.cleared[0]; },
+  idleState(now = Date.now()) {
+    const s = this.s; if (!this.idleOpen()) return null;
+    if (!s.idleAt || s.idleAt > now) { s.idleAt = now; this.save(); }   // 처음 열림 · 기기 시계를 되돌린 경우는 지금부터 다시
+    const cap = IDLE.capH * 3600e3, ms = Math.min(now - s.idleAt, cap), h = ms / 3600e3, c = this.clearedN();
+    return { ms, h, full: ms >= cap, ready: ms >= IDLE.minMin * 60e3, gold: Math.floor(h * IDLE.goldH(c)), scroll: Math.floor(h / IDLE.scrollEveryH), perH: IDLE.goldH(c), cap };
+  },
+  idleClaim(now = Date.now()) {
+    const st = this.idleState(now); if (!st || !st.ready) return null;
+    const s = this.s, scrolls = {}; s.gold += st.gold;
+    for (let i = 0; i < st.scroll; i++) { const sl = SLOTS[Math.floor(Math.random() * SLOTS.length)].id; scrolls[sl] = (scrolls[sl] || 0) + 1; s.scrolls[sl]++; }
+    s.idleAt = now; this.save(); return Object.assign(st, { scrolls });
+  },
+  /* v69 N12 로비 '오늘 할 일': 오늘 남은 것(받을 임무 보상 · 남은 하루 임무 · 무료 상자 · 도전 횟수 · 공물). n = 지금 할 수 있는 것 수 */
+  todayList(now = Date.now()) {
+    const s = this.s, L = [], qs = this.quests(), daily = qs.filter(q => q.daily), claim = qs.filter(q => q.cur >= q.need && !this.questClaimed(q)).length, doneD = daily.filter(q => q.cur >= q.need).length;
+    L.push({ id: 'quest', icon: 'nav_quest', name: '임무', act: claim > 0, txt: claim > 0 ? `받을 보상 ${claim}개` : doneD < daily.length ? `하루 임무 ${doneD} / ${daily.length}` : '오늘 하루 임무 끝!', go: 'quest', done: !claim && doneD >= daily.length });
+    const free = CHESTS.filter(C => C.free), ready = free.filter(C => ((s.chest[C.id] || {}).freeAt || 0) <= now), nextAt = Math.min(...free.map(C => (s.chest[C.id] || {}).freeAt || 0));
+    L.push({ id: 'chest', icon: 'chest_obsidian', name: '무료 상자', act: ready.length > 0, txt: ready.length ? `지금 열 수 있음 ${ready.length}개` : `다음 무료까지 ${fmtLeft(nextAt - now)}`, go: 'shop' });
+    if (typeof modeOpen === 'function' && (modeOpen('seal') || modeOpen('eel'))) { const left = (modeOpen('seal') ? modeLeft('seal') : 0) + (modeOpen('eel') ? modeLeft('eel') : 0); L.push({ id: 'modes', icon: 'ico_skull', name: '도전', act: left > 0, txt: left ? `오늘 남은 횟수 ${left}번` : '오늘 횟수를 다 썼어요', go: 'modes', done: !left }); }
+    const ist = this.idleState(now); if (ist) L.push({ id: 'idle', icon: 'chest_open', name: '신전의 공물', act: ist.ready, txt: ist.full ? '가득 찼어요! 받으세요' : ist.ready ? `${fmtLeft(ist.ms)} 쌓임` : `조금만 기다리면 쌓여요`, go: 'idle' });
+    return { list: L, n: L.filter(x => x.act).length };
+  },
+  // v69 N13 기능 열림: s.unl = { on: 1, talent: 1(열림 장면을 봄) … }. on이 없으면(예전 저장 · 시험 계정) 전부 열림
+  featOpen(id) { const u = this.s.unl, U = UNLOCK[id]; if (U && U.scene) return true; return !u || !u.on || !U || !!u[id] || !!this.s.cleared[U.need]; },
+  featNew() { const u = this.s.unl; if (!u || !u.on) return null; return Object.keys(UNLOCK).find(k => !u[k] && this.s.cleared[UNLOCK[k].need]) || null; },
+  featSeen(id) { const u = this.s.unl; if (u && !u[id]) { u[id] = 1; this.save(); } },
+  featLockMsg(id) { const n = UNLOCK[id].need; return `챕터 ${n + 1} · ${chapterInfo(n).name} 보스를 처치하면 열립니다`; },
   chapterLockMsg(i) { const c = this.s.cleared, N = BIOMES.length; if (i < N) return `${chapterInfo(i - 1).name} 보스를 처치하면 열립니다`; return `보통 ${hardNeed(i) + 1} · ${chapterInfo(hardNeed(i)).name} 보스를 처치하면 열립니다`; },
 };
 Meta.load();
+/* v69 N12 남은 시간 · 쌓인 시간 글자(1시간 20분 · 35분 · 1분 미만) */
+function fmtLeft(ms) { ms = Math.max(0, ms); const m = Math.floor(ms / 60e3), h = Math.floor(m / 60); return h ? `${h}시간${m % 60 ? ` ${m % 60}분` : ''}` : m ? `${m}분` : '1분 미만'; }
