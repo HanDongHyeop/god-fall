@@ -367,10 +367,11 @@ function breakJar(j) {
   imageBits(game.biome.id + '_o_jar', j.x, j.y - 2, 26, 3, 190);
   game.fx.push({ type: 'hit', x: j.x, y: j.y, r: 18, t: 0, life: .1, rot: 0 }); puff(j.x, j.y + 8, 2, 10, 6); sfx.brk();
 }
-function hurt(from, dmg0) {
+function hurt(from, dmg0, source = 'monster') {
   const g = game, p = g.p, st = g.st;
   if (p.inv > 0 || g.god) return;
   if (g.minis) dmg0 = Math.max(1, Math.round(dmg0 * MINI.power));
+  if (source === 'monster') dmg0 = Math.max(1, Math.round(dmg0 * .9));
   if (st.dodge && Math.random() < st.dodge) { p.inv = .5; popup(p.x, p.y - 26, '흘림', '#e5b8ff', true); sfx.flap(); return; }
   if (p.olive) { p.olive = false; p.inv = 1.2; popup(p.x, p.y - 26, '올리브 관', '#b8ffb0', true); g.fx.push({ type: 'ring', x: p.x, y: p.y - 10, r: 60, col: 'rgba(170,255,160,.95)', t: 0, life: .35 }); sfx.ping(); return; }
   const dmg = Math.max(1, Math.round(dmg0 * (1 - st.dmgCut)));
@@ -636,7 +637,7 @@ function tick(dt) {
   if (g.room || (g.isBossWave && g.camLock) || g.tut || g.mode === 'eel') { const top = g.cam + 6; if (p.y - p.h / 2 < top) { p.y = top + p.h / 2; if (p.vy < 0) p.vy = 0; } }
   if (hit !== null && p.vy >= 0) {
     // 무적 시간에는 가시를 바닥처럼 밟는다. 좁은 틈에서 계속 튕기며 맞는 일을 막는다
-    if (hit === SPIKE && p.inv <= 0 && !g.god) { hurt(p.x + (p.x % TILE < TILE / 2 ? 30 : -30), Math.round(25 * DIFF.dmg(g.wave))); p.vy = -400; if (g.state === 'dying') return; }
+    if (hit === SPIKE && p.inv <= 0 && !g.god) { hurt(p.x + (p.x % TILE < TILE / 2 ? 30 : -30), Math.round(25 * DIFF.dmg(g.wave)), 'environment'); p.vy = -400; if (g.state === 'dying') return; }
     else {
       if (!wasGround) { p.squash = .34; p.spin = 0; if (p.vy > 200) { p.landT = .11; puff(p.x, p.y + p.h / 2 - 2, 6, 10, 5); } sfx.land(); }
       p.vy = 0; p.onGround = true;

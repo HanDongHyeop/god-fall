@@ -78,7 +78,7 @@ function zoneTick(dt) {
     if (Math.random() < dt * 5) g.fx.push({ type: 'dot', x: p.x + (Math.random() - .5) * 14, y: p.y - 22, vx: (Math.random() - .5) * 14, vy: -50 - Math.random() * 40, t: 0, life: 1, r: 1.5 + Math.random() * 2, col: 'rgba(200,245,255,.7)', g: 0 });
   } else if (g.zone === 'spike') {
     // 벽 가시: 양쪽 벽에 몸이 닿으면 찔린다
-    if (p.inv <= 0 && !g.god && (p.x - p.w / 2 <= TILE + 1.5 || p.x + p.w / 2 >= WORLD_W - TILE - 1.5)) { const left = p.x < WORLD_W / 2; hurt(left ? p.x - 30 : p.x + 30, Math.round(ZONE.spike.wallDmg * DIFF.dmg(g.wave))); p.vx = left ? 220 : -220; }
+    if (p.inv <= 0 && !g.god && (p.x - p.w / 2 <= TILE + 1.5 || p.x + p.w / 2 >= WORLD_W - TILE - 1.5)) { const left = p.x < WORLD_W / 2; hurt(left ? p.x - 30 : p.x + 30, Math.round(ZONE.spike.wallDmg * DIFF.dmg(g.wave)), 'environment'); p.vx = left ? 220 : -220; }
   }
 }
 /* 그리기: 물건(발판 앞, 괴물 뒤) */
