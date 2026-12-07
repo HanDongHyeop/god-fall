@@ -57,6 +57,7 @@ const Meta = {
     if (s.energy < 30) { const n = Math.floor((now - s.energyAt) / ev); if (n > 0) { s.energy = Math.min(30, s.energy + n); s.energyAt += n * ev; } } else s.energyAt = now;
     const day = new Date().toISOString().slice(0, 10);
     if (s.quest.day !== day) s.quest = { day, runs: 0, kills: 0, bosses: 0, combo: 0, high: 0, claimed: {} };
+    this.weekTick(now);
   },
   item(uid) { return this.s.inv.find(i => i.uid === uid) || null; },
   equipped(slot, god) { const u = slot === 'weapon' && god ? this.weaponOf(god) : this.s.equip[slot]; return u ? this.item(u) : null; },
@@ -317,7 +318,31 @@ const Meta = {
     const q = this.quests().find(x => x.id === id); if (!q || q.cur < q.need || this.questClaimed(q)) return false;
     (q.daily ? this.s.quest : this.s.total).claimed[id] = true; this.s.gem += q.gem; this.s.gold += q.gold; this.save(); return true;
   },
-  questBadge() { return this.quests().some(q => q.cur >= q.need && !this.questClaimed(q)); },
+  questBadge() { return this.quests().some(q => q.cur >= q.need && !this.questClaimed(q)) || this.attendReady() || this.weekBadge() || this.mailBadge(); },
+  /* v70 N05 주간 임무: s.week = { id(주 번호), days, lastDay, stages, kills, bosses, high, claimed }. 월요일에 새로 센다 */
+  weekTick(now = Date.now()) {
+    const s = this.s, d = Math.floor(now / 864e5), id = Math.floor((d + 3) / 7);
+    if (!s.week || s.week.id !== id) s.week = { id, days: 0, lastDay: 0, stages: 0, kills: 0, bosses: 0, high: 0, claimed: {} };
+    if (s.week.lastDay !== d) { s.week.lastDay = d; s.week.days++; }
+  },
+  weekly() { this.weekTick(); const w = this.s.week; return WEEKLY.map(q => ({ ...q, cur: w[q.key] || 0 })); },
+  weekClaim(id) { const q = this.weekly().find(x => x.id === id), w = this.s.week; if (!q || q.cur < q.need || w.claimed[id]) return false; w.claimed[id] = true; this.s.gem += q.gem; this.s.gold += q.gold; this.save(); return true; },
+  weekBadge() { return this.weekly().some(q => q.cur >= q.need && !this.s.week.claimed[q.id]); },
+  weekLeft(now = Date.now()) { const d = Math.floor(now / 864e5); return ((Math.floor((d + 3) / 7) + 1) * 7 - 3) * 864e5 - now; },
+  /* 출석: s.att = { n: 지금까지 받은 날 수, day: 마지막으로 받은 날(1970년부터 센 날) }. 시계를 뒤로 돌려도 다시 받지 못한다 */
+  attendState(now = Date.now()) { const a = this.s.att || { n: 0, day: 0 }, d = Math.floor(now / 864e5), can = d > a.day, pos = a.n % ATTEND.length, full = !can && a.n > 0 && pos === 0; return { can, got: full ? ATTEND.length : pos, next: pos, n: a.n }; },
+  attendReady() { return this.attendState().can; },
+  giveReward(rw) {
+    const s = this.s, out = { gold: rw.gold || 0, gem: rw.gem || 0, scrolls: {}, item: null }; s.gold += out.gold; s.gem += out.gem;
+    for (let i = 0; i < (rw.scroll || 0); i++) { const sl = SLOTS[Math.floor(Math.random() * SLOTS.length)].id; out.scrolls[sl] = (out.scrolls[sl] || 0) + 1; s.scrolls[sl]++; }
+    if (rw.gear !== undefined) { const keys = Object.keys(GEAR), d = keys[Math.floor(Math.random() * keys.length)]; out.item = this.addItem(d, rw.gear, GEAR[d].slot === 'weapon' ? this.rollWeaponGod() : null); }
+    return out;
+  },
+  attendClaim(now = Date.now()) { const st = this.attendState(now); if (!st.can) return null; const r = this.giveReward(ATTEND[st.next]); this.s.att = { n: st.n + 1, day: Math.floor(now / 864e5) }; this.save(); return r; },
+  /* 우편함: s.mail = 받은(읽은) 우편 id 목록 */
+  mails() { const got = this.s.mail || {}; return MAILS.map(m => ({ ...m, got: !!got[m.id] })); },
+  mailClaim(id) { const m = this.mails().find(x => x.id === id); if (!m || m.got) return null; const r = m.rw ? this.giveReward(m.rw) : {}; this.s.mail = { ...(this.s.mail || {}), [id]: 1 }; this.save(); return r; },
+  mailBadge() { return this.mails().some(m => !m.got); },
   /* 판 시작·끝 */
   canStart() { return this.s.energy >= 5 && !!this.weaponOf(this.s.god); },
   spendEnergy() { const s = this.s; if (s.energy >= 30) s.energyAt = Date.now(); s.energy -= 5; this.save(); },
@@ -351,6 +376,7 @@ const Meta = {
     if (r.bosses) s.energy += ENERGY.clearBack;
     // 시작하자마자 포기한 판은 임무·기록에 넣지 않는다
     if (done) q.runs++;
+    this.weekTick(); const wk = s.week; wk.stages += R.cleared; wk.kills += r.kills; wk.bosses += r.bosses; wk.high += r.high || 0;   // v70 N05 주간 임무
     q.kills += r.kills; q.bosses += r.bosses; q.combo = Math.max(q.combo, r.combo || 0); q.high = Math.max(q.high || 0, r.high || 0);
     t.runs++; t.kills += r.kills; t.bosses += r.bosses; if (done) t.bestWave = Math.max(t.bestWave, r.wave); t.bestCombo = Math.max(t.bestCombo, r.combo || 0); t.bestHigh = Math.max(t.bestHigh || 0, r.high || 0); t.highN = (t.highN || 0) + (r.high || 0);
     const best0 = s.best[r.chapter] || 0;   // v51 결과 화면 '새 기록' 표시용(저장 구조는 그대로)
@@ -384,6 +410,7 @@ const Meta = {
   todayList(now = Date.now()) {
     const s = this.s, L = [], qs = this.quests(), daily = qs.filter(q => q.daily), claim = qs.filter(q => q.cur >= q.need && !this.questClaimed(q)).length, doneD = daily.filter(q => q.cur >= q.need).length;
     L.push({ id: 'quest', icon: 'nav_quest', name: '임무', act: claim > 0, txt: claim > 0 ? `받을 보상 ${claim}개` : doneD < daily.length ? `하루 임무 ${doneD} / ${daily.length}` : '오늘 하루 임무 끝!', go: 'quest', done: !claim && doneD >= daily.length });
+    const at = this.attendState(now); L.push({ id: 'attend', icon: 'cur_gem', name: '출석', act: at.can, txt: at.can ? `${at.next + 1}일째 보상 받기` : `오늘 받음 · ${at.got} / ${ATTEND.length}일`, go: 'attend', done: !at.can });
     const free = CHESTS.filter(C => C.free), ready = free.filter(C => ((s.chest[C.id] || {}).freeAt || 0) <= now), nextAt = Math.min(...free.map(C => (s.chest[C.id] || {}).freeAt || 0));
     L.push({ id: 'chest', icon: 'chest_obsidian', name: '무료 상자', act: ready.length > 0, txt: ready.length ? `지금 열 수 있음 ${ready.length}개` : `다음 무료까지 ${fmtLeft(nextAt - now)}`, go: 'shop' });
     if (typeof modeOpen === 'function' && (modeOpen('seal') || modeOpen('eel'))) { const left = (modeOpen('seal') ? modeLeft('seal') : 0) + (modeOpen('eel') ? modeLeft('eel') : 0); L.push({ id: 'modes', icon: 'ico_skull', name: '도전', act: left > 0, txt: left ? `오늘 남은 횟수 ${left}번` : '오늘 횟수를 다 썼어요', go: 'modes', done: !left }); }

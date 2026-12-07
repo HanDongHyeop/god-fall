@@ -165,6 +165,19 @@ const ENERGY = { max: 30, cost: 5, regenMin: 12, buyGem: 100, buyN: 20, clearBac
 const CONTINUE_COST = [100, 200], CONTINUE_SEC = 10;
 
 /* ───── 재능(골드로 올리는 영구 능력) ───── */
+/* v70 N05 출석 7일 · 주간 임무 · 우편함(호흡-하루 · 한 주). ★보상 숫자는 전부 임시값 — 오너 확인 전까지 부담 없는 크기. 여기 한 곳만 바꾸면 된다.
+   출석은 하루 한 번, 빠진 날이 있어도 이어진다(벌 없음). 7일을 채우면 다음 날 1일부터 다시. scroll = 무작위 칸 두루마리, gear = 장비 1개의 등급 번호(2 = 희귀) */
+const ATTEND = [{ gold: 200 }, { scroll: 3 }, { gem: 20 }, { gold: 300 }, { scroll: 4 }, { gem: 30 }, { gem: 30, gear: 2 }];
+/* 주간 임무: 월요일에 새로 시작(하루 임무와 같은 기준 시각). key = Meta.s.week에 세는 것 */
+const WEEKLY = [
+  { id: 'w_day', name: '이번 주 4일 접속', key: 'days', need: 4, gem: 20, gold: 300 },
+  { id: 'w_run', name: '이번 주 15판 통과', key: 'stages', need: 15, gem: 20, gold: 300 },
+  { id: 'w_kill', name: '이번 주 괴물 800마리 처치', key: 'kills', need: 800, gem: 20, gold: 300 },
+  { id: 'w_boss', name: '이번 주 보스 4체 처치', key: 'bosses', need: 4, gem: 25, gold: 400 },
+  { id: 'w_high', name: '이번 주 신성 폭주 10번', key: 'high', need: 10, gem: 25, gold: 400 },
+];
+/* 우편함: 소식 · 선물 통로. 여기 한 줄을 더하면 모든 사람에게 한 번씩 온다(id는 다시 쓰지 않는다). rw가 없으면 소식만 */
+const MAILS = [{ id: 'm70_open', title: '우편함이 생겼어요', body: '앞으로 선물과 소식을 이곳으로 보내 드릴게요. 작은 선물을 넣어 두었어요!', rw: { gold: 200 } }];
 /* v69 N13 기능 열림 순서(호흡-노출 시점): 첫 플레이 흐름을 탄 새 계정만 기능을 하나씩 연다. need = 보스를 깨야 하는 챕터(0 = 챕터 1).
    예전 저장 · 자동 시험 계정은 처음부터 다 열려 있다(Meta.s.unl이 없음). 열릴 때 로비에서 자물쇠가 깨지는 장면 + 안내 한 번(ui.js unlockFlow) */
 const UNLOCK = { talent: { need: 0, name: '재능' }, forge: { need: 1, name: '대장간' }, modes: { need: 1, name: '도전', scene: true } };   // modes = 열림 장면만(잠금 자체는 예전대로 modes.js MODES.open)

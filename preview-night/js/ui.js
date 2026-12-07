@@ -188,7 +188,7 @@ const UI = {
     const hardLk = !hard && !!(s.unl && s.unl.on) && Meta.hardNew();   // v70 새 계정은 열림 장면을 볼 때까지 자물쇠를 남긴다(눌러도 열린다)
     const today = Meta.todayList(), idle = Meta.idleState();   // v69 N12
     const mLock = !(modeOpen('seal') || modeOpen('eel')) || (s.unl && s.unl.on && !s.unl.modes);   // v69 N13 새 계정은 열림 장면을 볼 때까지 자물쇠를 남긴다(누르면 창은 열림)
-    const dtab = `<button class="todaybtn oL" id="bToday"><img src="${uiIcon('cur_scroll')}" alt=""><span>할 일</span>${today.n ? `<b class="cnt">${today.n}</b>` : ''}</button><div class="dtab"><button class="dt oL ${hard ? '' : 'on'}" data-h="0">보통</button><button class="dt hd oL ${hard ? 'on' : ''} ${hardOn && !hardLk ? '' : 'lock'}" data-h="1">${hardLk ? `<i class="nlock"><img src="${uiIcon('ico_lock')}" alt=""></i>` : hardOn ? '' : `<img src="${uiIcon('ico_lock')}" alt="">`}어려움${hardNew && !hard ? '<i class="dot"></i>' : ''}</button></div>`;
+    const dtab = `<button class="todaybtn oL" id="bToday"><img src="${uiIcon('cur_scroll')}" alt=""><span>할 일</span>${today.n ? `<b class="cnt">${today.n}</b>` : ''}</button><div class="dtab"><button class="dt oL ${hard ? '' : 'on'}" data-h="0">보통</button><button class="dt hd oL ${hard ? 'on' : ''} ${hardOn && !hardLk ? '' : 'lock'}" data-h="1">${hardLk ? `<i class="nlock"><img src="${uiIcon('ico_lock')}" alt=""></i>` : hardOn ? '' : `<img src="${uiIcon('ico_lock')}" alt="">`}어려움${hardNew && !hard && !hardLk ? '<i class="dot"></i>' : ''}</button></div>`;
     const hardInfo = hard ? `<div class="ch-hard oL"><span><b>규칙</b> 분노한 괴물 · 가시 함정 턱 · 하트 절반</span><span><b>보상</b> 골드 · 두루마리 · 보석 3배 + <img src="${uiIcon('cur_abyss')}" alt="">${ABYSS.name}</span></div>` : '';
     el.className = 'screen on battle';
     // 판 9칸 미리보기: 전투 ● · 휴식 잎 · 중간 보스 ◆ · 보스. 넘은 판은 금색
@@ -228,7 +228,7 @@ const UI = {
     const T = Meta.todayList(), row = x => `<div class="td-row ${x.act ? 'act' : ''} ${x.done ? 'done' : ''}"><img src="${uiIcon(x.icon)}" alt=""><div><b class="oL">${x.name}</b><small>${x.txt}</small></div><button class="btn ${x.act ? 'green' : 'glass'}" data-td="${x.go}">${x.done ? '✓' : '가기'}</button></div>`;
     this.popup(`<div class="card-pop today-pop" style="--c:#a2622a;--d:#5e3414"><div class="hd">오늘 할 일</div><button class="x" data-close>✕</button><div class="td-list">${T.list.map(row).join('')}</div><div class="note">하루 임무 · 도전 횟수는 날마다 새로 채워져요.</div></div>`);
     $('pop').querySelector('.td-list').onclick = e => { const b = e.target.closest('[data-td]'); if (!b) return; sfx.tap(); const k = b.dataset.td; this.closePop();
-      if (k === 'idle') this.idlePop(); else if (k === 'modes') this.openModes(); else this.go(k); };
+      if (k === 'idle') this.idlePop(); else if (k === 'attend') { this.qsub = 'attend'; this.go('quest'); } else if (k === 'quest') { this.qsub = 'quest'; this.go('quest'); } else if (k === 'modes') this.openModes(); else this.go(k); };
   },
   /* ───── v45 섬 슬라이드 ─────
      챕터는 곧바로 바뀌고(화면 내용도 새 챕터로 다시 그린다), 섬 줄만 '이전 자리'에서 새 자리로 미끄러져 온다. off = 가운데에서 벗어난 정도(섬 개수 단위) */
@@ -690,11 +690,29 @@ const UI = {
   },
 
   /* ───── 임무 ───── */
+  /* v70 N05 임무 탭 = [임무 | 주간 | 출석 | 우편]. 받을 것이 있는 칸에 빨간 점 */
+  rwHtml(rw) { return [rw.gold && ['cur_gold', fmt(rw.gold)], rw.gem && ['cur_gem', rw.gem], rw.scroll && ['cur_scroll', rw.scroll], rw.gear !== undefined && ['chest_silver', GRADES[rw.gear].name + ' 장비']].filter(Boolean); },
+  questTabs() {
+    const qb = Meta.quests().some(q => q.cur >= q.need && !Meta.questClaimed(q)), T = [['quest', '임무', qb], ['week', '주간', Meta.weekBadge()], ['attend', '출석', Meta.attendReady()], ['mail', '우편', Meta.mailBadge()]], on = this.qsub || 'quest';
+    return `<div class="sub-tabs q4">${T.map(([k, n, b]) => `<button class="st oL ${on === k ? 'on' : ''}" data-qs="${k}">${n}${b ? '<i class="badge" style="top:8%;right:12%">!</i>' : ''}</button>`).join('')}</div>`;
+  },
+  questMore(el, on) {
+    const rows = on === 'week' ? `<div class="h2 oL">이번 주 임무<small class="q-left">${Meta.weekLeft() >= 864e5 ? Math.floor(Meta.weekLeft() / 864e5) + '일' : fmtLeft(Meta.weekLeft())} 남음</small></div>` + Meta.weekly().map(q => { const done = q.cur >= q.need, cl = !!Meta.s.week.claimed[q.id], c = Math.min(q.cur, q.need); return `<div class="qrow"><div><div class="nm">${q.name}</div><div class="bar"><i style="width:${c / q.need * 100}%"></i><span>${c} / ${q.need}</span></div><div class="rw"><span><img src="${uiIcon('cur_gem')}" alt=""> ${q.gem}</span><span><img src="${uiIcon('cur_gold')}" alt=""> ${fmt(q.gold)}</span></div></div><button class="btn ${cl ? 'gray' : 'green'}" data-w="${q.id}" ${done && !cl ? '' : 'disabled'}>${cl ? '완료' : '받기'}</button></div>`; }).join('')
+      : on === 'attend' ? (st => `<div class="h2 oL">7일 출석</div><div class="at-g">${ATTEND.map((rw, i) => { const got = i < st.got, now = st.can && i === st.next, r = this.rwHtml(rw); return `<div class="at-c ${got ? 'got' : ''} ${now ? 'now' : ''} ${i === ATTEND.length - 1 ? 'last' : ''}"><b class="oL">${i + 1}일</b><span class="at-r">${r.map(([ic, t]) => `<i><img src="${uiIcon(ic)}" alt=""><em class="oL">${t}</em></i>`).join('')}</span>${got ? '<u class="oL">✓</u>' : ''}</div>`; }).join('')}</div><button class="btn gold at-go" id="atGo" ${st.can ? '' : 'disabled'}>${st.can ? `${st.next + 1}일째 받기` : '내일 또 받을 수 있어요'}</button><div class="note at-n">빠진 날이 있어도 이어서 받아요.</div>`)(Meta.attendState())
+      : `<div class="h2 oL">우편함</div>` + (Meta.mails().slice().reverse().map(m => `<div class="qrow mailrow"><div><div class="nm">${m.title}</div><div class="ml-b">${m.body}</div>${m.rw ? `<div class="rw">${this.rwHtml(m.rw).map(([ic, t]) => `<span><img src="${uiIcon(ic)}" alt=""> ${t}</span>`).join('')}</div>` : ''}</div><button class="btn ${m.got ? 'gray' : 'green'}" data-m="${m.id}" ${m.got ? 'disabled' : ''}>${m.got ? '완료' : m.rw ? '받기' : '확인'}</button></div>`).join('') || '<div class="note">아직 우편이 없어요.</div>');
+    setHTML(el, this.questTabs() + `<div class="scroll"><div class="list">${rows}</div></div>`);
+  },
   r_quest() {
-    const el = $('s_quest'), Q = Meta.quests(); el.className = 'screen on bg-dark bg-quest';
+    const el = $('s_quest'), Q = Meta.quests(), on = this.qsub || 'quest'; el.className = 'screen on bg-dark bg-quest';
     const row = q => { const done = q.cur >= q.need, cl = Meta.questClaimed(q), c = Math.min(q.cur, q.need); return `<div class="qrow"><div><div class="nm">${q.name}</div><div class="bar"><i style="width:${c / q.need * 100}%"></i><span>${c} / ${q.need}</span></div><div class="rw"><span><img src="${uiIcon('cur_gem')}" alt=""> ${q.gem}</span><span><img src="${uiIcon('cur_gold')}" alt=""> ${fmt(q.gold)}</span></div></div><button class="btn ${cl ? 'gray' : 'green'}" data-q="${q.id}" ${done && !cl ? '' : 'disabled'}>${cl ? '완료' : '받기'}</button></div>`; };
-    setHTML(el, `<div class="scroll"><div class="list"><div class="h2 oL">오늘의 임무</div>${Q.filter(q => q.daily).map(row).join('')}<div class="h2 oL">업적</div>${Q.filter(q => !q.daily).map(row).join('')}</div></div>`);
-    el.onclick = e => { const b = e.target.closest('[data-q]'); if (b && !b.disabled && Meta.questClaim(b.dataset.q)) { sfx.reward(); this.render(); } };
+    if (on !== 'quest') this.questMore(el, on); else setHTML(el, this.questTabs() + `<div class="scroll"><div class="list"><div class="h2 oL">오늘의 임무</div>${Q.filter(q => q.daily).map(row).join('')}<div class="h2 oL">업적</div>${Q.filter(q => !q.daily).map(row).join('')}</div></div>`);
+    el.onclick = e => {
+      const st = e.target.closest('[data-qs]'); if (st) { sfx.tap(); this.qsub = st.dataset.qs; this.r_quest(); return; }
+      const b = e.target.closest('[data-q]'); if (b && !b.disabled && Meta.questClaim(b.dataset.q)) { sfx.reward(); this.render(); return; }
+      const w = e.target.closest('[data-w]'); if (w && !w.disabled && Meta.weekClaim(w.dataset.w)) { sfx.reward(); this.render(); return; }
+      const m = e.target.closest('[data-m]'); if (m && !m.disabled && Meta.mailClaim(m.dataset.m)) { sfx.reward(); this.render(); return; }
+      if (e.target.closest('#atGo')) { const r = Meta.attendClaim(); if (!r) return; sfx.reward(); this.render(); const c = el.querySelectorAll('.at-c.got'); if (c.length) { const x = c[c.length - 1]; x.classList.add('pop'); sparkBurst(x, '#ffd34d', 14, 1); } if (r.item) this.toast(`${GRADES[r.item.g].name} 장비를 받았습니다`); }
+    };
   },
   /* ───── 재능 ───── */
   r_talent() {
