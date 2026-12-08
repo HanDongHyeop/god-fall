@@ -88,6 +88,25 @@ const CARDS = [
 ];
 const CARD_BY = Object.fromEntries(CARDS.map(c => [c.id, c]));
 for (const c of CARDS) loadImg('c_' + c.id, `assets/card/${c.id}.webp`);
+/* v73(묶음 2) 카드마다 주 계열 하나(강화 계산용, 31번 문서 3-1 표) + 원소. 묶음 창용 CARD_GROUP과는 다르다(한 카드 = 한 계열).
+   새 카드는 여기 이름 하나만 더하면 강화가 붙는다. 구역 전용(z_*)과 여기 없는 카드는 '생존'(qa_v73_line이 빠진 카드를 잡는다) */
+const CARD_LINE = {
+  shot: ['twin', 'triple', 'fan5', 'echo', 'bounce', 'hydra', 'pierce', 'apollo'],
+  seek: ['seek1', 'seek2', 'hawk', 'seek3'],
+  pet: ['pet_fire', 'pet_snake', 'pet_bolt', 'pet_ice', 'pet_laser', 'owl', 'pet_up', 'pet_rage'],
+  orb: ['orbit', 'orbit2', 'orbit3'],
+  bolt: ['chain', 'strike', 'storm'],
+  elem: ['burn', 'corpse'],
+  stomp: ['titan', 'titan2', 'titan3', 'horn', 'bull', 'wings'],
+  ammo: ['rapid1', 'rapid', 'mag', 'atlas', 'cell'],
+  stat: ['might', 'keen', 'heavy', 'ares'],
+  high: ['overload', 'avatar'],
+  body: ['ambrosia', 'hebe', 'aegis', 'hide', 'giant', 'nike', 'olive', 'feast', 'snack', 'thanatos', 'magnet', 'swift', 'purse', 'interest', 'member', 'kronos'],
+};
+const CARD_EL = { pet_fire: 'fire', burn: 'fire', pet_snake: 'psn', pet_ice: 'ice', pet_bolt: 'bolt', chain: 'bolt', strike: 'bolt', storm: 'bolt' };
+for (const c of CARDS) { c.line = Object.keys(CARD_LINE).find(k => CARD_LINE[k].includes(c.id)) || 'body'; c.el = CARD_EL[c.id] || null; }
+/* v73 그 계열(+원소)이 만든 피해에 곱하는 값. 계열과 원소 이름이 같으면(번개) 한 번만 센다 */
+function famMul(line, el) { const fd = (game.st && game.st.fd) || {}; return 1 + (fd[line] || 0) + (el && el !== line ? fd[el] || 0 : 0); }
 /* v40 카드 묶음(묶음 창에 쓰는 계열). 한 카드가 두 묶음에 들어가도 된다 */
 const CARD_GROUP = {
   pet: { name: '동료', ids: ['owl', 'pet_fire', 'pet_snake', 'pet_bolt', 'pet_ice', 'pet_laser', 'pet_up', 'pet_rage'] },
@@ -120,7 +139,7 @@ function rollTier(boost, from = 0, pity) { const up = cardUpNow(boost), cap = ga
 /* pool에서 t등급 카드를 하나 뽑아 뺀다. 그 등급이 비었으면 한 칸씩 내려가며 찾고, 그래도 없으면 위로 찾는다.
    v32: 같은 등급 안에서는 무게(CARD_W, 카드의 w)대로 뽑는다. 유도탄 묶음(seek)은 다른 카드보다 잘 나온다(일반·희귀·영웅 1.2, 전설 1.08) */
 const CARD_W = { seek: 1.08 };
-const cardW = c => c.w || (c.fam && CARD_W[c.fam]) || 1;   // v33: 바람 길잡이·사냥꾼의 눈·사냥매의 눈은 카드마다 1.2(사용자 의견)
+const cardW = c => (c.w || (c.fam && CARD_W[c.fam]) || 1) * (1 + (((game.st && game.st.fw) || {})[c.line] || 0));   // v33: 바람 길잡이·사냥꾼의 눈·사냥매의 눈은 카드마다 1.2(사용자 의견). v73 계열 강화 무게(fw)를 곱한다
 function takeOfTier(pool, t) {
   for (const k of [t, t - 1, t - 2, t - 3, t + 1, t + 2, t + 3]) {
     if (k < 0 || k > 3) continue;
@@ -168,6 +187,11 @@ function paintTile(cv, id) {
   x.drawImage(im, (cv.width - w) / 2, (cv.height - h) / 2, w, h); cv._id = id;
 }
 function clearCardTimers() { modal.timers.forEach(t => clearTimeout(t)); modal.timers.forEach(t => clearInterval(t)); modal.timers = []; }
+/* v73 카드 창 계열 띠: 지금 신이 키운 계열 카드면 '번개 +16%'(피해) 또는 '번개 축복'(무게만). 강화가 없으면 아무것도 안 붙는다(새 계정은 예전 그대로) */
+function lineBadge(c) {
+  const st = game.st || {}, w = (st.fw || {})[c.line] || 0, d = (st.fd || {})[c.line] || 0, L = LINES[c.line]; if (!L || (!w && !d)) return '';
+  return `<div class="lnb" style="--lc:${L.col}">${L.s} ${d ? `+${Math.round(d * 100)}%` : '축복'}</div>`;
+}
 /* opt.after가 있으면 고른 뒤 다음 웨이브로 넘어가지 않고 그 함수를 부른다 */
 function openCards(boost, opt) {
   const g = game; g.state = 'card'; g.shake = 0; g.kick = 0; input.clearAll(); sfx.cardOpen(); modal.after = opt && opt.after || null;
@@ -185,7 +209,7 @@ function openCards(boost, opt) {
     const Tr = TIER[c.tier], b = document.createElement('button');
     b.className = 'pcard'; b.dataset.card = c.id; b._tier = 0;
     b.style.setProperty('--c', TIER['일반'].col); b.style.setProperty('--d', Tr.dark); b.style.setProperty('--h', Tr.hi); b.style.setProperty('--fin', Tr.col);
-    b.innerHTML = `<div class="rays"></div><div class="beam"></div><div class="flag"><div class="wing"></div><div class="tag">${c.tier}</div><div class="nm">${c.name}</div><div class="sp"></div><div class="ds">${c.desc}${c.note ? `<div class="nt">${c.note}</div>` : ''}</div></div><div class="tile"><canvas class="ti" width="160" height="160"></canvas></div><div class="uring"></div><div class="white"></div>`;
+    b.innerHTML = `<div class="rays"></div><div class="beam"></div><div class="flag"><div class="wing"></div><div class="tag">${c.tier}</div><div class="nm">${c.name}</div><div class="sp"></div><div class="ds">${c.desc}${c.note ? `<div class="nt">${c.note}</div>` : ''}</div></div><div class="tile"><canvas class="ti" width="160" height="160"></canvas></div>${lineBadge(c)}<div class="uring"></div><div class="white"></div>`;
     b.onclick = () => chooseCard(i);
     box.appendChild(b);
     // 슬롯 회전: 멈출 때까지 지금 등급의 아이콘이 빠르게 바뀐다

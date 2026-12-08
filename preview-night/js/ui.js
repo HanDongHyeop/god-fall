@@ -223,6 +223,17 @@ const UI = {
     this.popup(`<div class="card-pop idle-pop" style="--c:#c98a2a;--d:#6a3b10"><div class="hd">신전의 공물</div><button class="x" data-close>✕</button><img class="idle-img" src="${uiIcon('chest_open')}" alt=""><div class="note">자리를 비운 동안에도 신전에 공물이 쌓여요.<br>최대 <b>${IDLE.capH}시간</b>까지 · 챕터를 깰수록 많아져요.</div><div class="idle-t oL">${st.full ? '가득 찼어요!' : `${fmtLeft(st.ms)} 쌓임`}<small>${IDLE.capH}시간</small></div><div class="ibar big"><i style="width:${Math.round(st.ms / st.cap * 100)}%"></i></div><div class="ft-rw"><div><img src="${uiIcon('cur_gold')}" alt=""><b class="oL">${fmt(st.gold)}</b></div>${sc}</div><button class="btn gold" id="idGo" style="width:100%" ${st.ready ? '' : 'disabled'}>${st.ready ? '받기' : `${IDLE.minMin}분 뒤부터 받을 수 있어요`}</button><div class="idle-rate">지금 시간당 골드 ${fmt(st.perH)} · 두루마리 ${IDLE.scrollEveryH}시간마다 1장</div></div>`);
     const go = $('idGo'); if (go) go.onclick = () => { const r = Meta.idleClaim(); if (!r) return; sfx.reward(); this.closePop(); this.render(); this.toast(`공물을 받았습니다 · 골드 +${fmt(r.gold)}${r.scroll ? ` · 두루마리 +${r.scroll}` : ''}`); };
   },
+  /* v73 카드 계열 성장 창(묶음 2): 이 신의 주 계열이 어디서 얼마나 세지는지 + 아직 안 연 칸(다음 목표). 장비가 키우는 다른 계열도 함께 */
+  linePop(id) {
+    const G = GOD_BY[id], main = GOD_LINE[id], L = LINES[main], src = Meta.lineSources(id), lt = Meta.lineTotals(id), pc = x => Math.round(x * 100);
+    const bar = (v, cap) => `<span class="lp-bar"><i style="width:${Math.min(100, v / cap * 100)}%"></i></span>`;
+    const head = `<div class="lp-head" style="--lc:${L.col}"><img src="assets/god/${id}/big_bare.webp" alt=""><div><small>${G.name}의 카드 계열</small><b class="oL">${L.name}</b>
+      <div class="lp-st"><span>더 잘 나옴</span>${bar(lt.fw[main] || 0, LINE_K.capW)}<em>+${pc(lt.fw[main] || 0)}%</em></div>${L.dmg ? `<div class="lp-st"><span>카드 피해</span>${bar(lt.fd[main] || 0, LINE_K.capD)}<em>+${pc(lt.fd[main] || 0)}%</em></div>` : ''}</div></div>`;
+    const row = x => `<div class="td-row lp-row ${x.on ? 'act' : 'lock'}" style="--lc:${LINES[x.line].col}"><i class="lp-dot"></i><div><b class="oL">${x.src}</b><small>${Meta.lineText(x.line, { w: x.w, d: x.d })}</small></div><span class="lp-on oL">${x.on ? '✓' : x.need}</span></div>`;
+    const mine = src.filter(x => x.kind !== 'gear'), gear = src.filter(x => x.kind === 'gear');
+    const others = Object.keys(LINES).filter(k => k !== main && ((lt.fw[k] || 0) + (lt.fd[k] || 0)) > 0).map(k => `<span class="lp-chip" style="--lc:${LINES[k].col}">${LINES[k].name} ${[(lt.fw[k] ? `잘 나옴 +${pc(lt.fw[k])}%` : ''), (lt.fd[k] ? `피해 +${pc(lt.fd[k])}%` : '')].filter(Boolean).join(' · ')}</span>`).join('');
+    this.popup(`<div class="card-pop today-pop line-pop" style="--c:#a2622a;--d:#5e3414"><div class="hd">카드 계열 성장</div><button class="x" data-close>✕</button>${head}<div class="td-list">${mine.map(row).join('')}${gear.map(row).join('')}</div>${others ? `<div class="lp-oth"><small>장비가 키우는 다른 계열</small>${others}</div>` : ''}<div class="note">키운 계열의 카드는 카드 창에 더 자주 나오고, 그 카드가 만든 피해가 늘어납니다(기본 탄은 그대로). 전설 · 신화 장비는 장비마다 정해진 계열을 키웁니다.</div></div>`);
+  },
   /* v69 N12 오늘 할 일 창: 줄마다 지금 상태 + '가기' */
   todayPop() {
     const T = Meta.todayList(), row = x => `<div class="td-row ${x.act ? 'act' : ''} ${x.done ? 'done' : ''}"><img src="${uiIcon(x.icon)}" alt=""><div><b class="oL">${x.name}</b><small>${x.txt}</small></div><button class="btn ${x.act ? 'green' : 'glass'}" data-td="${x.go}">${x.done ? '✓' : '가기'}</button></div>`;
@@ -405,7 +416,7 @@ const UI = {
   /* 캐릭터 탭의 무대: 장비 칸 대신 오른쪽 패널(이름 · 고유 능력 Lv.1~4 · 해금/출전/레벨 업 버튼). 궁수의 전설 2 배치 */
   godPanelHTML() {
     const s = Meta.s, cur = this.godView || s.god, G = GOD_BY[cur], lv = Meta.godLv(cur), info = Meta.godInfo(cur), cost = Meta.godCost(cur);
-    const rows = [[G.passive, 1], ...GOD_LV[cur].map(([t], n) => [t, n + 2])].map(([t, n]) => `<div class="gl ${n <= lv ? 'on' : ''}"><b class="oL">Lv.${n}</b> ${t}</div>`).join('');
+    const rows = [[G.passive, 1], ...GOD_LV[cur].map(([t], n) => [t + (LINE_K.godLv[n + 2] ? ` · ${Meta.lineText(GOD_LINE[cur], LINE_K.godLv[n + 2])}` : ''), n + 2])].map(([t, n]) => `<div class="gl ${n <= lv ? 'on' : ''}"><b class="oL">Lv.${n}</b> ${t}</div>`).join('');   // v73 레벨마다 계열 강화 글
     const cnt = c => `<small>${info.shard}/${c}</small>`;
     const price = Meta.godPrice(cur), get = GOD_GET[cur] || {};   // v38 뽑기 없음: 조각 50개면 해금, 모자라면 보석 구매(조각만큼 깎임) 또는 챕터 클리어 보상
     const act = !lv ? (info.shard >= cost ? `<button class="btn green" id="gUp">해금 ${cnt(cost)}</button>` : price !== null ? `<button class="btn gold" id="gBuy"><img src="${uiIcon('cur_gem')}" alt="">${fmt(price)} <small>데려오기</small></button>` : `<span class="gmax oL">챕터 ${get.chapter} 클리어 보상</span>`)
@@ -428,7 +439,10 @@ const UI = {
     const share = Meta.godShare(cur), all = Meta.accountBonus(), pc = x => (x * 100).toFixed(x * 100 % 1 ? 1 : 0);
     const acc = `<div class="gacc oL"><b>모든 신에게 주는 보너스</b><span>이 신 공격력 +${pc(share.atk)}% · 체력 +${pc(share.hp)}%</span><span>전체 합계 공격력 +${pc(all.atk)}% · 체력 +${pc(all.hp)}%</span></div>`;
     const about = `<div class="gabout oL"><b>${G.name}</b> 연사 ${Math.round(100 / G.fire)}% · 피해 ${Math.round(G.dmg * 100)}% · 탄창 ${G.ammo}${RANK_STAT[G.rank] > 1 ? ` · ${G.rank} 등급 +${Math.round((RANK_STAT[G.rank] - 1) * 100)}%` : ''}${lv ? ` · 레벨 효과 +${Math.round((lv - 1) * GOD_LV_BONUS * 100)}%${nextBonus}` : (GOD_GET[cur] && GOD_GET[cur].chapter ? `<br>챕터 ${GOD_GET[cur].chapter}을 처음 깨면 함께합니다` : '<br>보석으로 데려올 수 있습니다. 가진 조각만큼 값이 내려갑니다')}</div>`;
-    return `<div class="scroll" id="godScroll"><div class="gods">${cards}${soon}</div>${about}${acc}</div>`;
+    // v73 카드 계열 강화(묶음 2): 이 신이 키운 계열 한 줄 + '성장 보기'
+    const L = LINES[GOD_LINE[cur]], lt = Meta.lineTotals(cur), lw = lt.fw[GOD_LINE[cur]] || 0, ld = lt.fd[GOD_LINE[cur]] || 0, pcl = x => Math.round(x * 100);
+    const gline = `<button class="gline oL" id="gLine" style="--lc:${L.col}"><span class="gl-k">카드 계열</span><b>${L.name}</b><span class="gl-v">${lw || ld ? `${lw ? `잘 나옴 +${pcl(lw)}%` : ''}${lw && ld ? ' · ' : ''}${ld ? `피해 +${pcl(ld)}%` : ''}` : '아직 강화 없음'}</span><span class="gl-go">성장 보기 ›</span></button>`;
+    return `<div class="scroll" id="godScroll"><div class="gods">${cards}${soon}</div>${about}${acc}${gline}</div>`;
   },
   gearClick(e) {
     const t = e.target, sl = t.closest('.slot'), it = t.closest('.grid .it'), st = t.closest('.st'), gc = t.closest('.gc');
@@ -439,10 +453,11 @@ const UI = {
     if (t.closest('#bForge')) { if (!Meta.featOpen('forge')) { this.lockNudge(t.closest('#bForge'), 'forge'); return; } sfx.tap(); this.openForge(); return; }
     if (t.closest('#bBest')) { this.equipAll(); return; }
     if (t.closest('#bInfo')) { sfx.tap(); this.statPop(); return; }
+    if (t.closest('#gLine')) { sfx.tap(); this.linePop(this.godView || Meta.s.god); return; }
     if (gc) { sfx.tap(); if (gc.dataset.god !== this.godView) this.heroDrop(); this.godView = gc.dataset.god; this.r_gear(); return; }
     if (t.closest('#gSel')) { sfx.tap(); loadGod(this.godView); Meta.selectGod(this.godView); this.heroDrop(GOD_BY[this.godView].shot); this.render(); this.toast(GOD_BY[this.godView].name + ' 출전'); return; }
     if (t.closest('#gBuy')) { const id = this.godView, p0 = Meta.power(); if (Meta.buyGod(id)) { sfx.reward(); loadGod(id); this.toast(GOD_BY[id].name + ' 합류!'); this.heroDrop(GOD_BY[id].shot); this.render(); powerPill(p0, Meta.power()); } else { sfx.empty(); this.toast('보석이 모자랍니다'); } return; }
-    if (t.closest('#gUp')) { const id = this.godView || Meta.s.god, p0 = Meta.power(); if (Meta.godUp(id)) { setTimeout(() => powerPill(p0, Meta.power()), 0); sfx.reward(); this.toast(Meta.godLv(id) > 1 ? `Lv.${Meta.godLv(id)}이 되었습니다` : '해금했습니다'); this._swap = true; this.render(); } return; }
+    if (t.closest('#gUp')) { const id = this.godView || Meta.s.god, p0 = Meta.power(); if (Meta.godUp(id)) { setTimeout(() => powerPill(p0, Meta.power()), 0); sfx.reward(); this.toast(Meta.godLv(id) > 1 ? `Lv.${Meta.godLv(id)}이 되었습니다${LINE_K.godLv[Meta.godLv(id)] ? ` · ${Meta.lineText(GOD_LINE[id], LINE_K.godLv[Meta.godLv(id)])}` : ''}` : '해금했습니다'); this._swap = true; this.render(); } return; }
   },
   /* v58 장비 장착 이동(Y06): 상세 창의 장비 그림이 장착 칸까지 0.28초 날아가 끼워지고, 도착하면 칸이 튀며 불꽃(예전에는 창이 닫히자마자 칸에 들어가 있었다).
      장착 자체는 누른 순간 끝나 있다. 보이는 것만 늦춘다. 시험에서는 window.__noTopFx로 끈다 */

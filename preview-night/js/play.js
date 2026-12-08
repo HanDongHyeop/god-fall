@@ -484,7 +484,7 @@ function smite(x0) {
   for (const o of bigFoes()) { const P = foePt(o); if (P.y > top && P.y < bot) { const q = Math.abs(P.x - g.p.x) + Math.abs(P.y - g.p.y); if (q < d) { d = q; t = o; } } }
   if (!t) return;
   const P = foePt(t); g.fx.push({ type: 'zap', x: P.x, y: P.y, t: 0, life: .14 }); sfx.zap();
-  hitFoe(t, Math.round(atkNow() * CARD_K.strike), false, P.x, P.y);
+  hitFoe(t, Math.round(atkNow() * CARD_K.strike * famMul('bolt', 'bolt')), false, P.x, P.y);
 }
 /* 번개 사슬: e에서 가까운 n마리로 옮겨 간다. 보스·중간 보스(v33)도 옮겨 갈 대상이다. sx·sy = 첫 번째로 뻗을 자리(보스를 맞힌 탄 자리) */
 function chainFrom(e, n, dmg, sx, sy, n1 = n, k2 = .6) {   // v67a 앞 n1번은 60%(제우스 번개 전이), 그 뒤(번개 탄 카드 몫)는 k2
@@ -505,11 +505,11 @@ function onBulletHit(b, e) {
     const r = game.st.splash; explode(b.x, b.y, r, { dmg: Math.round(b.dmg * .55), tiles: !!game.st.breaker, ink: b.kind === 'wine' ? '#8a1f4a' : '#ff8a3a', cols: b.kind === 'wine' ? ['#c23c62', '#6a1838', '#ffd0dc'] : undefined });
   }
   // 폭탄처럼 블록에 맞아 터지면 맞은 적이 없다. 적에게 맞았을 때만 카드 효과를 건다
-  if (e && (game.st.chain || has('chain'))) chainFrom(e, (game.st.chain || 0) + (has('chain') ? CARD_K.chainN : 0), b.dmg, b.x, b.y, game.st.chain || 0, CARD_K.chain);
+  if (e && (game.st.chain || has('chain'))) chainFrom(e, (game.st.chain || 0) + (has('chain') ? CARD_K.chainN : 0), b.dmg, b.x, b.y, game.st.chain || 0, CARD_K.chain * famMul('bolt', 'bolt'));   // v73 카드 몫만 계열 강화
   if (e && has('burn') && !isBig(e)) e.burn = Math.max(e.burn || 0, 3);
   // 히드라의 독니: 맞은 자리에서 작은 탄 2발이 양옆 아래로 갈라진다(갈라진 탄은 다시 갈라지지 않는다)
   // 히드라의 독니(전설): 맞은 자리에서 적을 쫓는 독니 3발로 갈라진다(갈라진 탄은 다시 갈라지지 않는다)
-  if (e && has('hydra') && !b.child) { for (const s of [-1, 0, 1]) { fireBullet(b.x, b.y + 4, s * 640, s ? 820 : 1000, false, 0, { mul: CARD_K.hydra, seekR: 180, seekTurn: 16 }); const nb = game.bullets[game.bullets.length - 1]; nb.child = true; nb.hydra = true; if (!isBig(e)) nb.hits.push(e); nb.r *= .85; } sparks(b.x, b.y, 6, '#7dffb0', 180, .25); }
+  if (e && has('hydra') && !b.child) { for (const s of [-1, 0, 1]) { fireBullet(b.x, b.y + 4, s * 640, s ? 820 : 1000, false, 0, { mul: CARD_K.hydra * famMul('shot'), seekR: 180, seekTurn: 16 }); const nb = game.bullets[game.bullets.length - 1]; nb.child = true; nb.hydra = true; if (!isBig(e)) nb.hits.push(e); nb.r *= .85; } sparks(b.x, b.y, 6, '#7dffb0', 180, .25); }
   if (b.kind === 'letter' && Math.random() < .5) paperBits(b.x, b.y, 1);
   godHit(b, e);   // v36 새 신의 맞았을 때 효과(skills.js)
 }
@@ -604,9 +604,9 @@ function tick(dt) {
     const buff = (st.every8 && p.shots % 8 === 0) || (st.lastShot && wasLast);
     const mul = (g.st.unarmed ? .7 : 1) * (buff ? 2.4 : 1);
     fireVolley(p.x, by, hand, mul, buff);
-    if (has('echo') && p.shots % 3 === 0) fireVolley(p.x, by - 18, hand, mul, buff);   // v33: 갈래 탄도 통째로 한 번 더
-    if (has('bounce')) fireBullet(p.x, by, (p.shotN % 2 ? 1 : -1) * 640, 960, false, hand, { mul: mul * .6, bounce: 3 });
-    if (has('owl')) { const [ox, oy] = petPos(0); fireBullet(ox, oy, 0, 1150, false, 0, { mul: mul * CARD_K.owl * petMul(), seekR: 60, seekTurn: 10 }); if (game.petS && game.petS.pos && game.petS.pos[0]) petKick(0, ox, oy + 200, 'rgba(255,240,190,.9)'); }   // 올빼미 탄 피해 CARD_K.owl; 탄에 공격력·치명·관통·번개·불꽃·독니·유도가 붙는다
+    if (has('echo') && p.shots % 3 === 0) fireVolley(p.x, by - 18, hand, mul * famMul('shot'), buff);   // v73 계열 강화(탄 모양)   // v33: 갈래 탄도 통째로 한 번 더
+    if (has('bounce')) fireBullet(p.x, by, (p.shotN % 2 ? 1 : -1) * 640, 960, false, hand, { mul: mul * .6 * famMul('shot'), bounce: 3 });
+    if (has('owl')) { const [ox, oy] = petPos(0); fireBullet(ox, oy, 0, 1150, false, 0, { mul: mul * CARD_K.owl * petMul() * famMul('pet'), seekR: 60, seekTurn: 10 }); if (game.petS && game.petS.pos && game.petS.pos[0]) petKick(0, ox, oy + 200, 'rgba(255,240,190,.9)'); }   // 올빼미 탄 피해 CARD_K.owl; 탄에 공격력·치명·관통·번개·불꽃·독니·유도가 붙는다
     if (has('strike') && p.shots % 5 === 0) smite();
     g.fx.push({ type: 'gustHand', x: p.x + hand, y: by - 3, t: 0, life: .09 });
     if (p.shotN % 3 === 0) feathers(p.x + (Math.random() - .5) * 20, p.y - 26, 1, 40);
@@ -714,7 +714,7 @@ function updateEnemies(dt, jumpHeld) {
     if (!e.alive || e.y < top || e.y > bot) continue;
     const spd = spd0 * (e.rage ? HARDM.rageSpd : 1);   // v46 분노 개체는 더 빠르다
     e.flash = Math.max(0, e.flash - dt); e.pop = Math.max(0, e.pop - dt * 9); e.hbT = Math.max(0, e.hbT - dt); if (e.buttT > 0) e.buttT -= dt;
-    if (e.burn > 0) { e.burn -= dt; if (Math.floor(e.burn * 3) !== Math.floor((e.burn + dt) * 3)) hitEnemy(e, Math.max(1, Math.round(p.atk * .1)), false, e.x, e.y); if (!e.alive) continue; }
+    if (e.burn > 0) { e.burn -= dt; if (Math.floor(e.burn * 3) !== Math.floor((e.burn + dt) * 3)) hitEnemy(e, Math.max(1, Math.round(p.atk * .1 * famMul('elem', 'fire'))), false, e.x, e.y); if (!e.alive) continue; }
     if (e.frz > 0) { e.frz -= dt; continue; }   // 원소 구슬(얼음): 잠깐 얼어 움직이지도 닿지도 않는다
     const tt = g.t + (e.ph || 0), k = e.kind, ox0 = e.x, oy0 = e.y;
     if (k === 'mound' || k === 'tick' || k === 'spit') {
@@ -800,7 +800,7 @@ function updateEnemies(dt, jumpHeld) {
         else { dmgNum(e.x, e.y - e.r, Math.round(sd), true); inkBurst(e.x, e.y, e.r * .7, ENEMY[k].col, false); sfx.stomp(p.combo); g.hitStop = Math.max(g.hitStop, 4 / 60); g.shake = Math.max(g.shake, 7); }
         if (tLv) {
           const before = tLv >= 3 ? foeHpSum() : 0;
-          explode(e.x, e.y + 20, 84, { tiles: false, dmg: Math.round(atkNow() * 1.5), ink: tLv >= 3 ? '#8a1a2a' : tLv >= 2 ? '#4a2a6a' : '#8a5a2a', cols: tLv >= 3 ? ['#ff6c7b', '#ffd27a', '#ffffff'] : tLv >= 2 ? ['#c88aff', '#ffd27a', '#ffffff'] : ['#ffd27a', '#c08040', '#ffffff'] });
+          explode(e.x, e.y + 20, 84, { tiles: false, dmg: Math.round(atkNow() * 1.5 * famMul('stomp')), ink: tLv >= 3 ? '#8a1a2a' : tLv >= 2 ? '#4a2a6a' : '#8a5a2a', cols: tLv >= 3 ? ['#ff6c7b', '#ffd27a', '#ffffff'] : tLv >= 2 ? ['#c88aff', '#ffd27a', '#ffffff'] : ['#ffd27a', '#c08040', '#ffffff'] });
           if (tLv >= 3) {   // 흡혈: 밟기 + 충격파로 실제 깎은 체력의 20%
             const dealt = Math.min(sd, hp0) + Math.max(0, before - foeHpSum()), n = Math.max(1, Math.round(dealt * .2));
             healBy(n); popup(p.x, p.y - 40, '+' + n, '#ff8aa0');
@@ -812,7 +812,7 @@ function updateEnemies(dt, jumpHeld) {
     } else if (p.y - e.y > e.r * .4 && famLv('butt') >= 2) {   // 가시 달린 적도 들이받을 수 있다(v31.1)
       // v31 들이받기(미노타우로스의 뿔·포세이돈의 황소): 몸이 적보다 아래에서 닿으면 다치지 않고 밟기와 같은 피해. 올라가던 힘은 멈춘다
       if (e.buttT > 0) continue;
-      const lv = famLv('butt'), sd = stompDmg(e) * (lv >= 3 ? 1.5 : 1);
+      const lv = famLv('butt'), sd = stompDmg(e) * (lv >= 3 ? 1.5 : 1) * famMul('stomp');
       e.hp -= sd; e.flash = .09; e.pop = 1; e.hbT = 1.2; e.buttT = .25; if (p.vy < 60) p.vy = 60; p.squash = .22; g.kick = -4;
       g.fx.push({ type: 'ring', x: p.x, y: p.y - p.h / 2, r: 40 + lv * 8, col: lv >= 3 ? 'rgba(255,90,110,.95)' : 'rgba(255,214,120,.95)', t: 0, life: .22 });
       chunks(p.x, p.y - p.h / 2, 6, lv >= 3 ? ['#ff6c7b', '#ffffff', '#7fe8ff'] : ['#ffd27a', '#ffffff', '#c08040'], 260, 3);

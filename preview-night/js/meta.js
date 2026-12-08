@@ -80,7 +80,41 @@ const Meta = {
     // v36 신 전용 무기의 S · SS 능력(신마다 다름). e = 여러 효과를 한 줄로
     const W = GEAR[it.d].slot === 'weapon' && WEAPON_S[it.god];
     if (W) { out.push({ g: GRADE_S, t: W.s[0], e: W.s[1], on: it.g >= GRADE_S, sig: true }); out.push({ g: GRADE_SS, t: W.ss[0], e: W.ss[1], on: it.g >= GRADE_SS, sig: true }); }
+    // v73 계열 강화 글(효과 계산은 lineSources 한 곳에서만 — 여기는 보이는 글만 덧붙인다)
+    const gl = GEAR_LINE[it.d], wl = W && GOD_LINE[it.god];
+    for (const sk of out) {
+      const e = gl && LINE_K.gear[sk.g] && !sk.sig ? [gl, LINE_K.gear[sk.g]] : wl && sk.g === GRADE_S ? [wl, LINE_K.wS] : wl && sk.g === GRADE_SS ? [wl, LINE_K.wSS] : null;
+      if (e) sk.t += ' · ' + this.lineText(e[0], e[1]);
+    }
     return out;
+  },
+  /* v73 계열 강화 한 줄 글: '번개 카드 더 잘 나옴 +25% · 피해 +8%'(피해가 없는 계열은 무게로 바꿔 적는다) */
+  lineText(line, e) {
+    const L = LINES[line], w = (e.w || 0) + (!L.dmg && e.d ? e.d * LINE_K.noDmgW : 0), d = L.dmg ? e.d || 0 : 0, pc = x => Math.round(x * 100);
+    return `${L.name} 카드 ${[w ? `더 잘 나옴 +${pc(w)}%` : '', d ? `피해 +${pc(d)}%` : ''].filter(Boolean).join(' · ')}`;
+  },
+  /* v73 이 신이 받는 계열 강화 출처 전부(켜진 것 · 아직인 것). 계산(stats)과 화면(성장 창)이 같은 표를 쓴다
+     [{ src: 보이는 이름, line, w, d, on: 지금 들었나, need: 켜지는 조건 글, kind: 'god' | 'weapon' | 'gear' }] */
+  lineSources(godId) {
+    const s = this.s, god = GOD_BY[godId || s.god], L = GOD_LINE[god.id], lv = this.godLv(god.id) || 1, K = LINE_K, out = [];
+    const put = (src, line, e, on, need, kind) => { if (!line || !LINES[line]) return; const dm = LINES[line].dmg; out.push({ src, line, w: (e.w || 0) + (!dm && e.d ? e.d * K.noDmgW : 0), d: dm ? e.d || 0 : 0, on, need, kind }); };
+    for (const l in K.godLv) put(`${god.name} Lv.${l}`, L, K.godLv[l], lv >= +l, `신 레벨 ${l}`, 'god');
+    const w = this.equipped('weapon', god.id);
+    put(`전용 무기 S`, L, K.wS, !!w && w.g >= GRADE_S, '전용 무기 S 등급', 'weapon');
+    put(`전용 무기 SS`, L, K.wSS, !!w && w.g >= GRADE_SS, '전용 무기 SS 등급', 'weapon');
+    for (const S of SLOTS) {
+      const it = this.equipped(S.id, god.id), gl = it && GEAR_LINE[it.d]; if (!gl) continue;
+      for (const g in K.gear) put(GEAR[it.d].name, gl, K.gear[g], it.g >= +g, `${GRADES[g].name} 등급`, 'gear');
+    }
+    return out;
+  },
+  /* 계열마다 합(상한 적용). LINE_K.on이 0이면 모두 0 */
+  lineTotals(godId) {
+    const fw = {}, fd = {}; if (!LINE_K.on) return { fw, fd };
+    for (const x of this.lineSources(godId)) if (x.on) { fw[x.line] = (fw[x.line] || 0) + x.w; fd[x.line] = (fd[x.line] || 0) + x.d; }
+    for (const k in fw) fw[k] = Math.min(LINE_K.capW, fw[k]);
+    for (const k in fd) fd[k] = Math.min(LINE_K.capD, fd[k]);
+    return { fw, fd };
   },
   weaponName(it) { const G = GOD_BY[it.god]; return it.g >= GRADE_S && WEAPON_S[it.god] ? WEAPON_S[it.god].name : G.weapon; },
   lvCap() { return LV_MAX; },
@@ -107,7 +141,7 @@ const Meta = {
   stats(godId) {
     const s = this.s, god = GOD_BY[godId || s.god], lv = this.godLv(god.id) || 1;
     const o = { atk: 10, hp: 100, atkPct: 0, hpPct: 0, firePct: 0, crit: .05, critDmg: .5, shardPct: 0, goldPct: 0, runPct: 0, jumpPct: 0, stompBounce: 0, dmgCut: 0, invPct: 0, healPct: 0, highPct: 0, bossPct: 0, ammo: 0, waveHeal: 0, pierce: 0, heavy: 0, every8: 0, stompWave: 0, jumpWave: 0, lastShot: 0, lastStand: 0, thorns: 0, splash: 0, dodge: 0, breaker: 0, homing: 0, leech: 0, chain: 0, comboStrike: 0, sun5: 0, mark: 0, charm: 0, wave: 0, petrify: 0, stoneDmg: 0 };
-    const addEff = (k, v) => { if (k in o) o[k] += v; };
+    const addEff = (k, v) => { if (k in o) o[k] += v; };   // v73: 계열 강화(fw · fd)는 lineSources 한 표에서만 더한다(아래)
     for (const S of SLOTS) {
       const it = this.equipped(S.id, god.id); if (!it) continue;
       o[S.stat] += S.base[it.g] + this.slotBonus(S.id, god.id);
@@ -123,6 +157,7 @@ const Meta = {
     o.unarmed = !this.weaponOf(god.id);
     if (o.unarmed) o.atk = Math.round(o.atk * .6);
     o.power = Math.round(o.atk * 8 + o.hp * 1.2 + o.crit * 200);
+    const lt = this.lineTotals(god.id); o.fw = lt.fw; o.fd = lt.fd;   // v73 계열 강화(전투력 숫자에는 넣지 않는다: 카드를 골라야 드는 값)
     o.god = god;
     return o;
   },

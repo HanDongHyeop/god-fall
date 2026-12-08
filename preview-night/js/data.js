@@ -134,6 +134,29 @@ const WEAPON_S = {
   apollo: { name: '태양 리라', s: ['태양 음표 피해 +50% · 치명타 확률 +6%', { sun5: .5, crit: .06 }], ss: ['발사 간격 -10% · 치명타 피해 +40%', { firePct: -.1, critDmg: .4 }] },
   aphrodite: { name: '장미 조개 거울', s: ['매혹 시간 +1초 · 회피 +6%', { charm: 1, dodge: .06 }], ss: ['공격력 +15% · 체력 +10%', { atkPct: .15, hpPct: .1 }] },
 };
+/* ───── v73(2026-12-08 밤, 카드 · 성장 묶음 2) 카드 계열 강화 — 숫자 한곳(31번 문서 3절 1안) ─────
+   모든 카드는 계열(line) 하나 + 원소(el) 0~1개(cards.js CARD_LINE · CARD_EL). 강화는 두 가지:
+     w = 그 계열 카드가 카드 창에 더 잘 나옴(뽑기 무게 +%), d = 그 계열 카드가 만든 피해 +%(기본 탄 1발은 제외)
+   출처 = 이미 있는 성장만(새 저장 칸 없음 → 옛 저장도 그대로 열림): 신 레벨 2 · 3 · 4, 전용 무기 S · SS(신의 주 계열), 전설 · 신화 장비(장비마다 정해진 계열)
+   새 계정(헤르메스 Lv.1 · 고급 장비)은 강화 0 = 예전과 같다. 키운 만큼만 조금씩(궁수의 전설 2처럼, 한 번에 배로 세지지 않게)
+   피해가 없는 계열(유도 · 탄창 · 기본 능력 · 신성 폭주 · 생존)은 피해 몫을 무게로 바꿔 준다(noDmgW배)
+   새 신 = GOD_LINE 한 줄, 새 장비 = GEAR_LINE 한 줄, 새 카드 = CARD_LINE에 이름 하나. 계산 코드는 안 바뀐다(qa_v73_line이 빠진 곳을 잡는다) */
+const LINES = {
+  shot: { name: '탄 모양', s: '탄', dmg: 1, col: '#ffc24a' }, seek: { name: '유도', s: '유도', col: '#5fe0cc' }, pet: { name: '동료', s: '동료', dmg: 1, col: '#8fe06a' },
+  orb: { name: '구슬', s: '구슬', dmg: 1, col: '#6ac0ff' }, bolt: { name: '번개', s: '번개', dmg: 1, col: '#ffe94a' }, elem: { name: '불꽃 · 터짐', s: '불꽃', dmg: 1, col: '#ff8a4a' },
+  stomp: { name: '밟기', s: '밟기', dmg: 1, col: '#f0a860' }, ammo: { name: '탄창 · 연사', s: '탄창', col: '#e8dcc0' }, stat: { name: '기본 능력', s: '기본', col: '#f4e2a8' },
+  high: { name: '신성 폭주', s: '폭주', col: '#ffd84a' }, body: { name: '생존', s: '생존', col: '#ff9a9a' },
+};
+const LINE_K = {
+  on: 1,                       // 0 = 계열 강화 끄기(측정용: tools/sim/line_boost.py가 켬/끔을 나란히 잰다)
+  capW: 1, capD: .6,           // 계열마다 상한: 무게 +100%(2배) · 피해 +60%(묶음 3 숙련이 남은 칸을 채운다)
+  godLv: { 2: { w: .25 }, 3: { d: .08 }, 4: { w: .25, d: .08 } },   // 신 레벨 → 그 신의 주 계열
+  wS: { w: .25, d: .06 }, wSS: { w: .25, d: .08 },                  // 전용 무기 S · SS → 그 신의 주 계열
+  gear: { 4: { w: .2 }, 5: { d: .08 } },                            // 전설 · 신화 장비 → 장비의 계열(어느 신이 끼어도)
+  noDmgW: 2.5,
+};
+const GOD_LINE = { hermes: 'ammo', heracles: 'stomp', dionysus: 'elem', hephaestus: 'elem', artemis: 'seek', apollo: 'shot', hera: 'orb', aphrodite: 'pet', athena: 'orb', zeus: 'bolt', poseidon: 'pet', hades: 'body' };
+const GEAR_LINE = { weapon_a: 'shot', weapon_b: 'stomp', weapon_c: 'bolt', amulet_a: 'pet', amulet_b: 'orb', ring_b: 'elem' };
 /* ───── v38(2026-11-18) 캐릭터는 뽑지 않는다(궁수의 전설 2: 캐릭터 뽑기 없음 · 조각 50개로 해금 · 보석 구매 / 이벤트 보상) ─────
    GOD_GET: 얻는 길. start = 처음부터 / chapter = 그 챕터 첫 클리어 보상(무료) / gem = 보석 구매값(가진 조각만큼 깎인다: 조각 1개 = 값의 1/50)
    SHARD_SHOP: 가진 신의 조각을 보석으로 산다(레벨 업용). 신마다 하루 daily번, 한 번에 n개 */
