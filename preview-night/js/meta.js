@@ -110,8 +110,11 @@ const Meta = {
   },
   /* 계열마다 합(상한 적용). LINE_K.on이 0이면 모두 0 */
   lineTotals(godId) {
-    const fw = {}, fd = {}; if (!LINE_K.on) return { fw, fd };
-    for (const x of this.lineSources(godId)) if (x.on) { fw[x.line] = (fw[x.line] || 0) + x.w; fd[x.line] = (fd[x.line] || 0) + x.d; }
+    const fw = {}, fd = {}, dbg = window.__lineDbg; if (!LINE_K.on || dbg === 'off') return { fw, fd };
+    let src = this.lineSources(godId);
+    // v73 디버그 '최대 미리 보기': 저장은 그대로 두고 이 신의 주 계열을 Lv.4 + 전용 무기 SS + 그 계열 신화 장비를 낀 것처럼(오너 손맛 확인용)
+    if (dbg === 'max') { const L = GOD_LINE[GOD_BY[godId || this.s.god].id], dm = LINES[L].dmg; src = src.filter(x => x.kind !== 'gear').map(x => ({ ...x, on: true })); for (const g in LINE_K.gear) { const e = LINE_K.gear[g]; src.push({ line: L, w: (e.w || 0) + (!dm && e.d ? e.d * LINE_K.noDmgW : 0), d: dm ? e.d || 0 : 0, on: true }); } }
+    for (const x of src) if (x.on) { if (x.w) fw[x.line] = (fw[x.line] || 0) + x.w; if (x.d) fd[x.line] = (fd[x.line] || 0) + x.d; }
     for (const k in fw) fw[k] = Math.min(LINE_K.capW, fw[k]);
     for (const k in fd) fd[k] = Math.min(LINE_K.capD, fd[k]);
     return { fw, fd };
