@@ -11,7 +11,7 @@
    암브로시아 = 최대 체력 +20%(지금 체력 그대로), 헤베의 잔 = 최대 체력의 30% 회복(선택지 +1 삭제), 자석 신상 = 범위 2배만. 메아리 탄은 갈래 탄까지 통째로 한 번 더 */
 const CARDS = [
   // ── 일반: 숫자가 오르는 기본기 ──
-  { id: 'might', name: '힘의 팔찌', tier: '일반', desc: '공격력 +10%.', repeat: true, apply: p => { p.atk = Math.round(p.atk * 1.1); } },
+  { id: 'might', name: '힘의 팔찌', tier: '일반', desc: '공격력 +12%.', repeat: true, apply: () => { game.st.cardAtkPct = (game.st.cardAtkPct || 0) + .12; } },   // v67a +10% → +12%(31번 문서 7절 ③: 보통 봇 클리어율이 떨어지면 전설이 아니라 일반 카드를 올린다)
   { id: 'rapid1', name: '날랜 손', tier: '일반', fam: 'rate', lv: 1, desc: '발사 간격 -12%, 탄창 +1.', apply: p => { p.maxAmmo += 1; p.ammo = p.maxAmmo; } },   // 공중 자동 공격에서는 탄이 금방 떨어져 연사만으로는 이득이 작다(측정) → 탄창을 같이 준다
   { id: 'seek1', name: '바람 길잡이', tier: '일반', fam: 'seek', lv: 1, w: 1.2, desc: '탄이 가까운 적 쪽으로 살짝 휘어 갑니다.' },
   { id: 'apollo', name: '헬리오스의 시야', tier: '일반', desc: '탄이 1.6배 멀리 날아가고 30% 커집니다.' },
@@ -39,11 +39,11 @@ const CARDS = [
   { id: 'seek2', name: '사냥꾼의 눈', tier: '희귀', fam: 'seek', lv: 2, w: 1.2, desc: '탄이 조금 떨어진 적에게도 휘어 갑니다.' },
   { id: 'orbit', name: '수호 구슬', tier: '희귀', fam: 'orb', lv: 1, desc: '구슬 2개가 몸 주위를 돌며 적을 때립니다(공격력 30%).' },
   { id: 'rapid', name: '연사', tier: '희귀', fam: 'rate', lv: 2, desc: '발사 간격 -25%, 탄창 +2.', apply: p => { const add = game.cards.has('rapid1') ? 1 : 2; /* 날랜 손(+1)을 이미 가졌으면 합쳐서 +2 */ p.maxAmmo += add; p.ammo = p.maxAmmo; } },
-  { id: 'pierce', name: '관통의 창끝', tier: '희귀', desc: '공격이 적을 2번 뚫고 지나갑니다.' },
+  { id: 'pierce', name: '관통의 창끝', tier: '희귀', desc: '공격이 적을 1번 뚫고 지나갑니다.' },
   { id: 'bounce', name: '벽 튕김', tier: '희귀', desc: '쏠 때마다 벽에서 3번 튕기는 탄이 1발 더 나갑니다(피해 60%).' },
   { id: 'burn', name: '불꽃 탄', tier: '희귀', desc: '맞은 적이 3초 동안 타며 공격력의 90%를 더 입습니다.', noMini: true, note: '보스와 중간 보스에게는 불이 붙지 않습니다' },
-  { id: 'corpse', name: '망자의 폭죽', tier: '희귀', desc: '쓰러뜨린 적이 터져 주변 적에게 공격력 70% 피해를 줍니다.', noMini: true, note: '보스와 중간 보스는 폭발하지 않습니다' },
-  { id: 'owl', name: '아테나의 올빼미', tier: '희귀', desc: '올빼미가 따라다니며 내가 쏠 때 적을 쫓는 탄을 같이 쏩니다(피해 40%).' },
+  { id: 'corpse', name: '망자의 폭죽', tier: '희귀', desc: '쓰러뜨린 적이 터져 주변 적에게 공격력 18% 피해를 줍니다.', noMini: true, note: '보스와 중간 보스는 폭발하지 않습니다' },
+  { id: 'owl', name: '아테나의 올빼미', tier: '희귀', desc: '올빼미가 따라다니며 내가 쏠 때 적을 쫓는 탄을 같이 쏩니다(피해 24%).' },
   { id: 'titan', name: '타이탄 밟기', tier: '희귀', fam: 'titan', lv: 1, desc: '적을 밟으면 큰 충격파로 주변 적에게 공격력 150% 피해.', noMini: true, note: '밟을 수 없는 몬스터는 데미지를 줄 수 없습니다' },
   { id: 'feast', name: '포식의 제단', tier: '희귀', desc: '적을 8마리 쓰러뜨릴 때마다 체력 8% 회복.', noMini: true },
   { id: 'olive', name: '올리브 관', tier: '희귀', desc: '웨이브마다 피해를 한 번 막아 줍니다.', noMini: true, note: '고른 다음 웨이브부터 적용됩니다' },
@@ -57,16 +57,16 @@ const CARDS = [
   // ── 영웅: 강한 동작. 꼬리·막기처럼 눈에 띄는 연출이 붙는다 ──
   { id: 'pet_laser', name: '아르고스의 눈', tier: '영웅', pet: true, desc: '떠다니는 눈이 가까운 적 쪽으로 광선을 쏩니다. 지나는 길의 적 모두에게 3번(1번 피해 90%).' },
   { id: 'pet_rage', name: '신수 광폭', tier: '영웅', need: () => hasPet(), desc: '따라다니는 동료의 피해 +50%, 공격 간격 -30%.' },
-  { id: 'triple', name: '세 갈래 공격', tier: '영웅', fam: 'shot', lv: 2, desc: '공격이 세 갈래로 퍼집니다. 양옆 탄 피해는 40%.' },
+  { id: 'triple', name: '세 갈래 공격', tier: '영웅', fam: 'shot', lv: 2, desc: '공격이 세 갈래로 퍼집니다. 양옆 탄 피해는 20%.' },
   { id: 'hawk', name: '사냥매의 눈', tier: '영웅', fam: 'seek', lv: 3, w: 1.2, desc: '탄이 먼 적에게도 빠르게 휘어 가며 푸른 꼬리를 남깁니다.' },
   // v31 들이받기 묶음(butt): 아래에서 위로 몸이 닿아도 적을 잡는다(밟기와 같은 피해, 다치지 않음). 전설은 흡혈까지
   { id: 'horn', name: '미노타우로스의 뿔', tier: '영웅', fam: 'butt', lv: 2, desc: '아래에서 들이받아 적을 잡고 부서지는 돌도 부숩니다(밟기와 같은 피해).' },
   { id: 'orbit2', name: '별자리 구슬', tier: '영웅', fam: 'orb', lv: 2, desc: '구슬 3개가 돌며 적을 때리고(40%) 닿은 적의 탄을 지웁니다.' },
-  { id: 'chain', name: '번개 탄', tier: '영웅', desc: '맞은 적 근처 2마리에게 번개가 옮겨 갑니다.' },
-  { id: 'strike', name: '낙뢰', tier: '영웅', desc: '5번 공격할 때마다 가까운 적에게 벼락(공격력 120%).' },
+  { id: 'chain', name: '번개 탄', tier: '영웅', desc: '맞은 적 근처 1마리에게 번개가 옮겨 갑니다(피해 28%).' },
+  { id: 'strike', name: '낙뢰', tier: '영웅', desc: '5번 공격할 때마다 가까운 적에게 벼락(공격력 85%).' },
   { id: 'echo', name: '메아리 탄', tier: '영웅', desc: '3번 공격할 때마다 같은 공격이 한 번 더 나갑니다.' },
-  { id: 'heavy', name: '무거운 일격', tier: '영웅', desc: '공격력 +30%, 탄이 1.4배 커집니다. 발사 간격은 20% 길어집니다.' },
-  { id: 'ares', name: '아레스의 창끝', tier: '영웅', desc: '치명타 확률 +15%, 치명타 피해 +40%.', apply: () => { game.st.crit += .15; game.st.critDmg += .4; } },
+  { id: 'heavy', name: '무거운 일격', tier: '영웅', desc: '공격력 +25%, 탄이 1.4배 커집니다. 발사 간격은 20% 길어집니다.', apply: () => { game.st.cardAtkPct = (game.st.cardAtkPct || 0) + CARD_K.heavyPct; } },
+  { id: 'ares', name: '아레스의 창끝', tier: '영웅', desc: '치명타 확률 +12%, 치명타 피해 +40%.', apply: () => { game.st.crit += CARD_K.aresCrit; game.st.critDmg += .4; } },
   { id: 'wings', name: '날개 신발', tier: '영웅', desc: '탄을 다 쓰면 공중에서 한 번 더 뛸 수 있습니다.' },
   { id: 'cell', name: '신성 회로', tier: '영웅', desc: '파편을 먹을 때마다 탄이 1 찹니다.', noMini: true },
   { id: 'nike', name: '니케의 월계관', tier: '영웅', desc: '지금 체력 30% 회복. 웨이브를 시작할 때마다 체력 15% 회복.', noMini: true, apply: p => { healBy(p.maxHp * .3); game.st.waveHeal = (game.st.waveHeal || 0) + .15; } },
@@ -74,13 +74,13 @@ const CARDS = [
   { id: 'titan2', name: '히페리온의 발구름', tier: '영웅', fam: 'titan', lv: 2, desc: '가시 달린 적·그림자처럼 못 밟던 적도 밟아서 잡고, 밟으면 큰 충격파(공격력 150%)가 터집니다.', noMini: true },
   { id: 'giant', name: '거인의 피', tier: '영웅', desc: '최대 체력 +40%. 체력이 모두 찹니다.', apply: p => { p.maxHp = Math.round(p.maxHp * 1.4); p.hp = p.maxHp; } },
   // ── 전설: 고른 순간 몸과 화면에서 바로 보이는 상시 효과 ──
-  { id: 'fan5', name: '헬리오스의 부채', tier: '전설', fam: 'shot', lv: 3, desc: '탄이 금빛 5갈래 부채꼴로 퍼집니다. 1발 피해는 44%.' },
+  { id: 'fan5', name: '헬리오스의 부채', tier: '전설', fam: 'shot', lv: 3, desc: '탄이 금빛 5갈래 부채꼴로 퍼집니다. 가운데는 100%, 안쪽은 22%, 바깥쪽은 16% 피해.' },
   { id: 'seek3', name: '사냥 여신의 표식', tier: '전설', fam: 'seek', lv: 4, desc: '탄이 멀리 있는 적도 끝까지 쫓아가 맞히고, 노린 적에 표식이 뜹니다.' },
   { id: 'bull', name: '크레타의 황소', tier: '전설', fam: 'butt', lv: 3, desc: '아래에서 들이받아 적을 치고(밟기 피해 ×1.5) 부서지는 돌도 부숩니다. 준 피해의 20%를 흡혈합니다.' },
   { id: 'orbit3', name: '원소 구슬', tier: '전설', fam: 'orb', lv: 3, desc: '불·얼음·번개·바람 구슬 4개가 돌며 적을 때리고(70%) 적 탄을 지웁니다. 태우기·얼리기·감전·밀치기.', note: '보스에게는 감전만 듭니다' },
-  { id: 'storm', name: '천둥 폭풍', tier: '전설', desc: '1.5초마다 화면 안 적에게 벼락(공격력 110%), 옆 2마리로 번집니다.' },
-  { id: 'avatar', name: '신의 현현', tier: '전설', desc: '판 내내 신성 폭주 상태가 됩니다(공격력 ×1.6, 탄 1.5배, 파편 2배).' },
-  { id: 'hydra', name: '히드라의 독니', tier: '전설', desc: '공격이 맞으면 적을 쫓는 독니 3발로 갈라집니다. 1발 피해는 25%.' },
+  { id: 'storm', name: '천둥 폭풍', tier: '전설', desc: '2.2초마다 화면 안 적에게 벼락(공격력 100%), 옆 1마리로 번집니다.' },
+  { id: 'avatar', name: '신의 현현', tier: '전설', desc: '판 내내 공격력 +35%, 탄 1.5배, 파편 2배. 5콤보 폭주 중에는 공격력 ×1.6.' },
+  { id: 'hydra', name: '히드라의 독니', tier: '전설', desc: '공격이 맞으면 적을 쫓는 독니 3발로 갈라집니다. 1발 피해는 10%.' },
   { id: 'thanatos', name: '타나토스의 유예', tier: '전설', desc: '판마다 한 번, 죽는 순간 체력을 모두 채워 되살아나며 주변 적을 쓸어 버립니다.' },
   { id: 'atlas', name: '아틀라스의 짐', tier: '전설', desc: '탄창 +4. 공중에서 0.3초마다 탄이 1발씩 저절로 찹니다.', apply: p => { p.maxAmmo += 4; p.ammo = p.maxAmmo; } },
   { id: 'titan3', name: '티폰의 굶주린 발', tier: '전설', fam: 'titan', lv: 3, desc: '못 밟던 적까지 밟아 큰 충격파(공격력 150%)를 내고, 밟기·충격파로 준 피해의 20%만큼 체력을 흡혈합니다.', noMini: true },
@@ -88,6 +88,25 @@ const CARDS = [
 ];
 const CARD_BY = Object.fromEntries(CARDS.map(c => [c.id, c]));
 for (const c of CARDS) loadImg('c_' + c.id, `assets/card/${c.id}.webp`);
+/* v73(묶음 2) 카드마다 주 계열 하나(강화 계산용, 31번 문서 3-1 표) + 원소. 묶음 창용 CARD_GROUP과는 다르다(한 카드 = 한 계열).
+   새 카드는 여기 이름 하나만 더하면 강화가 붙는다. 구역 전용(z_*)과 여기 없는 카드는 '생존'(qa_v73_line이 빠진 카드를 잡는다) */
+const CARD_LINE = {
+  shot: ['twin', 'triple', 'fan5', 'echo', 'bounce', 'hydra', 'pierce', 'apollo'],
+  seek: ['seek1', 'seek2', 'hawk', 'seek3'],
+  pet: ['pet_fire', 'pet_snake', 'pet_bolt', 'pet_ice', 'pet_laser', 'owl', 'pet_up', 'pet_rage'],
+  orb: ['orbit', 'orbit2', 'orbit3'],
+  bolt: ['chain', 'strike', 'storm'],
+  elem: ['burn', 'corpse'],
+  stomp: ['titan', 'titan2', 'titan3', 'horn', 'bull', 'wings'],
+  ammo: ['rapid1', 'rapid', 'mag', 'atlas', 'cell'],
+  stat: ['might', 'keen', 'heavy', 'ares'],
+  high: ['overload', 'avatar'],
+  body: ['ambrosia', 'hebe', 'aegis', 'hide', 'giant', 'nike', 'olive', 'feast', 'snack', 'thanatos', 'magnet', 'swift', 'purse', 'interest', 'member', 'kronos'],
+};
+const CARD_EL = { pet_fire: 'fire', burn: 'fire', pet_snake: 'psn', pet_ice: 'ice', pet_bolt: 'bolt', chain: 'bolt', strike: 'bolt', storm: 'bolt' };
+for (const c of CARDS) { c.line = Object.keys(CARD_LINE).find(k => CARD_LINE[k].includes(c.id)) || 'body'; c.el = CARD_EL[c.id] || null; }
+/* v73 그 계열(+원소)이 만든 피해에 곱하는 값. 계열과 원소 이름이 같으면(번개) 한 번만 센다 */
+function famMul(line, el) { const fd = (game.st && game.st.fd) || {}; return 1 + (fd[line] || 0) + (el && el !== line ? fd[el] || 0 : 0); }
 /* v40 카드 묶음(묶음 창에 쓰는 계열). 한 카드가 두 묶음에 들어가도 된다 */
 const CARD_GROUP = {
   pet: { name: '동료', ids: ['owl', 'pet_fire', 'pet_snake', 'pet_bolt', 'pet_ice', 'pet_laser', 'pet_up', 'pet_rage'] },
@@ -108,17 +127,19 @@ const TIER_SEQ = ['일반', '희귀', '영웅', '전설'];
 /* 등급 사다리: from 등급에서 시작해 확률에 걸릴 때마다 한 칸 오른다 */
 /* v31 연속 보정(CARD_PITY): 카드 창에서 영웅 이상이 연속 n회(after) 안 나오면 희귀→영웅 단계가 회마다 +hero 오른다.
    전설은 영웅을 거쳐야 하므로, 전설이 연속 n회 안 나오면 영웅→전설 단계 +legend와 함께 희귀→영웅 단계도 그 절반만큼 올린다. 나오면 0으로 */
-function pityUp() {
+function pityUp(boost) {
   const pt = game.pity || (game.pity = { hero: 0, legend: 0 }), P = CARD_PITY;
-  const h = pt.hero >= P.after ? (pt.hero - P.after + 1) * P.hero : 0, l = pt.legend >= P.after ? (pt.legend - P.after + 1) * P.legend : 0;
+  const h = pt.hero >= P.after ? (pt.hero - P.after + 1) * P.hero : 0, l = (!P.specialLegendOnly || boost) && pt.legend >= P.after ? (pt.legend - P.after + 1) * P.legend : 0;
   return [0, h + l * .5, l];
 }
-function cardUpNow(boost) { const n = Meta.clearedN(), e = CARD_EARLY.find(x => n < x[0]), b = boost ? CARD_UP.boost : CARD_UP.base; return e ? b.map((v, i) => Math.max(v, e[1][i])) : b; }
+function cardUpNow(boost, clearedN = Meta.clearedN()) { const e = CARD_EARLY.find(x => clearedN < x[0]), b = boost ? CARD_UP.boost : CARD_UP.base; return e ? b.map((v, i) => Math.max(v, e[1][i])) : b; }
+// v68 N20 확률 정보: 카드 한 장이 각 등급(일반 · 희귀 · 영웅 · 전설)이 될 확률(연속 보정 · 첫 판 예외는 빼고, rollTier와 같은 사다리)
+function cardTierOdds(boost, clearedN = Meta.clearedN(), firstRun = false) { const up = cardUpNow(boost, clearedN), cap = firstRun ? 2 : 3, p = [0, 0, 0, 0]; let reach = 1; for (let t = 0; t < cap; t++) { p[t] = reach * (1 - up[t]); reach *= up[t]; } p[cap] = reach; return p; }
 function rollTier(boost, from = 0, pity) { const up = cardUpNow(boost), cap = game.firstRun ? 2 : 3; let t = from; while (t < cap && Math.random() < up[t] + (pity ? pity[t] : 0)) t++; return t; }   // v39 첫 판은 영웅까지(전설은 첫 카드 창의 확정 1장뿐)
 /* pool에서 t등급 카드를 하나 뽑아 뺀다. 그 등급이 비었으면 한 칸씩 내려가며 찾고, 그래도 없으면 위로 찾는다.
    v32: 같은 등급 안에서는 무게(CARD_W, 카드의 w)대로 뽑는다. 유도탄 묶음(seek)은 다른 카드보다 잘 나온다(일반·희귀·영웅 1.2, 전설 1.08) */
 const CARD_W = { seek: 1.08 };
-const cardW = c => c.w || (c.fam && CARD_W[c.fam]) || 1;   // v33: 바람 길잡이·사냥꾼의 눈·사냥매의 눈은 카드마다 1.2(사용자 의견)
+const cardW = c => (c.w || (c.fam && CARD_W[c.fam]) || 1) * (1 + (((game.st && game.st.fw) || {})[c.line] || 0));   // v33: 바람 길잡이·사냥꾼의 눈·사냥매의 눈은 카드마다 1.2(사용자 의견). v73 계열 강화 무게(fw)를 곱한다
 function takeOfTier(pool, t) {
   for (const k of [t, t - 1, t - 2, t - 3, t + 1, t + 2, t + 3]) {
     if (k < 0 || k > 3) continue;
@@ -131,8 +152,9 @@ function takeOfTier(pool, t) {
 }
 function grantRandomCard() { const pool = game.firstRun ? cardPool().filter(c => c.tier !== '전설') : cardPool(), c = takeOfTier(pool, rollTier(false, 1)); if (c) { applyCard(c); popup(game.p.x, game.p.y - 50, c.name, TIER[c.tier].hi, true); if (c.tier === '전설') legendFx(c); } }
 function pickCards(boost, filter) {
-  const g = game, n = 3, out = [], pity = pityUp();
+  const g = game, n = 3, out = [], pity = pityUp(boost);
   let pool = filter ? cardPool().filter(filter) : cardPool();
+  if (!boost && CARD_UP.base[2] === 0) pool = pool.filter(c => c.tier !== '전설');
   // v39 첫 판: 첫 카드 창에 전설 1장을 확정으로 보여 주고(가운데), 그 뒤로 이 판에서는 전설을 빼고 뽑는다. 사용자: "튜토리얼에서 전설이 너무 많이 나와 보스가 한 방"
   let gift = null;
   // v48: 전설 대신 '고르면 바로 눈에 보이는 영웅 카드'(FIRST_SHOW) 1장을 확정으로 낸다(사용자: 첫 선택의 피드백은 바로 오되 지금처럼 세지는 않게). 이 판에서는 전설이 나오지 않는다
@@ -151,7 +173,7 @@ function pickCards(boost, filter) {
   }
   g.themeLast = !!g.themeNow;
   const pt = game.pity, rk = out.map(c => TIER_SEQ.indexOf(c.tier));
-  pt.hero = rk.some(r => r >= 2) ? 0 : pt.hero + 1; pt.legend = rk.includes(3) ? 0 : pt.legend + 1;
+  pt.hero = rk.some(r => r >= 2) ? 0 : pt.hero + 1; if (boost) pt.legend = rk.includes(3) ? 0 : pt.legend + 1;
   return out;
 }
 const modal = { sel: 0, list: [], openedAt: 0, ready: false, timers: [] };
@@ -165,6 +187,11 @@ function paintTile(cv, id) {
   x.drawImage(im, (cv.width - w) / 2, (cv.height - h) / 2, w, h); cv._id = id;
 }
 function clearCardTimers() { modal.timers.forEach(t => clearTimeout(t)); modal.timers.forEach(t => clearInterval(t)); modal.timers = []; }
+/* v73 카드 창 계열 띠: 지금 신이 키운 계열 카드면 '번개 +16%'(피해) 또는 '번개 축복'(무게만). 강화가 없으면 아무것도 안 붙는다(새 계정은 예전 그대로) */
+function lineBadge(c) {
+  const st = game.st || {}, w = (st.fw || {})[c.line] || 0, d = (st.fd || {})[c.line] || 0, L = LINES[c.line]; if (!L || (!w && !d)) return '';
+  return `<div class="lnb" style="--lc:${L.col}">${L.s} ${d ? `+${Math.round(d * 100)}%` : '축복'}</div>`;
+}
 /* opt.after가 있으면 고른 뒤 다음 웨이브로 넘어가지 않고 그 함수를 부른다 */
 function openCards(boost, opt) {
   const g = game; g.state = 'card'; g.shake = 0; g.kick = 0; input.clearAll(); sfx.cardOpen(); modal.after = opt && opt.after || null;
@@ -182,7 +209,7 @@ function openCards(boost, opt) {
     const Tr = TIER[c.tier], b = document.createElement('button');
     b.className = 'pcard'; b.dataset.card = c.id; b._tier = 0;
     b.style.setProperty('--c', TIER['일반'].col); b.style.setProperty('--d', Tr.dark); b.style.setProperty('--h', Tr.hi); b.style.setProperty('--fin', Tr.col);
-    b.innerHTML = `<div class="rays"></div><div class="beam"></div><div class="flag"><div class="wing"></div><div class="tag">${c.tier}</div><div class="nm">${c.name}</div><div class="sp"></div><div class="ds">${c.desc}${c.note ? `<div class="nt">${c.note}</div>` : ''}</div></div><div class="tile"><canvas class="ti" width="160" height="160"></canvas></div><div class="uring"></div><div class="white"></div>`;
+    b.innerHTML = `<div class="rays"></div><div class="beam"></div><div class="flag"><div class="wing"></div><div class="tag">${c.tier}</div><div class="nm">${c.name}</div><div class="sp"></div><div class="ds">${c.desc}${c.note ? `<div class="nt">${c.note}</div>` : ''}</div></div><div class="tile"><canvas class="ti" width="160" height="160"></canvas></div>${lineBadge(c)}<div class="uring"></div><div class="white"></div>`;
     b.onclick = () => chooseCard(i);
     box.appendChild(b);
     // 슬롯 회전: 멈출 때까지 지금 등급의 아이콘이 빠르게 바뀐다

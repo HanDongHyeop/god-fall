@@ -15,7 +15,7 @@ function loadBiomeArt(b) {
 BIOMES.slice(0, 3).forEach(loadBiomeArt);
 function loadChapterMon() { BIOMES.forEach(loadBiomeArt); }
 /* v62 수중 구역 괴물 그림(오너: 수중 몬스터로): 박쥐 자리 = 빛 미끼 물고기, 눈알 자리 = 해파리, v64 주머니 자리 = 복어 · 그림자 자리 = 유령 오징어, v65 거머리 자리 = 곰치 · 무덤 자리 = 게. 수중 구역 판에서만 쓴다(챕터 2 · 어려움 9 · 11) */
-const WATER_MON = ['bat_a', 'bat_b', 'eye_a', 'eye_b', 'sac_a', 'shade_a', 'shade_b', 'leech_a', 'leech_b', 'mound_a', 'mound_b'];   // v65 거머리 자리 = 곰치, 무덤 자리 = 게
+const WATER_MON = ['bat_a', 'bat_b', 'eye_a', 'eye_b', 'sac_a', 'shade_a', 'shade_b', 'leech_a', 'leech_b', 'mound_a', 'mound_b', 'tick_a', 'spit_a', 'spit_b'];   // v65 거머리 자리 = 곰치, 무덤 자리 = 게. v70 진드기 자리 = 바다 소라, 침 뱉기 자리 = 심연 멍게
 for (const n of WATER_MON) { loadImg('m_water_' + n, `assets/mon/water/${n}.png`); loadImg('m_water_' + n + '_w', `assets/mon/water/${n}_w.png`); }
 const waterMon = (n, w) => { if (game.zone !== 'water' || game.room || !WATER_MON.includes(n)) return null; const v = IMG['m_water_' + n + (w ? '_w' : '')]; return v && ok(v) ? v : null; };
 const monImg = n => { const wv = waterMon(n); if (wv) return wv; const id = game.biome && game.biome.id, v = id && id !== 'b1' ? IMG[`m_${id}_${n}`] : null; return v && ok(v) ? v : IMG['m_' + n]; };
@@ -35,7 +35,7 @@ const sectorOf = w => chapterOf(w) + 1;
 const isBossWave = w => STAGE_PLAN[stageOf(w) - 1] === 'boss';
 const isRestWave = w => STAGE_PLAN[stageOf(w) - 1] === 'rest';
 const isMidWave = w => STAGE_PLAN[stageOf(w) - 1] === 'mid';
-const vibrate = n => { try { if (navigator.vibrate) navigator.vibrate(n); } catch (e) {} };
+const vibrate = n => { try { if (Meta.s.opt.vibrate !== false && navigator.vibrate) navigator.vibrate(n); } catch (e) {} };
 
 function runStats() {
   const st = Meta.stats(game.godId);
@@ -43,9 +43,10 @@ function runStats() {
   return st;
 }
 function atkNow() {
-  const g = game, p = g.p; let a = p.atk;
-  if (has('heavy')) a *= 1.3;
-  if (godMode()) a *= 1.6;
+  // v67a 판 안 공격력 %는 한 칸에 더한다(힘의 팔찌 · 무거운 일격 · 신의 현현 약한 폭주). 진짜 5콤보 폭주는 따로 ×1.6
+  const g = game, p = g.p, pct = (g.st.cardAtkPct || 0) + (!p.high && has('avatar') ? CARD_K.avatarPct : 0);
+  let a = p.atk * (1 + pct);
+  if (p.high) a *= 1.6;
   return a;
 }
 function rollDamage(mul = 1) {
@@ -58,6 +59,7 @@ function startRun(opt = {}) {
   sfx.init();
   const g = game;
   g.godId = opt.god || Meta.s.god; g.chapter = opt.chapter !== undefined ? opt.chapter : Meta.s.chapter;
+  if (typeof GFLog === 'function') GFLog('판 시작', `챕터 ${g.chapter + 1}, 판 ${opt.wave || (1 + g.chapter * STAGES)}`);
   loadGod(g.godId);
   const st = runStats();
   g.p = newPlayer();
@@ -90,7 +92,7 @@ function pickKind(R, w) {
     if ((k === 'tick' || k === 'leech') && w < 2 && game.chapter === 0) continue;
     if ((k === 'spit' || k === 'shade') && w < 3 && game.chapter === 0) continue;
     if (k === 'tick' || k === 'spit' || k === 'mound') continue;   // 땅 위 괴물은 발판에 따로 놓는다
-    const n = k === 'shade' ? Math.round(tbl[k] * shadeRamp(w)) : tbl[k];   // v63 그림자는 계단처럼(챕터 1 → 2 난이도 절벽의 첫째 원인)
+    const n = k === 'shade' ? Math.round(tbl[k] * shadeRamp(w)) : k === 'urchin' ? Math.round(tbl[k] * urchinRamp(w)) : tbl[k];   // v63 그림자는 계단처럼(챕터 1 → 2 난이도 절벽의 첫째 원인). v70 챕터 3은 가시 성게도
     for (let i = 0; i < n; i++) pool.push(k);
   }
   if (CLIFF.shadeTaste && chapterOf(w) === 0 && stageOf(w) === STAGE_PLAN.lastIndexOf('fight') + 1) for (let i = 0; i < CLIFF.shadeTaste; i++) pool.push('shade');   // v63 챕터 1 마지막 전투 판에서 그림자를 미리 맛본다
@@ -201,7 +203,7 @@ function buildWave() {
   // 황금 낙하: 발판마다 항아리, 공중에는 파편 덩어리(통과 발판 위)
   if (restKind === 'gold') for (const [c0, c1, rr] of landings) for (let c = c0; c <= c1; c += 2) if (!lvl.at(c, rr - 1)) g.jars.push({ x: (c + .5) * TILE, y: rr * TILE - 14, r: 13, alive: true });
   // 공중 적: 다운웰처럼 촘촘하게
-  const spacing = DIFF.spacing(w) * (g.zone === 'spike' ? ZONE.spike.spacing : 1) * (g.deep ? HARDM.spacing : 1) * FIELD_DENSE, endY = rest ? 0 : (boss ? g.arenaTop * TILE - 240 : F * TILE - 180);
+  const spacing = DIFF.spacing(w) * spaceRamp(w) * (g.zone === 'spike' ? ZONE.spike.spacing : 1) * (g.deep ? HARDM.spacing : 1) * FIELD_DENSE, endY = rest ? 0 : (boss ? g.arenaTop * TILE - 240 : F * TILE - 180);
   const free = (x, y) => lvl.at(Math.floor(x / TILE), Math.floor(y / TILE)) === EMPTY;
   for (let y = 380 + sh * TILE; y < endY; y += spacing * (.55 + R() * .9)) {
     const roll = R();
@@ -210,7 +212,7 @@ function buildWave() {
       for (let i = 0; i < n; i++) { const x = clamp(cx + (R() - .5) * 110, TILE + 12, WORLD_W - TILE - 12), yy = y + R() * 70; if (free(x, yy)) g.enemies.push(mkEnemy('bat', x, yy, { sleep: true, ph: R() * 6 })); }
       y += 40; continue;
     }
-    if (g.zone !== 'spike' && roll < .13 + Math.min(.12, L * .012)) { // 가시 장벽: 한 줄에 틈 하나
+    if (g.zone !== 'spike' && roll < .13 + Math.min(.12, L * .012) * wallRamp(w)) { // 가시 장벽: 한 줄에 틈 하나
       const gap = 1 + Math.floor(R() * (COLS - 3));
       for (let c = 1; c < COLS - 1; c += 2) { if (c === gap || c === gap + 1) continue; const x = (c + .5) * TILE; if (free(x, y)) g.enemies.push(mkEnemy('urchin', x, y, { baseX: x, baseY: y, ph: R() * 6, still: true })); }
       y += 70; continue;
@@ -365,10 +367,11 @@ function breakJar(j) {
   imageBits(game.biome.id + '_o_jar', j.x, j.y - 2, 26, 3, 190);
   game.fx.push({ type: 'hit', x: j.x, y: j.y, r: 18, t: 0, life: .1, rot: 0 }); puff(j.x, j.y + 8, 2, 10, 6); sfx.brk();
 }
-function hurt(from, dmg0) {
+function hurt(from, dmg0, source = 'monster') {
   const g = game, p = g.p, st = g.st;
   if (p.inv > 0 || g.god) return;
   if (g.minis) dmg0 = Math.max(1, Math.round(dmg0 * MINI.power));
+  if (source === 'monster') dmg0 = Math.max(1, Math.round(dmg0 * .9));
   if (st.dodge && Math.random() < st.dodge) { p.inv = .5; popup(p.x, p.y - 26, '흘림', '#e5b8ff', true); sfx.flap(); return; }
   if (p.olive) { p.olive = false; p.inv = 1.2; popup(p.x, p.y - 26, '올리브 관', '#b8ffb0', true); g.fx.push({ type: 'ring', x: p.x, y: p.y - 10, r: 60, col: 'rgba(170,255,160,.95)', t: 0, life: .35 }); sfx.ping(); return; }
   const dmg = Math.max(1, Math.round(dmg0 * (1 - st.dmgCut)));
@@ -403,6 +406,8 @@ function revive() {
   input.clearAll(); input.blockUntil = performance.now() + 200; sfx.reward(); vibrate(30);
 }
 function finishRun(gaveUp) {
+  if (typeof GFLog === 'function') GFLog('판 끝', `챕터 ${game.chapter + 1}, 판 ${stageOf(game.wave)}, ${gaveUp ? '포기' : game.p && game.p.hp > 0 ? '생존' : '사망'}`);
+  if (!gaveUp && game.p && game.p.hp <= 0 && typeof GFLog === 'function') GFLog('사망', `판 ${game.wave}`);
   const g = game;
   if (g.mode) { modeFinish(gaveUp); return; }   // v42 도전 모드는 점수로 정산한다(modes.js)
   g.state = 'result';
@@ -470,7 +475,7 @@ const SHOT = {
 function fireBullet(x, y, vx, vy, up = false, ox = 0, o = {}) {
   const g = game, p = g.p, kind = o.kind || g.god_.shot, S = SHOT[kind], { dmg, crit } = rollDamage(o.mul || 1);
   const k = Math.hypot(vx, vy) / 1150;
-  g.bullets.push({ x, y, px: x, py: y, vx: vx * S.v / 1150, vy: vy * S.v / 1150, y0: y, range: (has('apollo') ? 1.6 : 1) * S.range, r: S.r * (godMode() ? 1.5 : 1) * (has('heavy') ? 1.4 : 1) * (has('apollo') ? 1.3 : 1) * (o.big ? 1.6 : 1), dmg, crit, up, ox, t: 0, wob: Math.random() * 6, kind, pierce: (g.st.pierce || 0) + (has('pierce') ? 2 : 0), bounce: o.bounce || 0, hits: [], dist: 0, seekR: o.seekR || 0, seekTurn: o.seekTurn || 0 });
+  g.bullets.push({ x, y, px: x, py: y, vx: vx * S.v / 1150, vy: vy * S.v / 1150, y0: y, range: (has('apollo') ? 1.6 : 1) * S.range, r: S.r * (godMode() ? 1.5 : 1) * (has('heavy') ? 1.4 : 1) * (has('apollo') ? 1.3 : 1) * (o.big ? 1.6 : 1), dmg, crit, up, ox, t: 0, wob: Math.random() * 6, kind, pierce: (g.st.pierce || 0) + (has('pierce') ? CARD_K.pierceN : 0), bounce: o.bounce || 0, hits: [], dist: 0, seekR: o.seekR || 0, seekTurn: o.seekTurn || 0 });
 }
 /* 낙뢰: 가장 가까운 몬스터나 보스·중간 보스(v33)에게 */
 function smite(x0) {
@@ -479,10 +484,10 @@ function smite(x0) {
   for (const o of bigFoes()) { const P = foePt(o); if (P.y > top && P.y < bot) { const q = Math.abs(P.x - g.p.x) + Math.abs(P.y - g.p.y); if (q < d) { d = q; t = o; } } }
   if (!t) return;
   const P = foePt(t); g.fx.push({ type: 'zap', x: P.x, y: P.y, t: 0, life: .14 }); sfx.zap();
-  hitFoe(t, Math.round(atkNow() * 1.2), false, P.x, P.y);
+  hitFoe(t, Math.round(atkNow() * CARD_K.strike * famMul('bolt', 'bolt')), false, P.x, P.y);
 }
 /* 번개 사슬: e에서 가까운 n마리로 옮겨 간다. 보스·중간 보스(v33)도 옮겨 갈 대상이다. sx·sy = 첫 번째로 뻗을 자리(보스를 맞힌 탄 자리) */
-function chainFrom(e, n, dmg, sx, sy) {
+function chainFrom(e, n, dmg, sx, sy, n1 = n, k2 = .6) {   // v67a 앞 n1번은 60%(제우스 번개 전이), 그 뒤(번개 탄 카드 몫)는 k2
   let cur = e, cp = sx !== undefined ? { x: sx, y: sy } : foePt(e); const done = [e];
   for (let i = 0; i < n; i++) {
     let best = null, bp = null, bd = 150;
@@ -490,7 +495,7 @@ function chainFrom(e, n, dmg, sx, sy) {
     for (const o of bigFoes()) if (!done.includes(o)) { const P = foePt(o), d = Math.hypot(P.x - cp.x, P.y - cp.y) - P.r; if (d < bd) { bd = d; best = o; bp = P; } }
     if (!best) break;
     game.fx.push({ type: 'arc', x: cp.x, y: cp.y, x2: bp.x, y2: bp.y, t: 0, life: .12 }); done.push(best);
-    hitFoe(best, Math.round(dmg * .6), false, bp.x, bp.y); cur = best; cp = { x: bp.x, y: bp.y };
+    hitFoe(best, Math.round(dmg * (i < n1 ? .6 : k2)), false, bp.x, bp.y); cur = best; cp = { x: bp.x, y: bp.y };
   }
   if (done.length > 1) sfx.zap();
 }
@@ -500,11 +505,11 @@ function onBulletHit(b, e) {
     const r = game.st.splash; explode(b.x, b.y, r, { dmg: Math.round(b.dmg * .55), tiles: !!game.st.breaker, ink: b.kind === 'wine' ? '#8a1f4a' : '#ff8a3a', cols: b.kind === 'wine' ? ['#c23c62', '#6a1838', '#ffd0dc'] : undefined });
   }
   // 폭탄처럼 블록에 맞아 터지면 맞은 적이 없다. 적에게 맞았을 때만 카드 효과를 건다
-  if (e && (game.st.chain || has('chain'))) chainFrom(e, (game.st.chain || 0) + (has('chain') ? 2 : 0), b.dmg, b.x, b.y);
+  if (e && (game.st.chain || has('chain'))) chainFrom(e, (game.st.chain || 0) + (has('chain') ? CARD_K.chainN : 0), b.dmg, b.x, b.y, game.st.chain || 0, CARD_K.chain * famMul('bolt', 'bolt'));   // v73 카드 몫만 계열 강화
   if (e && has('burn') && !isBig(e)) e.burn = Math.max(e.burn || 0, 3);
   // 히드라의 독니: 맞은 자리에서 작은 탄 2발이 양옆 아래로 갈라진다(갈라진 탄은 다시 갈라지지 않는다)
   // 히드라의 독니(전설): 맞은 자리에서 적을 쫓는 독니 3발로 갈라진다(갈라진 탄은 다시 갈라지지 않는다)
-  if (e && has('hydra') && !b.child) { for (const s of [-1, 0, 1]) { fireBullet(b.x, b.y + 4, s * 640, s ? 820 : 1000, false, 0, { mul: .25, seekR: 180, seekTurn: 16 }); const nb = game.bullets[game.bullets.length - 1]; nb.child = true; nb.hydra = true; if (!isBig(e)) nb.hits.push(e); nb.r *= .85; } sparks(b.x, b.y, 6, '#7dffb0', 180, .25); }
+  if (e && has('hydra') && !b.child) { for (const s of [-1, 0, 1]) { fireBullet(b.x, b.y + 4, s * 640, s ? 820 : 1000, false, 0, { mul: CARD_K.hydra * famMul('shot'), seekR: 180, seekTurn: 16 }); const nb = game.bullets[game.bullets.length - 1]; nb.child = true; nb.hydra = true; if (!isBig(e)) nb.hits.push(e); nb.r *= .85; } sparks(b.x, b.y, 6, '#7dffb0', 180, .25); }
   if (b.kind === 'letter' && Math.random() < .5) paperBits(b.x, b.y, 1);
   godHit(b, e);   // v36 새 신의 맞았을 때 효과(skills.js)
 }
@@ -599,9 +604,9 @@ function tick(dt) {
     const buff = (st.every8 && p.shots % 8 === 0) || (st.lastShot && wasLast);
     const mul = (g.st.unarmed ? .7 : 1) * (buff ? 2.4 : 1);
     fireVolley(p.x, by, hand, mul, buff);
-    if (has('echo') && p.shots % 3 === 0) fireVolley(p.x, by - 18, hand, mul, buff);   // v33: 갈래 탄도 통째로 한 번 더
-    if (has('bounce')) fireBullet(p.x, by, (p.shotN % 2 ? 1 : -1) * 640, 960, false, hand, { mul: mul * .6, bounce: 3 });
-    if (has('owl')) { const [ox, oy] = petPos(0); fireBullet(ox, oy, 0, 1150, false, 0, { mul: mul * .4 * petMul(), seekR: 60, seekTurn: 10 }); if (game.petS && game.petS.pos && game.petS.pos[0]) petKick(0, ox, oy + 200, 'rgba(255,240,190,.9)'); }   // v48 올빼미가 있는 자리에서 나가고, 쏠 때 움찔한다   // 올빼미 탄도 공격력·치명·관통·번개·불꽃·독니·유도가 그대로 붙는다
+    if (has('echo') && p.shots % 3 === 0) fireVolley(p.x, by - 18, hand, mul * famMul('shot'), buff);   // v73 계열 강화(탄 모양)   // v33: 갈래 탄도 통째로 한 번 더
+    if (has('bounce')) fireBullet(p.x, by, (p.shotN % 2 ? 1 : -1) * 640, 960, false, hand, { mul: mul * .6 * famMul('shot'), bounce: 3 });
+    if (has('owl')) { const [ox, oy] = petPos(0); fireBullet(ox, oy, 0, 1150, false, 0, { mul: mul * CARD_K.owl * petMul() * famMul('pet'), seekR: 60, seekTurn: 10 }); if (game.petS && game.petS.pos && game.petS.pos[0]) petKick(0, ox, oy + 200, 'rgba(255,240,190,.9)'); }   // 올빼미 탄 피해 CARD_K.owl; 탄에 공격력·치명·관통·번개·불꽃·독니·유도가 붙는다
     if (has('strike') && p.shots % 5 === 0) smite();
     g.fx.push({ type: 'gustHand', x: p.x + hand, y: by - 3, t: 0, life: .09 });
     if (p.shotN % 3 === 0) feathers(p.x + (Math.random() - .5) * 20, p.y - 26, 1, 40);
@@ -632,7 +637,7 @@ function tick(dt) {
   if (g.room || (g.isBossWave && g.camLock) || g.tut || g.mode === 'eel') { const top = g.cam + 6; if (p.y - p.h / 2 < top) { p.y = top + p.h / 2; if (p.vy < 0) p.vy = 0; } }
   if (hit !== null && p.vy >= 0) {
     // 무적 시간에는 가시를 바닥처럼 밟는다. 좁은 틈에서 계속 튕기며 맞는 일을 막는다
-    if (hit === SPIKE && p.inv <= 0 && !g.god) { hurt(p.x + (p.x % TILE < TILE / 2 ? 30 : -30), Math.round(25 * DIFF.dmg(g.wave))); p.vy = -400; if (g.state === 'dying') return; }
+    if (hit === SPIKE && p.inv <= 0 && !g.god) { hurt(p.x + (p.x % TILE < TILE / 2 ? 30 : -30), Math.round(25 * DIFF.dmg(g.wave)), 'environment'); p.vy = -400; if (g.state === 'dying') return; }
     else {
       if (!wasGround) { p.squash = .34; p.spin = 0; if (p.vy > 200) { p.landT = .11; puff(p.x, p.y + p.h / 2 - 2, 6, 10, 5); } sfx.land(); }
       p.vy = 0; p.onGround = true;
@@ -709,7 +714,7 @@ function updateEnemies(dt, jumpHeld) {
     if (!e.alive || e.y < top || e.y > bot) continue;
     const spd = spd0 * (e.rage ? HARDM.rageSpd : 1);   // v46 분노 개체는 더 빠르다
     e.flash = Math.max(0, e.flash - dt); e.pop = Math.max(0, e.pop - dt * 9); e.hbT = Math.max(0, e.hbT - dt); if (e.buttT > 0) e.buttT -= dt;
-    if (e.burn > 0) { e.burn -= dt; if (Math.floor(e.burn * 3) !== Math.floor((e.burn + dt) * 3)) hitEnemy(e, Math.max(1, Math.round(p.atk * .1)), false, e.x, e.y); if (!e.alive) continue; }
+    if (e.burn > 0) { e.burn -= dt; if (Math.floor(e.burn * 3) !== Math.floor((e.burn + dt) * 3)) hitEnemy(e, Math.max(1, Math.round(p.atk * .1 * famMul('elem', 'fire'))), false, e.x, e.y); if (!e.alive) continue; }
     if (e.frz > 0) { e.frz -= dt; continue; }   // 원소 구슬(얼음): 잠깐 얼어 움직이지도 닿지도 않는다
     const tt = g.t + (e.ph || 0), k = e.kind, ox0 = e.x, oy0 = e.y;
     if (k === 'mound' || k === 'tick' || k === 'spit') {
@@ -795,7 +800,7 @@ function updateEnemies(dt, jumpHeld) {
         else { dmgNum(e.x, e.y - e.r, Math.round(sd), true); inkBurst(e.x, e.y, e.r * .7, ENEMY[k].col, false); sfx.stomp(p.combo); g.hitStop = Math.max(g.hitStop, 4 / 60); g.shake = Math.max(g.shake, 7); }
         if (tLv) {
           const before = tLv >= 3 ? foeHpSum() : 0;
-          explode(e.x, e.y + 20, 84, { tiles: false, dmg: Math.round(atkNow() * 1.5), ink: tLv >= 3 ? '#8a1a2a' : tLv >= 2 ? '#4a2a6a' : '#8a5a2a', cols: tLv >= 3 ? ['#ff6c7b', '#ffd27a', '#ffffff'] : tLv >= 2 ? ['#c88aff', '#ffd27a', '#ffffff'] : ['#ffd27a', '#c08040', '#ffffff'] });
+          explode(e.x, e.y + 20, 84, { tiles: false, dmg: Math.round(atkNow() * 1.5 * famMul('stomp')), ink: tLv >= 3 ? '#8a1a2a' : tLv >= 2 ? '#4a2a6a' : '#8a5a2a', cols: tLv >= 3 ? ['#ff6c7b', '#ffd27a', '#ffffff'] : tLv >= 2 ? ['#c88aff', '#ffd27a', '#ffffff'] : ['#ffd27a', '#c08040', '#ffffff'] });
           if (tLv >= 3) {   // 흡혈: 밟기 + 충격파로 실제 깎은 체력의 20%
             const dealt = Math.min(sd, hp0) + Math.max(0, before - foeHpSum()), n = Math.max(1, Math.round(dealt * .2));
             healBy(n); popup(p.x, p.y - 40, '+' + n, '#ff8aa0');
@@ -807,7 +812,7 @@ function updateEnemies(dt, jumpHeld) {
     } else if (p.y - e.y > e.r * .4 && famLv('butt') >= 2) {   // 가시 달린 적도 들이받을 수 있다(v31.1)
       // v31 들이받기(미노타우로스의 뿔·포세이돈의 황소): 몸이 적보다 아래에서 닿으면 다치지 않고 밟기와 같은 피해. 올라가던 힘은 멈춘다
       if (e.buttT > 0) continue;
-      const lv = famLv('butt'), sd = stompDmg(e) * (lv >= 3 ? 1.5 : 1);
+      const lv = famLv('butt'), sd = stompDmg(e) * (lv >= 3 ? 1.5 : 1) * famMul('stomp');
       e.hp -= sd; e.flash = .09; e.pop = 1; e.hbT = 1.2; e.buttT = .25; if (p.vy < 60) p.vy = 60; p.squash = .22; g.kick = -4;
       g.fx.push({ type: 'ring', x: p.x, y: p.y - p.h / 2, r: 40 + lv * 8, col: lv >= 3 ? 'rgba(255,90,110,.95)' : 'rgba(255,214,120,.95)', t: 0, life: .22 });
       chunks(p.x, p.y - p.h / 2, 6, lv >= 3 ? ['#ff6c7b', '#ffffff', '#7fe8ff'] : ['#ffd27a', '#ffffff', '#c08040'], 260, 3);

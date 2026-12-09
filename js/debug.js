@@ -3,14 +3,20 @@
 'use strict';
 (() => {
   const KEY = 'gf_debug', stage = document.getElementById('stage');
-  let god = false, again = 0, eel = false, combo = '';
-  try { const d = JSON.parse(localStorage.getItem(KEY) || '{}'); god = !!d.god; eel = !!d.eel; combo = d.combo === 'endless' ? 'endless' : ''; } catch (e) {}
-  const keep = () => { try { localStorage.setItem(KEY, JSON.stringify({ god, eel, combo })); } catch (e) {} };
+  if (window.GF_RELEASE_MODE || window.GF_SHOW_DEBUG === false) { const b = document.getElementById('gfDebugBtn'); if (b) b.hidden = true; return; }   // v68 N02 출시 모습이면 디버그를 만들지 않는다
+  let god = false, again = 0, eel = false, combo = '', read = '', line = '';
+  try { const d = JSON.parse(localStorage.getItem(KEY) || '{}'); god = !!d.god; eel = !!d.eel; combo = d.combo === 'endless' ? 'endless' : ''; read = READ_MODES.includes(d.read) ? d.read : ''; line = ['max', 'off'].includes(d.line) ? d.line : ''; } catch (e) {}
+  const keep = () => { try { localStorage.setItem(KEY, JSON.stringify({ god, eel, combo, read, line })); } catch (e) {} };
   const setGod = v => { god = v; game.god = v; keep(); btn.classList.toggle('god', v); btn.textContent = v ? '무적 ON' : '디버그'; };
   /* v43 뱀장어(심연의 장어) 모드 열기 · 잠그기: 조건(챕터 3 클리어) 없이 [도전]에서 바로 해 볼 수 있게. 저장은 건드리지 않고 이 기기의 디버그 기억에만 둔다 → 잠그면 원래 조건대로 */
   const setEel = v => { eel = v; window.__dbgMode = { eel: v }; keep(); };
   // v56 콤보 규칙 A/B: '' = 지금 규칙(5콤보에서 신성 폭주, 폭주 중엔 안 셈), 'endless' = 끝없는 콤보(skills.js comboEndless). 이 기기의 디버그 기억에만 남는다
   const setCombo = v => { combo = v === 'endless' ? 'endless' : ''; window.__comboRule = combo; keep(); };
+  // v68 N08 판 읽기 쉽게 A/B(render.js readMode): '' 지금 · 'rim' 괴물 밝은 윤곽 · 'red' + 밟으면 안 되는 괴물 붉은 윤곽 · 'dim' + 배경 한 단계 어둡게. 기본은 지금 그대로
+  const setRead = v => { read = READ_MODES.includes(v) ? v : ''; window.__readMode = read; keep(); };
+  // v73 카드 계열 강화(묶음 2) 손맛 확인: '' = 실제(키운 만큼) · 'max' = 지금 신의 주 계열을 꼭대기로 미리 보기 · 'off' = 끄기. 저장은 안 건드린다
+  const LINE_NAME = { '': '실제(키운 만큼)', max: '최대 미리 보기', off: '끄기' };
+  const setLine = v => { line = ['max', 'off'].includes(v) ? v : ''; window.__lineDbg = line; keep(); };
 
   const btn = document.createElement('button'); btn.id = 'dbgBtn'; btn.setAttribute('aria-label', '디버그');
   const panel = document.createElement('div'); panel.id = 'dbg';
@@ -52,7 +58,7 @@
   function draw() {
     const s = Meta.s, g = game;
     const where = inRun() ? `지금 판: 챕터 ${sectorOf(g.wave)} ${g.biome.name} · ${stageOf(g.wave)}/${STAGES}판${g.isMidWave ? ' (중간 보스)' : g.isBossWave ? ' (보스)' : isRestWave(g.wave) ? ' (휴식)' : ''} · 통산 ${g.wave} · 난이도 단계 ${(g.lv || 0).toFixed(1)}${g.minis ? ' · 중간 보스' : ''} · 문 ${g.room ? '안' : (g.doors || []).map(d => ROOM_LABEL[d.kind] || '중간 보스').join(', ') || '없음'} · 상태 ${resume || g.state}` : '판 밖(로비)';
-    const gods = GODS.map(G => {
+    const gods = GODS.slice().sort(godOrder).map(G => {
       const l = Meta.godLv(G.id), i = Meta.godInfo(G.id);
       return `<div class="dr"><span>${G.name} (${G.rank}) · ${l ? 'Lv.' + l : '잠김'} · 조각 ${i.shard}${s.god === G.id ? ' · 출전 중' : ''}</span>${l ? b('lock:' + G.id, '잠금', 'no') : b('unlock:' + G.id, '해금', 'on')}${b('lv-:' + G.id, 'Lv -', '', l <= 1)}${b('lv+:' + G.id, 'Lv +', '', !l || l >= GOD_LV_MAX)}${b('sel:' + G.id, '출전', s.god === G.id ? 'on' : '', !l)}${b('sh+:' + G.id, '조각 +50')}${b('sh0:' + G.id, '조각 0')}</div><div class="dr"><span>${G.weapon}: ${(() => { const w = Meta.item(Meta.weaponOf(G.id)); return w ? GRADES[w.g].name + ' Lv.' + Meta.weaponLvOf(G.id) : '없음'; })()}</span>${b('wg-:' + G.id, '무기 등급 -', '', !l)}${b('wg+:' + G.id, '무기 등급 +', '', !l)}${b(`wl:${G.id}:-10`, 'Lv -10', '', !l)}${b(`wl:${G.id}:10`, 'Lv +10', '', !l)}${b(`giveW:${G.id}:1`, '가방에 희귀')}</div>`;
     }).join('');
@@ -65,12 +71,14 @@
       ${Array.from({ length: CHAPTERS }, (_, c) => `<div class="dr"><span>챕터 ${c + 1} · ${chapterInfo(c).name}</span>${b(`go:${c}:${W(c, 'fight')}`, '1판')}${b(`go:${c}:${W(c, 'rest')}`, '휴식 1')}${b(`go:${c}:${W(c, 'mid')}`, '중간 보스 판')}${b(`go:${c}:${W(c, 'rest', 2)}`, '휴식 2')}${b(`go:${c}:${W(c, 'fight', 5)}`, '8판')}${b(`go:${c}:${W(c, 'boss')}`, '보스')}${b(`mini:${c}`, '함정 방')}</div>`).join('')}
       <div class="dr">${b('chOpen', '챕터 전부 열기')}${b('chLock', '챕터 잠그기')}</div>
       <h5>콤보 규칙 비교(A/B) · 지금: ${combo ? '끝없이' : '지금 규칙'}</h5><div class="dr">${b('combo:', '지금 규칙', combo ? '' : 'on')}${b('combo:endless', '끝없이', combo ? 'on' : '')}</div><div style="font-size:.82em;line-height:1.5;opacity:.85">지금 규칙 = 5번 밟으면 신성 폭주, 폭주 중에는 세지 않음<br>끝없이 = 땅에 닿을 때까지 계속 셈 · 5콤보를 더 채울 때마다 폭주 시간 다시 가득 · 착지하면 콤보만큼 파편(15콤보부터 체력도)</div>
+      <h5>카드 계열 강화(묶음 2) · 지금: ${LINE_NAME[line]}</h5><div class="dr">${['', 'max', 'off'].map(m => b('line:' + m, LINE_NAME[m], line === m ? 'on' : '')).join('')}</div><div style="font-size:.82em;line-height:1.5;opacity:.85">최대 미리 보기 = 저장은 그대로, 지금 출전한 신의 카드 계열을 신 Lv.4 + 전용 무기 SS + 신화 장비만큼(예: 제우스 번개 카드 더 잘 나옴 +100% · 피해 +38%). 다음 판부터 적용</div>
+      <h5>판 읽기 쉽게 비교(A/B) · 지금: ${READ_NAME[read]}</h5><div class="dr">${READ_MODES.map(m => b('read:' + m, READ_NAME[m], read === m ? 'on' : '')).join('')}</div><div style="font-size:.82em;line-height:1.5;opacity:.85">한 번에 한 가지씩 더해진다: 윤곽 = 모든 괴물 둘레에 흰 빛 → 가시 빨강 = 밟으면 다치는 괴물(가시 · 거머리 · 그림자 등)만 붉은 빛 → 배경 어둡게 = 뒤 배경만 한 단계 어둡게(괴물 · 발판은 그대로)</div>
       <h5>도전 모드</h5><div class="dr"><span>뱀장어(심연의 장어) · ${eel ? '디버그로 열림(횟수 제한 없음)' : Meta.clearedN() >= MODES.eel.open ? '원래 조건으로 열려 있음' : `잠김(챕터 ${MODES.eel.open} 클리어 필요)`}</span>${eel ? b('eel:0', '뱀장어 모드 잠그기', 'no') : b('eel:1', '뱀장어 모드 열기', 'on')}</div>
       <h5>재화</h5><div class="dr">${b('gold+', '골드 +10만')}${b('gem+', '보석 +1만')}${b('en', '에너지 채우기')}${b('sc+', '스크롤 전부 +100')}${b('cur0', '재화 전부 0', 'no')}</div>
       <h5>캐릭터</h5>${gods}
       <h5>장비 레벨 (칸마다)</h5>${slots}<div class="dr">${b('slAll', '전부 Lv.1로', 'no')}</div>
       <h5>장비 지급</h5><div class="dr">${GRADES.map((G, i) => b('give:' + i, G.name + ' 6칸')).join('')}</div>
-      <h5>튜토리얼</h5><div class="dr">${b('tut', '튜토리얼 처음부터')}${b('tutLobby', '로비 안내부터')}${b('tutOff', '안내 끄기', 'no')}</div>
+      <h5>튜토리얼</h5><div class="dr">${b('tut', '튜토리얼 처음부터')}${b('tutLobby', '로비 안내부터')}${b('tutOff', '안내 끄기', 'no')}${b('unlDemo', '기능 열림 장면 보기')}</div>
       <h5>초기화</h5><div class="dr">${b('wipe', again ? '한 번 더 누르면 지웁니다' : '저장 전체 초기화', 'no')}</div></div>`;
   }
   function act(a) {
@@ -80,10 +88,13 @@
     if (k === 'mini') { startMiniAt(+x); return; }
     // v38 첫 플레이 흐름 다시 보기
     if (k === 'tut') { s.ftue = { stage: 0, high: 0, tips: {} }; Meta.save(); for (const id of ['mResult', 'mPause', 'mCont', 'mCard']) { const el = document.getElementById(id); if (el) el.classList.remove('on'); } resume = null; panel.classList.remove('on'); document.getElementById('lobby').classList.remove('on'); sfx.init(); if (s.god !== 'hermes') Meta.selectGod('hermes'); startTutorial({ chapter: 0 }); return; }
+    if (k === 'unlDemo') { s.unl = { on: 1 }; Meta.save(); close(); if (inRun()) UI.backToLobby(); else { UI.go('battle'); UI.unlockFlow(); } return; }   // v69 N13 지금 저장에 '새 계정 열림 순서'를 켜서 깬 챕터만큼 열림 장면을 본다(이미 깬 사람은 재능 → 대장간 차례로)
     if (k === 'tutLobby') { s.ftue = { stage: 1, high: 0, tips: {} }; Meta.save(); close(); if (inRun()) UI.backToLobby(); else UI.ftueLobby(); return; }
     if (k === 'tutOff') { delete s.ftue; Guide.stop(); }
     if (k === 'god') setGod(!god);
     else if (k === 'combo') { setCombo(x || ''); say(combo ? '콤보 규칙: 끝없이(땅에 닿을 때까지 계속 셈)' : '콤보 규칙: 지금 규칙으로 돌아왔습니다'); }
+    else if (k === 'read') { setRead(x || ''); say('판 읽기 쉽게: ' + READ_NAME[read]); }
+    else if (k === 'line') { setLine(x || ''); if (inRun()) runStats(); say('카드 계열 강화: ' + LINE_NAME[line]); }
     else if (k === 'eel') { setEel(x === '1'); say(eel ? '뱀장어 모드를 열었습니다: 전투 탭의 [도전]에서 시작' : '뱀장어 모드를 원래 조건으로 되돌렸습니다'); }
     else if (k === 'next') { if (game.isBossWave && game.boss) game.boss = null; game.room = null; game.saved = null; game.minis = null; document.getElementById('mPause').classList.remove('on'); resume = null; panel.classList.remove('on'); nextWave(); return; }
     else if (k === 'kill') { setGod(false); panel.classList.remove('on'); resume = null; game.state = 'play'; game.hitStop = 0; game.p.hp = 0; gameOver(); return; }
@@ -113,6 +124,6 @@
   }
   btn.onclick = () => { sfx.tap(); open(); };
   panel.onclick = e => { const t = e.target.closest('[data-a]'); if (t && !t.disabled) { sfx.tap(); act(t.dataset.a); } };
-  setGod(god); setEel(eel); setCombo(combo);
-  window.GF.debug = { open, close, act, setGod, setEel, setCombo };
+  setGod(god); setEel(eel); setCombo(combo); setRead(read); setLine(line);
+  window.GF.debug = { open, close, act, setGod, setEel, setCombo, setRead };
 })();

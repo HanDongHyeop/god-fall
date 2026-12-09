@@ -90,14 +90,14 @@ const GODS = [
     passive: '사자 충격파가 적 2마리까지 꿰뚫는다. 밟기 반동 +15%.', p: { pierce: 2, stompBounce: .15 } },
   { id: 'apollo', name: '아폴론', rank: '영웅', rankCol: '#a040e6', title: '박수가 필요한 태양', shot: 'note', fire: 1, dmg: 1.2, recoil: .22, ammo: 8, weapon: '황금 리라',
     passive: '다섯 번째 음은 태양 음표(크고 피해 2.5배). 치명타 피해 +20%.', p: { sun5: 1, critDmg: .2 } },
+  { id: 'athena', name: '아테나', rank: '영웅', rankCol: '#a040e6', title: '계획에 없는 건 싫은 전략가', shot: 'gaze', fire: 1.35, dmg: 1.25, recoil: .24, ammo: 8, weapon: '아이기스 방패', hand: -1,
+    passive: '메두사의 눈빛에 맞은 적은 1초 돌이 된다(멈추고, 닿아도 다치지 않음). 받는 피해 -10%.', p: { petrify: 1, dmgCut: .1 } },
   { id: 'hera', name: '헤라', rank: '영웅', rankCol: '#a040e6', title: '모든 걸 지켜보는 여왕', shot: 'feather', fire: 1.15, dmg: .78, recoil: .26, ammo: 8, weapon: '공작 깃털 부채',
     passive: '깃털 2개가 갈라져 날아간다. 맞은 적에게 공작의 눈 표식(3초간 받는 피해 +25%).', p: { mark: .25 } },
   { id: 'aphrodite', name: '아프로디테', rank: '영웅', rankCol: '#a040e6', title: '거울부터 보는 미의 여신', shot: 'rose', fire: 1.1, dmg: .66, recoil: .3, ammo: 8, weapon: '조개 손거울',
     passive: '장미 꽃잎 3장이 퍼진다. 맞은 적은 2초 매혹(공격을 멈추고, 가시가 있어도 밟힌다). 회피 +10%.', p: { charm: 2, dodge: .1 } },
   { id: 'poseidon', name: '포세이돈', rank: '전설', rankCol: '#e0a020', title: '형에게 지기 싫은 바다의 왕', shot: 'wave', fire: 1.3, dmg: 1.28, recoil: .2, ammo: 8, weapon: '황금 삼지창',
     passive: '물줄기가 적 1마리를 꿰뚫고, 맞은 자리에 물보라(주변 30% 피해). 신성 폭주 지속 +30%.', p: { pierce: 1, wave: 1, highPct: .3 } },
-  { id: 'athena', name: '아테나', rank: '영웅', rankCol: '#a040e6', title: '계획에 없는 건 싫은 전략가', shot: 'gaze', fire: 1.35, dmg: 1.25, recoil: .24, ammo: 8, weapon: '아이기스 방패', hand: -1,
-    passive: '메두사의 눈빛에 맞은 적은 1초 돌이 된다(멈추고, 닿아도 다치지 않음). 받는 피해 -10%.', p: { petrify: 1, dmgCut: .1 } },
 ];
 const GOD_BY = Object.fromEntries(GODS.map(g => [g.id, g]));
 /* 신 성장: 레벨 1~4. 올릴 때마다 공격력·체력이 오르고 고유 능력이 강해진다(GOD_LV = 레벨 2·3·4 효과) */
@@ -134,12 +134,42 @@ const WEAPON_S = {
   apollo: { name: '태양 리라', s: ['태양 음표 피해 +50% · 치명타 확률 +6%', { sun5: .5, crit: .06 }], ss: ['발사 간격 -10% · 치명타 피해 +40%', { firePct: -.1, critDmg: .4 }] },
   aphrodite: { name: '장미 조개 거울', s: ['매혹 시간 +1초 · 회피 +6%', { charm: 1, dodge: .06 }], ss: ['공격력 +15% · 체력 +10%', { atkPct: .15, hpPct: .1 }] },
 };
+/* ───── v73(2026-12-08 밤, 카드 · 성장 묶음 2) 카드 계열 강화 — 숫자 한곳(31번 문서 3절 1안) ─────
+   모든 카드는 계열(line) 하나 + 원소(el) 0~1개(cards.js CARD_LINE · CARD_EL). 강화는 두 가지:
+     w = 그 계열 카드가 카드 창에 더 잘 나옴(뽑기 무게 +%), d = 그 계열 카드가 만든 피해 +%(기본 탄 1발은 제외)
+   출처 = 이미 있는 성장만(새 저장 칸 없음 → 옛 저장도 그대로 열림): 신 레벨 2 · 3 · 4, 전용 무기 S · SS(신의 주 계열), 전설 · 신화 장비(장비마다 정해진 계열)
+   새 계정(헤르메스 Lv.1 · 고급 장비)은 강화 0 = 예전과 같다. 키운 만큼만 조금씩(궁수의 전설 2처럼, 한 번에 배로 세지지 않게)
+   피해가 없는 계열(유도 · 탄창 · 기본 능력 · 신성 폭주 · 생존)은 피해 몫을 무게로 바꿔 준다(noDmgW배)
+   새 신 = GOD_LINE 한 줄, 새 장비 = GEAR_LINE 한 줄, 새 카드 = CARD_LINE에 이름 하나. 계산 코드는 안 바뀐다(qa_v73_line이 빠진 곳을 잡는다) */
+const LINES = {
+  shot: { name: '탄 모양', s: '탄', dmg: 1, col: '#ffc24a' }, seek: { name: '유도', s: '유도', col: '#5fe0cc' }, pet: { name: '동료', s: '동료', dmg: 1, col: '#8fe06a' },
+  orb: { name: '구슬', s: '구슬', dmg: 1, col: '#6ac0ff' }, bolt: { name: '번개', s: '번개', dmg: 1, col: '#ffe94a' }, elem: { name: '불꽃 · 터짐', s: '불꽃', dmg: 1, col: '#ff8a4a' },
+  stomp: { name: '밟기', s: '밟기', dmg: 1, col: '#f0a860' }, ammo: { name: '탄창 · 연사', s: '탄창', col: '#e8dcc0' }, stat: { name: '기본 능력', s: '기본', col: '#f4e2a8' },
+  high: { name: '신성 폭주', s: '폭주', col: '#ffd84a' }, body: { name: '생존', s: '생존', col: '#ff9a9a' },
+};
+const LINE_K = {
+  on: 1,                       // 0 = 계열 강화 끄기(측정용: tools/sim/line_boost.py가 켬/끔을 나란히 잰다)
+  capW: 1, capD: .6,           // 계열마다 상한: 무게 +100%(2배) · 피해 +60%(묶음 3 숙련이 남은 칸을 채운다)
+  godLv: { 2: { w: .25 }, 3: { d: .08 }, 4: { w: .25, d: .08 } },   // 신 레벨 → 그 신의 주 계열
+  wS: { w: .25, d: .06 }, wSS: { w: .25, d: .08 },                  // 전용 무기 S · SS → 그 신의 주 계열
+  gear: { 4: { w: .2 }, 5: { d: .08 } },                            // 전설 · 신화 장비 → 장비의 계열(어느 신이 끼어도)
+  noDmgW: 2.5,
+};
+const GOD_LINE = { hermes: 'ammo', heracles: 'stomp', dionysus: 'elem', hephaestus: 'elem', artemis: 'seek', apollo: 'shot', hera: 'orb', aphrodite: 'pet', athena: 'orb', zeus: 'bolt', poseidon: 'pet', hades: 'body' };
+const GEAR_LINE = { weapon_a: 'shot', weapon_b: 'stomp', weapon_c: 'bolt', amulet_a: 'pet', amulet_b: 'orb', ring_b: 'elem' };
 /* ───── v38(2026-11-18) 캐릭터는 뽑지 않는다(궁수의 전설 2: 캐릭터 뽑기 없음 · 조각 50개로 해금 · 보석 구매 / 이벤트 보상) ─────
    GOD_GET: 얻는 길. start = 처음부터 / chapter = 그 챕터 첫 클리어 보상(무료) / gem = 보석 구매값(가진 조각만큼 깎인다: 조각 1개 = 값의 1/50)
    SHARD_SHOP: 가진 신의 조각을 보석으로 산다(레벨 업용). 신마다 하루 daily번, 한 번에 n개 */
 /* 값은 우리 보석 수입 규모에 맞췄다(무과금 하루 약 100~150 → 궁수의 전설 2의 1/3쯤. 궁전2 헬릭스 3,000보석 = 무과금 약 10일치 → 영웅 1,500) */
 const GOD_GET = { hermes: { start: 1 }, heracles: { chapter: 2 }, dionysus: { gem: 500 }, hephaestus: { gem: 500 }, artemis: { chapter: 5 },
   apollo: { gem: 1500 }, athena: { gem: 1500 }, hera: { gem: 1500 }, aphrodite: { gem: 1500 }, zeus: { gem: 4500 }, poseidon: { gem: 4500 }, hades: { gem: 4500 } };
+const RANK_ORDER = ['희귀', '영웅', '전설'];
+const GOD_TABLE_ORDER = ['hermes', 'heracles', 'dionysus', 'hephaestus', 'artemis', 'apollo', 'athena', 'hera', 'aphrodite', 'zeus', 'poseidon', 'hades'];
+const godOrder = (a, b) => {
+  const rank = RANK_ORDER.indexOf(a.rank) - RANK_ORDER.indexOf(b.rank); if (rank) return rank;
+  const path = g => { const x = GOD_GET[g.id] || {}; return x.start ? [0, 0] : x.chapter ? [1, x.chapter] : [2, x.gem || Infinity]; };
+  const pa = path(a), pb = path(b); return pa[0] - pb[0] || pa[1] - pb[1] || GOD_TABLE_ORDER.indexOf(a.id) - GOD_TABLE_ORDER.indexOf(b.id);
+};
 const SHARD_SHOP = { n: 10, price: { '희귀': 60, '영웅': 90, '전설': 150 }, daily: 3 };
 /* 골드 주머니: 보석 → 골드(보석이 강함으로 바뀌는 가장 빠른 길. 깬 챕터가 많을수록 많이 준다). 하루 daily번 */
 const GOLD_SHOP = { gem: 100, gold: n => 1200 + 200 * n, daily: 5 };
@@ -158,6 +188,26 @@ const ENERGY = { max: 30, cost: 5, regenMin: 12, buyGem: 100, buyN: 20, clearBac
 const CONTINUE_COST = [100, 200], CONTINUE_SEC = 10;
 
 /* ───── 재능(골드로 올리는 영구 능력) ───── */
+/* v70 N05 출석 7일 · 주간 임무 · 우편함(호흡-하루 · 한 주). ★보상 숫자는 전부 임시값 — 오너 확인 전까지 부담 없는 크기. 여기 한 곳만 바꾸면 된다.
+   출석은 하루 한 번, 빠진 날이 있어도 이어진다(벌 없음). 7일을 채우면 다음 날 1일부터 다시. scroll = 무작위 칸 두루마리, gear = 장비 1개의 등급 번호(2 = 희귀) */
+const ATTEND = [{ gold: 200 }, { scroll: 3 }, { gem: 20 }, { gold: 300 }, { scroll: 4 }, { gem: 30 }, { gem: 30, gear: 2 }];
+/* 주간 임무: 월요일에 새로 시작(하루 임무와 같은 기준 시각). key = Meta.s.week에 세는 것 */
+const WEEKLY = [
+  { id: 'w_day', name: '이번 주 4일 접속', key: 'days', need: 4, gem: 20, gold: 300 },
+  { id: 'w_run', name: '이번 주 15판 통과', key: 'stages', need: 15, gem: 20, gold: 300 },
+  { id: 'w_kill', name: '이번 주 괴물 800마리 처치', key: 'kills', need: 800, gem: 20, gold: 300 },
+  { id: 'w_boss', name: '이번 주 보스 4체 처치', key: 'bosses', need: 4, gem: 25, gold: 400 },
+  { id: 'w_high', name: '이번 주 신성 폭주 10번', key: 'high', need: 10, gem: 25, gold: 400 },
+];
+/* 우편함: 소식 · 선물 통로. 여기 한 줄을 더하면 모든 사람에게 한 번씩 온다(id는 다시 쓰지 않는다). rw가 없으면 소식만 */
+const MAILS = [{ id: 'm70_open', title: '우편함이 생겼어요', body: '앞으로 선물과 소식을 이곳으로 보내 드릴게요. 작은 선물을 넣어 두었어요!', rw: { gold: 200 } }];
+/* v69 N13 기능 열림 순서(호흡-노출 시점): 첫 플레이 흐름을 탄 새 계정만 기능을 하나씩 연다. need = 보스를 깨야 하는 챕터(0 = 챕터 1).
+   예전 저장 · 자동 시험 계정은 처음부터 다 열려 있다(Meta.s.unl이 없음). 열릴 때 로비에서 자물쇠가 깨지는 장면 + 안내 한 번(ui.js unlockFlow) */
+const UNLOCK = { talent: { need: 0, name: '재능' }, forge: { need: 1, name: '대장간' }, modes: { need: 1, name: '도전', scene: true } };   // modes = 열림 장면만(잠금 자체는 예전대로 modes.js MODES.open)
+/* v69 N12 방치 보상 '신전의 공물'(호흡-하루: 다시 들어올 이유). ★숫자는 임시값 — 오너 확인 필요(카드 · 성장 설계와 함께 정한다). 여기 한 곳만 바꾸면 된다.
+   챕터 1을 깬 뒤부터 시간이 흐르는 만큼 쌓이고(앱을 꺼 둔 동안도) capH 시간에서 멈춘다. 깬 챕터 수(보통 + 어려움, Meta.clearedN)가 많을수록 많이 쌓인다.
+   어림: 챕터 1만 깬 사람 8시간 = 골드 320(챕터 1 한 판 ≈ 380) + 두루마리 4장 */
+const IDLE = { capH: 8, minMin: 10, goldH: c => 40 + 30 * Math.max(0, c - 1), scrollEveryH: 2 };
 const TALENTS = [
   { id: 'atk', name: '신의 힘', desc: '공격력 +2', icon: 'cur_power', cost: l => 120 + l * 90, max: 30, effect: l => ({ atk: l * 2 }) },
   { id: 'hp', name: '신의 몸', desc: '체력 +8', icon: 'armor_a', cost: l => 120 + l * 90, max: 30, effect: l => ({ hp: l * 8 }) },
@@ -212,9 +262,13 @@ const MON_SKILL = {
 };
 /* v63(2026-11-26 밤) 챕터 1 → 2 난이도 계단(호흡보고: 챕터 2 첫 판 받는 피해가 분당 약 490 = 챕터 1 끝의 6배, 원인 1위 그림자).
    shade2 = 챕터 2에서 그림자 비율 배수(판 1 · 2 / 4 · 5 / 그 뒤), shadeTaste = 챕터 1 마지막 전투 판에 미리 섞는 그림자 무게, wi2 = 챕터 2 판별 능력 · 강화 단계(원래 [0,1,1,2,2,...]), skill2 = 챕터 2 첫 두 판 능력 개체 비율 배수 */
-const CLIFF = { shade2: [.3, .6, 1], shadeTaste: 1, wi2: [0, 0, 0, 1, 1, 1, 1, 2, 2], skill2: .6, dmg: [.65, .8] };   // dmg = 보통 챕터 2~6에서 판 1 · 2 / 4 · 5의 괴물 피해 배수(그 뒤 1)
-const cliffDmg = w => { const c = chapterOf(w), s = stageOf(w); return c < 1 || c > 5 ? 1 : s <= 2 ? CLIFF.dmg[0] : s <= 5 ? CLIFF.dmg[1] : 1; };
-const shadeRamp = w => chapterOf(w) !== 1 ? 1 : stageOf(w) <= 2 ? CLIFF.shade2[0] : stageOf(w) <= 5 ? CLIFF.shade2[1] : CLIFF.shade2[2];
+const CLIFF = { shade2: [.3, .6, 1], shadeTaste: 1, wi2: [0, 0, 0, 1, 1, 1, 1, 2, 2], skill2: .6, dmg: [.65, .8],
+  // v70(2026-12-02 밤, 오너 허락) 챕터 2 → 3 계단: 보통 챕터 3에만. [판 1 · 2, 판 4 · 5, 그 뒤] — dmg3 = 괴물 피해 배수, shade3 · urchin3 = 그림자 · 가시 성게 비율 배수, wall3 = 가시 장벽 확률 배수, space3 = 공중 괴물 간격 배수(클수록 성김, 1.4 = 챕터 2 첫 판 간격), wi3 = 판별 능력 · 강화 단계, skill3 = 첫 두 판 능력 개체 비율 배수
+  dmg3: [.42, .5, 1], shade3: [.5, .5, 1], urchin3: [.25, .25, 1], wall3: [.2, .5, 1], space3: [1.5, 1.3, 1], wi3: [0, 0, 0, 1, 1, 1, 1, 2, 2], skill3: .5 };   // dmg = 보통 챕터 2~6에서 판 1 · 2 / 4 · 5의 괴물 피해 배수(그 뒤 1)
+const cliffStep = w => { const s = stageOf(w); return s <= 2 ? 0 : s <= 5 ? 1 : 2; };
+const cliffDmg = w => { const c = chapterOf(w), i = cliffStep(w); return c < 1 || c > 5 ? 1 : c === 2 ? CLIFF.dmg3[i] : i < 2 ? CLIFF.dmg[i] : 1; };
+const shadeRamp = w => chapterOf(w) === 1 ? CLIFF.shade2[cliffStep(w)] : chapterOf(w) === 2 ? CLIFF.shade3[cliffStep(w)] : 1;
+const urchinRamp = w => chapterOf(w) === 2 ? CLIFF.urchin3[cliffStep(w)] : 1, wallRamp = w => chapterOf(w) === 2 ? CLIFF.wall3[cliffStep(w)] : 1, spaceRamp = w => chapterOf(w) === 2 ? CLIFF.space3[cliffStep(w)] : 1;
 const MON_SKILL_RATE = [.3, .6, .9];          // 챕터 안 웨이브 1·2·3에서 능력을 가진 개체 비율. 챕터 1은 기본 행동만 익히는 챕터라 능력이 없다(MON_SKILL.b1은 심층 챕터 7에서 쓴다)
 const ELITE = { rate: [0, .08, .16], hp: 2.4, size: 1.3, gem: 3 };
 /* 재사용 대기(초)와 강화 개체일 때 바뀌는 값 */
@@ -379,7 +433,7 @@ const stompDmg = e => Math.ceil((e.maxHp || e.hp) / stompN(e));
 /* v48(2026-11-23 사용자: "전설이 너무 자주 나온다 · 너무 빨리 강해진다"): 카드 1장이 전설일 확률 4.2% → 1.5%(보스 · 함정 전리품 18.6% → 5.9%). 카드 창(3장)에 전설이 끼는 비율 12% → 4.5%(전리품 46% → 17%)
    FIRST_SHOW = 첫 판 첫 카드 창에 확정으로 나오는 '바로 눈에 보이는' 영웅 카드 */
 const FIRST_SHOW = ['triple', 'orbit2', 'chain', 'strike', 'pet_laser', 'hawk'];
-const CARD_UP = { base: [.60, .44, .20], boost: [.80, .59, .24] };   // v62(2026-11-25 밤, 오너: "레벨업이 너무 잦아 카드 선택이 방해된다 → 다운웰 방식") 카드는 판 사이에서만 고른다(챕터당 약 12번 → 6번: 전투 판 5 + 중간 보스 1). 한 번 고를 때 크게 세지게 사다리를 올렸다: 창 하나에 영웅 이상 약 60%(빛나는 선물 85%), 전설 약 15%(30%).   // v40 판 끝 대신 싸우는 중간에 레벨업으로 고른다(챕터당 약 4번 → 10번 안팎). 고르는 횟수가 늘어난 만큼 사다리를 낮췄다(예전 [.60, .45, .35]: 카드 1장 전설 9.5% → 4.2%)
+const CARD_UP = { base: [.55, .30, 0], boost: [.75, .45, .10] };   // v67a: 판 끝 창 전설 없음, 전설은 중간 보스·빛나는 선물에서만(제안 A [.55,.38,0]·[.75,.50,.16]은 덱 100개로 다시 재니 전설 1.9장 → 영웅 · 전설 칸을 낮춤, 31번 문서 2-5 · 2-6)
 /* v40(2026-11-19 사용자 요청) 파편 줄이기 · 자동 흡수 · 하트 · 레벨업
    SHARD: k = 나오는 양 배수, small = 작은 파편 1개 값(조각 수가 준다), auto = 나온 뒤 이 시간이 지나면 주인공에게 날아온다
    HEART: 괴물을 잡으면 chance 확률로(강화 개체 elite) 하트. 몸이 닿아야 먹는다(자동 흡수 아님). heal = 최대 체력 비율, life = 사라질 때까지 초
@@ -395,4 +449,5 @@ const CARD_THEME = { chance: .2 };
 const CARD_EARLY = [];   // v39 초반 후한 확률을 없앴다(예전 [[1, [.85, .70, .50]], [3, [.72, .56, .42]]]: 챕터 1을 깨기 전 카드 창의 63%에 전설 → 보스가 한 방). 이제 첫 판만 '첫 카드 창 전설 1장 확정 + 그 뒤 영웅까지'(cards.js firstRun), 두 번째 판부터 기본 확률
 /* v38 챕터별 권장 전투력: 성장 시뮬레이션(tools/test/econ_v38.py)에서 '이 전투력이면 60판쯤 해 본 실력으로 60% 깬다'로 뽑은 값. 전투 화면에 내 전투력과 견주어 보여 준다 */
 const REC_POWER = [440, 990, 1600, 2020, 2260, 2730, 1800, 2250, 2550, 3050, 3750, 4400];   // v46 어려움 6개: 새 난이도 단계를 보통 값에 견주어 잡고 몬스터 · 기믹 몫 12%를 얹었다(추정, 성장 시뮬은 다시 안 돌림)   // econ_v38 무과금 하루 10판 프로필, 클리어율 60% 지점
-const CARD_PITY = { after: 4, hero: .12, legend: .05 };   // v40 고르는 횟수가 늘어 보정도 느슨하게(예전 after 2 · hero .25 · legend .2)
+const CARD_K = { chain: .28, chainN: 1, corpse: .18, pierceN: 1, hydra: .1, avatarPct: .35, side: .2, fanIn: .22, fanOut: .16, owl: .24, strike: .85, heavyPct: .25, aresCrit: .12, seek: [36, 70, 120, 180] };   // v67a 카드 숫자 한곳(문구와 같은지 qa_v67a가 본다): 번개 탄 옮겨 가는 피해 · 마리 수, 망자의 폭죽 폭발, 관통 횟수, 히드라 독니, 신의 현현 공격력 %. v67b(오너 '아직 세, 더 낮춰', 31번 문서 2-5) 더 낮추고 세 갈래 양옆 · 부채 안쪽/바깥 · 올빼미 · 낙뢰 · 무거운 일격(+20%로 내리면 발사 간격 +20%와 상쇄돼 이득이 0 → +25% 그대로) · 아레스 치명 · 유도 거리(일반 ~ 전설)도 여기로 모았다
+const CARD_PITY = { after: 4, hero: .12, legend: .05, specialLegendOnly: true };   // v67a 전설 연속 보정은 중간 보스·빛나는 선물에만

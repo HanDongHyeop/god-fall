@@ -1,7 +1,7 @@
 'use strict';
 /* v38(2026-11-18) 첫 낙하 튜토리얼 — 새로 시작한 사람이 타이틀 → 인트로 뒤 가장 먼저 하는 판(헤르메스).
    예전(v31) '튜토리얼 ON/OFF' 연습 방과 시작 버튼 위 알약 버튼은 없앴다.
-   세로로 내려가며 한 걸음씩 '설명(멈춤 · 딤 · 포커스) → 직접 해 보기(위쪽 할 일 알약)'로 배운다:
+   세로로 내려가며 한 걸음씩 '설명(멈춤 · 딤 · 포커스) → 직접 해 보기(위쪽 할 일 알약)'로 배운다(v68: 멈추는 설명은 4번뿐, 나머지는 멈추지 않는 말풍선):
      ① 좌우 이동 ② 점프 ③ 틈으로 내려가기 ④ 공중에서 쏴서 블록 부수기 ⑤ 밟기 ⑥ 신성 폭주(연습: 2번 밟으면 켜짐) ⑦ 가시 괴물은 쏴서 ⑧ 포탈
    - 체력은 닳지 않는다(맞는 모습만). 괴물은 제자리에서 기다리고, 죽으면 1.2초 뒤 다시 나온다(할 일을 끝낼 때까지) → 막히지 않는다
    - 포탈에 들어가면 챕터 1이 처음부터 이어진다. 첫 판이 끝나 로비로 돌아오면 로비 안내(ui.js ftueLobby)가 이어진다
@@ -39,16 +39,18 @@ function tutSpawn(s) {
 }
 /* 걸음 목록. when = 시작 조건, card = 멈추고 보여 줄 설명(focus = 밝힐 곳), goal = 직접 해 볼 일과 끝 조건 */
 const TUT_STEPS = [
+  /* v68 N17(2026-11-30 밤) 튜토리얼 줄이기: 멈추는 설명 카드 9장 → 4장(이동 · 공중 공격 · 밟기 · 가시 괴물 = 이 게임만의 규칙).
+     나머지(점프 · 내려가기 · 콤보 · 신성 폭주 · 포탈)는 멈추지 않는 말풍선(tip) + 할 일 알약으로, 해 보면서 배운다. at = 깜박이는 테두리를 둘 곳 */
   { id: 'move', when: () => true, focus: 'stick', text: '안녕! 나는 전령 <b>헤르메스</b>야.<br>화면 <b>왼쪽을 누른 채 좌우로</b> 밀면 움직여.', goal: '좌우로 움직여 보세요', done: T => T.moved > 90 },
-  { id: 'jump', when: () => game.p.onGround, focus: 'btn', text: '오른쪽 <b>버튼</b>을 누르면 뛰어.<br>땅에서는 <b>점프</b>!', goal: '버튼을 눌러 점프', done: T => T.jumps >= 1 },
-  { id: 'drop', when: () => game.p.onGround, focus: 'gap', text: '올림포스는 무너졌어. 우리는 <b>아래로</b> 내려가야 해.<br>오른쪽 <b>틈</b>으로 떨어져 보자.', goal: '오른쪽 틈으로 내려가기', open: ['start', COLS - 3, COLS - 2], done: () => game.p.y > (TUT_MAP.start + 1.2) * TILE },
+  { id: 'jump', when: () => game.p.onGround, tip: '오른쪽 <b>버튼</b>을 누르면 <b>점프</b>!', at: 'btn', goal: '버튼을 눌러 점프', done: T => T.jumps >= 1 },
+  { id: 'drop', when: () => game.p.onGround, tip: '우리는 <b>아래로</b> 내려가야 해!', at: 'gap', goal: '오른쪽 틈으로 내려가기', open: ['start', COLS - 3, COLS - 2], done: () => game.p.y > (TUT_MAP.start + 1.2) * TILE },
   { id: 'shoot', when: () => game.p.y > (TUT_MAP.start + 2.5) * TILE, focus: 'btn', text: '<b>공중에서 버튼</b>을 누르면 아래로 공격해!<br>쏘는 동안은 천천히 떨어지고, 탄은 <b>땅에 닿으면</b> 다시 차.', goal: '공중에서 쏴서 블록 부수기', done: () => game.p.y > (TUT_MAP.brk[1] + 1.5) * TILE },
   { id: 'stomp', when: () => game.p.y > (TUT_MAP.brk[1] + 2.2) * TILE, focus: 'stomp', text: '<b>어두운 괴물</b>은 위에서 <b>밟아</b>!<br>버튼을 안 눌러도 통 튀어 올라.', goal: '괴물을 위에서 밟기', done: T => T.stomps >= 1 },
-  { id: 'high', when: () => true, focus: 'stomp', text: '연달아 밟으면 <b>콤보</b>가 쌓이고, 다 차면 <b>신성 폭주</b>!<br>지금은 연습이라 <b>2번</b>만 밟아도 켜져.', goal: '한 번 더 밟아 신성 폭주 켜기', done: T => T.highs >= 1 },
-  { id: 'highOn', when: () => true, focus: 'hero', text: '<b>신성 폭주</b>! 잠깐 동안 공격이 훨씬 세지고<br>파편도 2배로 얻어.', goal: '오른쪽 틈으로 내려가기', open: ['p1', COLS - 2, COLS - 2], done: () => game.p.y > (TUT_MAP.p1 + 1.2) * TILE },
+  { id: 'high', when: () => true, tip: '연달아 밟으면 <b>콤보</b>! 한 번 더!', at: 'stomp', goal: '한 번 더 밟아 신성 폭주 켜기', done: T => T.highs >= 1 },
+  { id: 'highOn', when: () => true, tip: '<b>신성 폭주</b>! 잠깐 공격이 훨씬 세져', chipAfter: .8, goal: '오른쪽 틈으로 내려가기', open: ['p1', COLS - 2, COLS - 2], done: () => game.p.y > (TUT_MAP.p1 + 1.2) * TILE },
   { id: 'spike', when: () => game.p.y > (TUT_MAP.p1 + 1.6) * TILE, focus: 'spike', text: '<b>붉은 가시 괴물</b>은 밟으면 다쳐.<br>위에서 <b>쏴서</b> 잡아!', goal: '가시 괴물을 쏴서 잡기', after: ['p2', 1, 1], done: T => T.spikeKills >= 1 },
   { id: 'down2', when: () => true, goal: '왼쪽 끝 틈으로 내려가기', done: () => game.p.y > (TUT_MAP.p2 + 1.2) * TILE },   // 설명 없이 할 일만
-  { id: 'portal', when: () => game.p.y > (TUT_MAP.p2 + 1.5) * TILE, focus: 'portal', text: '저 <b>빛나는 문</b>으로 들어가면 다음 판이야.<br>이제 진짜 올림포스로 가자!', goal: '문으로 들어가기', done: () => false },
+  { id: 'portal', when: () => game.p.y > (TUT_MAP.p2 + 1.5) * TILE, tip: '<b>빛나는 문</b>으로 가면 다음 판이야!', at: 'portal', round: true, goal: '문으로 들어가기', done: () => false },
 ];
 /* 밝힐 곳(무대 기준 px 사각형) */
 function tutRect(kind) {
@@ -67,6 +69,11 @@ function tutCard(st) {
   const round = st.focus === 'btn' || st.focus === 'stick' || st.focus === 'portal';
   Guide.card({ rect: () => tutRect(st.focus), round, pad: st.focus === 'btn' ? 2 : 1, text: st.text, hand: st.focus === 'btn' || st.focus === 'stick',
     onDone: () => { g.state = 'play'; input.blockUntil = performance.now() + 120; g.tutS.phase = 'goal'; if (st.goal) Guide.chip(st.goal); if (st.open) tutOpen(st.open); } });
+}
+/* v68 멈추지 않는 말풍선: 주인공 머리 위 + 누를 곳 테두리. 소리 하나로 '새 말'을 알린다 */
+function tutTip(st) {
+  Guide.tip({ text: st.tip, anchor: () => tutRect('hero'), at: st.at ? () => tutRect(st.at) : null, round: !!st.round || st.at === 'btn' });
+  if (typeof sfx !== 'undefined' && sfx.tap) sfx.tap();
 }
 /* 막아 둔 바닥을 연다(부서지는 효과) */
 function tutOpen([rowKey, c0, c1]) {
@@ -95,10 +102,11 @@ function tutTick(dt) {
   }
   if (g.enemies.length > 24) g.enemies = g.enemies.filter(e => e.alive);
   // 걸음 진행
-  if (T.phase === 'goal' && cur.done(T)) { Guide.chipDone(); T.phase = 'idle'; T.wait = cur.id === 'high' ? .9 : .5; if (cur.after) tutOpen(cur.after); }
+  if (T.chipT > 0 && (T.chipT -= dt) <= 0 && T.phase === 'goal') Guide.chip(cur.goal);   // v68 큰 글씨가 지나간 뒤 할 일 알약
+  if (T.phase === 'goal' && cur.done(T)) { Guide.chipDone(); if (cur.tip) Guide.tipHide(); T.phase = 'idle'; T.wait = cur.id === 'high' ? .9 : .5; if (cur.after) tutOpen(cur.after); }
   if (T.phase === 'idle') {
     if (T.wait > 0) T.wait -= dt;
-    else { const nx = TUT_STEPS[T.i + 1]; if (nx && nx.when(T)) { T.i++; if (nx.text) { T.phase = 'card'; tutCard(nx); } else { T.phase = 'goal'; Guide.chip(nx.goal); } } }
+    else { const nx = TUT_STEPS[T.i + 1]; if (nx && nx.when(T)) { T.i++; if (nx.text) { T.phase = 'card'; tutCard(nx); } else { T.phase = 'goal'; if (nx.chipAfter) T.chipT = nx.chipAfter; else Guide.chip(nx.goal); if (nx.tip) tutTip(nx); if (nx.open) tutOpen(nx.open); } } }
   }
   // 포탈: 들어가면 챕터 1을 처음부터
   const po = g.portal;
@@ -122,6 +130,6 @@ function ftueCardTip() {
   const f = Meta.s.ftue; if (!f || (f.tips && f.tips.card)) return;
   (f.tips || (f.tips = {})).card = true; Meta.save();
   const wait = () => { if (game.state !== 'card') return; if (!modal.ready) { setTimeout(wait, 150); return; }
-    Guide.card({ sel: '#cards', pad: 2, hand: false, text: '괴물을 잡아 <b>경험치</b>가 차면 <b>능력 카드</b>를 하나 골라.<br>초록 → 파랑 → 보라 → <b>금색</b> 순으로 강해.' }); };
+    Guide.card({ sel: '#cards', pad: 2, hand: false, text: '판을 깰 때마다 <b>능력 카드</b>를 하나 골라.<br>괴물을 많이 잡아 <b>선물</b> 막대를 채우면 <b>두 장</b>!' }); };
   setTimeout(wait, 400);
 }
