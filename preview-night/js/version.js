@@ -1,6 +1,6 @@
 /* 빌드 표시 + 새 버전 자동 반영(v38.1). GF_BUILD 줄은 tools/stamp.py가 배포할 때마다 고쳐 쓴다(version.json과 같은 값).
    폰에 설치한 앱은 '껐다 켜도' 예전 화면을 그대로 되살리는 경우가 있다 → 켤 때 · 다시 돌아올 때 · 로비로 올 때 version.json을 새로 받아 다르면 저장분을 지우고 다시 연다. */
-window.GF_BUILD = { v: 'v75-night', t: '2026-12-10 00:49' };
+window.GF_BUILD = { v: 'v75b-night', t: '2026-12-10 01:40' };
 /* v68 N02 출시 스위치: GF_RELEASE는 스토어 빌드에서만 true(지금 폰 링크 · 미리보기는 false = 개발판 그대로).
    주소 ?release=1 = 출시 모습 미리 보기(디버그 단추 · 빌드 글자 숨김), ?debug=1 = 출시여도 디버그를 보인다 */
 window.GF_RELEASE = false;
