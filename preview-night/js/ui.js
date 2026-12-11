@@ -230,7 +230,9 @@ const UI = {
     const head = `<div class="lp-head" style="--lc:${L.col}"><img src="assets/god/${id}/big_bare.webp" alt=""><div><small>${G.name}의 카드 계열</small><b class="oL">${L.name}</b>
       <div class="lp-st"><span>더 잘 나옴</span>${bar(lt.fw[main] || 0, LINE_K.capW)}<em>+${pc(lt.fw[main] || 0)}%</em></div>${L.dmg ? `<div class="lp-st"><span>카드 피해</span>${bar(lt.fd[main] || 0, LINE_K.capD)}<em>+${pc(lt.fd[main] || 0)}%</em></div>` : ''}</div></div>`;
     const row = x => `<div class="td-row lp-row ${x.on ? 'act' : 'lock'}" style="--lc:${LINES[x.line].col}"><i class="lp-dot"></i><div><b class="oL">${x.src}</b><small>${Meta.lineText(x.line, { w: x.w, d: x.d })}</small></div><span class="lp-on oL">${x.on ? '✓' : x.need}</span></div>`;
-    const mine = src.filter(x => x.kind !== 'gear'), gear = src.filter(x => x.kind === 'gear');
+    // v76 숙련 줄은 하나로 묶어 보인다(단계별 자세한 표는 '숙련 길'). 숙련이 아직 아무것도 안 줬으면 줄이 없다
+    const ms = {}; for (const x of src) if (x.kind === 'mastery' && x.on) { const o = ms[x.line] = ms[x.line] || { src: `숙련 Lv.${Meta.mastery(id).lv}`, line: x.line, w: 0, d: 0, on: true }; o.w += x.w || 0; o.d += x.d || 0; }
+    const mine = src.filter(x => x.kind !== 'gear' && x.kind !== 'mastery').concat(Object.values(ms)), gear = src.filter(x => x.kind === 'gear');
     const others = Object.keys(LINES).filter(k => k !== main && ((lt.fw[k] || 0) + (lt.fd[k] || 0)) > 0).map(k => `<span class="lp-chip" style="--lc:${LINES[k].col}">${LINES[k].name} ${[(lt.fw[k] ? `잘 나옴 +${pc(lt.fw[k])}%` : ''), (lt.fd[k] ? `피해 +${pc(lt.fd[k])}%` : '')].filter(Boolean).join(' · ')}</span>`).join('');
     this.popup(`<div class="card-pop today-pop line-pop" style="--c:#a2622a;--d:#5e3414"><div class="hd">카드 계열 성장</div><button class="x" data-close>✕</button>${head}<div class="td-list">${mine.map(row).join('')}${gear.map(row).join('')}</div>${others ? `<div class="lp-oth"><small>장비가 키우는 다른 계열</small>${others}</div>` : ''}<div class="note">키운 계열의 카드는 카드 창에 더 자주 나오고, 그 카드가 만든 피해가 늘어납니다(기본 탄은 그대로). 전설 · 신화 장비는 장비마다 정해진 계열을 키웁니다.</div></div>`);
   },
@@ -348,7 +350,7 @@ const UI = {
     el.style.setProperty('--rw', tRw + 's'); el.style.setProperty('--ok', tOk + 's');
     el.innerHTML = `${r.clear ? '<div class="rs-rays"></div>' : ''}<div class="rs-t oL" style="color:${r.clear ? '#ffd24a' : '#ff6a78'}">${r.clear ? (isHard(r.chapter) ? `어려움 ${chapterInfo(r.chapter).no} 클리어!` : `챕터 ${r.chapter + 1} 클리어!`) : '심연에 떨어졌다'}</div>
       <div class="rs-g"><div><b class="oL" data-n="${Math.min(STAGES, rw.cleared)}" data-suf="/${STAGES}">${Math.min(STAGES, rw.cleared)}/${STAGES}</b>${rw.newBest ? '<i class="rs-new oL">새 기록!</i>' : ''}통과한 판</div><div><b class="oL" data-n="${r.kills}">${r.kills}</b>처치</div><div><b class="oL" data-n="${r.high || 0}" data-suf="번">${r.high || 0}번</b>신성 폭주</div></div>
-      <div class="rs-r"><h4>획득 보상</h4>${rw.first ? `<div class="rs-note first oL">첫 클리어 보너스 · 보석 +${rw.firstGem || REWARD.gemFirstClear}</div>` : ''}${rw.newGod ? `<div class="rs-note first oL">새 신 ${GOD_BY[rw.newGod].name} 합류!</div>` : ''}<div class="rs-items">${rw.gold ? `<div class="cu"><img src="${uiIcon('cur_gold')}" alt=""><b class="oL">${fmt(rw.gold)}</b></div>` : '<div class="rs-note">받은 보상이 없습니다</div>'}${rw.gem ? `<div class="cu"><img src="${uiIcon('cur_gem')}" alt=""><b class="oL">${rw.gem}</b></div>` : ''}${rw.abyss ? `<div class="cu ab"><img src="${uiIcon('cur_abyss')}" alt=""><b class="oL">${rw.abyss}</b></div>` : ''}${items}${sc}</div>${!rw.cleared && !r.bosses ? '<div class="rs-note">웨이브를 통과해야 스크롤과 장비를 받습니다</div>' : ''}</div>
+      ${this.masteryRes(rw.mastery)}<div class="rs-r"><h4>획득 보상</h4>${rw.first ? `<div class="rs-note first oL">첫 클리어 보너스 · 보석 +${rw.firstGem || REWARD.gemFirstClear}</div>` : ''}${rw.newGod ? `<div class="rs-note first oL">새 신 ${GOD_BY[rw.newGod].name} 합류!</div>` : ''}<div class="rs-items">${rw.gold ? `<div class="cu"><img src="${uiIcon('cur_gold')}" alt=""><b class="oL">${fmt(rw.gold)}</b></div>` : '<div class="rs-note">받은 보상이 없습니다</div>'}${rw.gem ? `<div class="cu"><img src="${uiIcon('cur_gem')}" alt=""><b class="oL">${rw.gem}</b></div>` : ''}${rw.abyss ? `<div class="cu ab"><img src="${uiIcon('cur_abyss')}" alt=""><b class="oL">${rw.abyss}</b></div>` : ''}${items}${sc}</div>${!rw.cleared && !r.bosses ? '<div class="rs-note">웨이브를 통과해야 스크롤과 장비를 받습니다</div>' : ''}</div>
       <button class="btn gold" id="rsOk" style="width:calc(var(--u)*56)">확인</button>`;
     $('rsOk').onclick = () => { sfx.tap(); this.backToLobby(); };
     [...el.querySelectorAll('.rs-items > *')].forEach((t, i) => t.style.setProperty('--i', Math.min(i, 12)));
@@ -361,6 +363,7 @@ const UI = {
     requestAnimationFrame(tick);
     if (r.clear) { sfx.bigBoom(); later(.3, () => sfx.reward()); }
     if (rw.newBest) later(.95, () => { sfx.cardLock(2); vibrate(20); });
+    if (rw.mastery && rw.mastery.gain) { later(tRw - .2, () => sfx.ping()); if (el.querySelector('.rs-m.lvup')) later(tRw + .5, () => { sfx.cardLock(1); vibrate(15); }); }   // v76 숙련 막대가 차고 · 단계가 오르면 도장
     for (let i = 0; i < Math.min(nTile, 12); i++) later(tRw + .15 + i * .12, () => sfx.ping());
     if (!r.clear && nTile) later(tRw, () => sfx.reward());
     el.onclick = e => { if (e.target.closest('#rsOk') || el.classList.contains('skip')) return; el.classList.add('skip'); setNums(9); };   // 빈 곳을 누르면 연출을 건너뛰고 바로 끝 모습
@@ -442,7 +445,36 @@ const UI = {
     // v73 카드 계열 강화(묶음 2): 이 신이 키운 계열 한 줄 + '성장 보기'
     const L = LINES[GOD_LINE[cur]], lt = Meta.lineTotals(cur), lw = lt.fw[GOD_LINE[cur]] || 0, ld = lt.fd[GOD_LINE[cur]] || 0, pcl = x => Math.round(x * 100);
     const gline = `<button class="gline oL" id="gLine" style="--lc:${L.col}"><span class="gl-k">카드 계열</span><b>${L.name}</b><span class="gl-v">${lw || ld ? `${lw ? `잘 나옴 +${pcl(lw)}%` : ''}${lw && ld ? ' · ' : ''}${ld ? `피해 +${pcl(ld)}%` : ''}` : '아직 강화 없음'}</span><span class="gl-go">성장 보기 ›</span></button>`;
-    return `<div class="scroll" id="godScroll"><div class="gods">${cards}${soon}</div>${about}${acc}${gline}</div>`;
+    return `<div class="scroll" id="godScroll"><div class="gods">${cards}${soon}</div>${about}${acc}${this.masteryLine(cur)}${gline}</div>`;
+  },
+  /* ───── v76 신 숙련(묶음 3) 화면: 신 탭 숙련 줄 · '숙련 길' 창 · 결과 화면 막대 ─────
+     다음 단계 하나와 그다음 큰 단계(★) 하나만 보여 준다(끝이 바로 보이지 않게, 31번 문서 4-3). 전체 표는 '숙련 길'에서 */
+  masteryTag(T) { return MASTERY_LIVE.includes(T.kind) ? '' : ' <i class="ms-soon">곧 열림</i>'; },
+  masteryLine(id) {
+    const m = Meta.mastery(id), t = Meta.masteryTitle(id), own = Meta.godLv(id) > 0;
+    const next = MASTERY_TRACK.find(T => T.lv > m.lv), big = MASTERY_TRACK.find(T => T.big && T.lv > m.lv && T !== next);
+    const nx = m.max ? `숙련 별 ★${m.star + 1}까지 ${fmt(m.need - m.cur)}점` : `다음 Lv.${next.lv} · ${Meta.masteryText(id, next)}${this.masteryTag(next)}`;
+    const bg = !m.max && big ? `<span class="gm-nx big">★ Lv.${big.lv} · ${Meta.masteryText(id, big)}${this.masteryTag(big)}</span>` : '';
+    const subAsk = own && m.lv >= Meta.masterySubLv() && !Meta.godInfo(id).sub ? `<span class="gm-nx big">부 계열을 고를 수 있어요(${(GOD_MASTERY[id] || { sub: [] }).sub.map(k => LINES[k].name).join(' / ')}) ›</span>` : '';
+    return `<button class="gline gmast oL" id="gMast"><span class="gl-k">숙련</span><b>Lv.${m.lv}${m.star ? ` ★${m.star}` : ''}</b><span class="gl-v">${t ? `「${t}」` : own ? '이 신으로 플레이하면 쌓여요' : '데려오면 쌓이기 시작해요'}</span><span class="gl-go">숙련 길 ›</span><span class="ibar gm-bar"><i style="width:${Math.round(m.cur / m.need * 100)}%"></i></span><span class="gm-nx">${nx}</span>${subAsk || bg}</button>`;
+  },
+  masteryPop(id) {
+    const G = GOD_BY[id], m = Meta.mastery(id), t = Meta.masteryTitle(id), P = MASTERY_PTS;
+    const head = `<div class="lp-head" style="--lc:#ffd34d"><img src="assets/god/${id}/big_bare.webp" alt=""><div><small>${G.name}의 숙련${t ? ` · 「${t}」` : ''}</small><b class="oL">Lv.${m.lv}${m.star ? ` ★${m.star}` : ''}</b>
+      <div class="lp-st"><span>${m.max ? `별 ★${m.star + 1}` : `Lv.${m.lv + 1}까지`}</span><span class="lp-bar"><i style="width:${Math.round(m.cur / m.need * 100)}%"></i></span><em>${fmt(m.cur)}/${fmt(m.need)}</em></div></div></div>`;
+    const row = T => { const on = m.lv >= T.lv; return `<div class="td-row lp-row ms-row ${on ? 'act' : 'lock'} ${T.big ? 'big' : ''}" style="--lc:${T.big ? '#ffd34d' : LINES[GOD_LINE[id]].col}"><span class="ms-lv oL">${T.big ? '★' : ''}Lv.${T.lv}</span><div><small>${Meta.masteryText(id, T)}${this.masteryTag(T)}</small></div><span class="lp-on oL">${on ? '✓' : ''}</span></div>`; };
+    const M = GOD_MASTERY[id], subLv = Meta.masterySubLv(), sub = Meta.godInfo(id).sub, canSub = Meta.godLv(id) > 0 && m.lv >= subLv;
+    const pick = M ? `<div class="ms-sub"><small>${canSub ? (sub ? '부 계열 · 언제든 바꿀 수 있어요' : '부 계열을 고르세요 · 고른 쪽 카드가 더 잘 나와요') : `부 계열 · Lv.${subLv}에 고를 수 있어요`}</small>${M.sub.map(k => `<button class="lp-chip ms-sb ${sub === k ? 'on' : ''}" data-sub="${k}" style="--lc:${LINES[k].col}" ${canSub ? '' : 'disabled'}>${LINES[k].name}${sub === k ? ' ✓' : ''}</button>`).join('')}</div>` : '';
+    this.popup(`<div class="card-pop today-pop line-pop ms-pop" style="--c:#a2622a;--d:#5e3414"><div class="hd">숙련 길</div><button class="x" data-close>✕</button>${head}${pick}<div class="td-list">${MASTERY_TRACK.map(row).join('')}<div class="td-row lp-row ms-row ${m.max ? 'act' : 'lock'}" style="--lc:#ffd34d"><span class="ms-lv oL">★</span><div><small>Lv.20 뒤 ${fmt(MASTERY_STAR)}점마다 숙련 별 하나(끝 없음)</small></div><span class="lp-on oL">${m.star ? '★' + m.star : ''}</span></div></div><div class="note">숙련은 <b>${G.name}</b>(으)로 플레이해야만 쌓여요. 공격력 · 체력은 그대로이고, 카드 고르는 판이 달라집니다.<br>판 통과 ${P.stage} · 보스 ${P.boss} · 이 신으로 처음 깬 챕터 ${P.firstClear} · 신성 폭주 ${P.high}(한 판 ${P.highMax}번까지) · 어려움 ×${P.hardMul}</div></div>`);
+    const at = $('pop').querySelector(`.ms-row.lock`); if (at) at.scrollIntoView({ block: 'center' });   // 다음 단계가 보이게
+    $('pop').querySelectorAll('[data-sub]').forEach(b => b.onclick = () => { if (!Meta.setSub(id, b.dataset.sub)) return; sfx.reward(); this.masteryPop(id); this.toast(`부 계열: ${LINES[b.dataset.sub].name}`); if ($('lobby').classList.contains('on')) this.render(); });
+  },
+  /* 결과 화면 숙련 막대: 전 → 후. 단계가 오르면 막대를 0부터 채우고 '숙련 Lv.n!'과 받은 보상 */
+  masteryRes(M) {
+    if (!M || !M.gain) return '';
+    const a = M.after, b = M.before, up = a.lv > b.lv || M.starUp > 0, pc = x => Math.round(x.cur / x.need * 100);
+    const ups = M.ups.map(T => `<span>${M.ups.length > 1 ? `Lv.${T.lv} ` : ''}${Meta.masteryText(M.god, T)}${this.masteryTag(T)}</span>`).join('');
+    return `<div class="rs-m ${up ? 'lvup' : ''}" style="--w0:${up ? 0 : pc(b)}%;--w1:${pc(a)}%"><img src="assets/god/${M.god}/big_bare.webp" alt=""><div class="rs-mb"><div class="rs-mt oL"><b>${GOD_BY[M.god].name} 숙련 Lv.${a.lv}${a.star ? ` ★${a.star}` : ''}</b><em>+${M.gain}${M.first ? ' · 처음 깬 챕터' : ''}</em></div><span class="ibar"><i></i></span>${up ? `<div class="rs-mu oL"><b>${a.lv > b.lv ? `숙련 Lv.${a.lv}!` : `숙련 별 ★${a.star}!`}</b>${ups}</div>` : `<small class="oL">${a.max ? `다음 별까지 ${fmt(a.need - a.cur)}` : `Lv.${a.lv + 1}까지 ${fmt(a.need - a.cur)}`}</small>`}</div></div>`;
   },
   gearClick(e) {
     const t = e.target, sl = t.closest('.slot'), it = t.closest('.grid .it'), st = t.closest('.st'), gc = t.closest('.gc');
@@ -454,6 +486,7 @@ const UI = {
     if (t.closest('#bBest')) { this.equipAll(); return; }
     if (t.closest('#bInfo')) { sfx.tap(); this.statPop(); return; }
     if (t.closest('#gLine')) { sfx.tap(); this.linePop(this.godView || Meta.s.god); return; }
+    if (t.closest('#gMast')) { sfx.tap(); this.masteryPop(this.godView || Meta.s.god); return; }
     if (gc) { sfx.tap(); if (gc.dataset.god !== this.godView) this.heroDrop(); this.godView = gc.dataset.god; this.r_gear(); return; }
     if (t.closest('#gSel')) { sfx.tap(); loadGod(this.godView); Meta.selectGod(this.godView); this.heroDrop(GOD_BY[this.godView].shot); this.render(); this.toast(GOD_BY[this.godView].name + ' 출전'); return; }
     if (t.closest('#gBuy')) { const id = this.godView, p0 = Meta.power(); if (Meta.buyGod(id)) { sfx.reward(); loadGod(id); this.toast(GOD_BY[id].name + ' 합류!'); this.heroDrop(GOD_BY[id].shot); this.render(); powerPill(p0, Meta.power()); } else { sfx.empty(); this.toast('보석이 모자랍니다'); } return; }

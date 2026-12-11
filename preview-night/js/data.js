@@ -161,6 +161,40 @@ const LINE_K = {
 };
 const GOD_LINE = { hermes: 'ammo', heracles: 'stomp', dionysus: 'elem', hephaestus: 'elem', artemis: 'seek', apollo: 'shot', hera: 'orb', aphrodite: 'pet', athena: 'orb', zeus: 'bolt', poseidon: 'pet', hades: 'body' };
 const GEAR_LINE = { weapon_a: 'shot', weapon_b: 'stomp', weapon_c: 'bolt', amulet_a: 'pet', amulet_b: 'orb', ring_b: 'elem' };
+/* ───── v76(2026-12-10 밤) 카드 · 성장 묶음 3 — 신 숙련(31번 문서 4절) ─────
+   그 신으로 플레이해야만 쌓인다(돈 · 보석으로 못 삼). 공격력 · 체력은 하나도 주지 않는다 — 카드 고르는 판단(계열 무게 · 피해 조금 · 다시 고르기 · 시작 카드 · 부 계열)과 칭호 · 테두리만.
+   저장은 점수만(s.gods[id].mp). 단계는 아래 표로 계산하므로 표를 늘리거나 바꿔도 저장이 깨지지 않는다. 20 뒤는 숙련 별(MASTERY_STAR점마다 하나, 꾸밈만).
+   점수 속도 = MASTERY_PTS만, 단계 간격 = MASTERY_NEED만, 보상 = MASTERY_TRACK만 고치면 된다. 새 신 = GOD_MASTERY 한 줄 */
+const MASTERY_PTS = { stage: 2, boss: 10, firstClear: 30, high: 1, highMax: 5, hardMul: 1.5 };   // 판 통과 · 보스 · 그 신으로 처음 깬 챕터(챕터마다 한 번) · 신성 폭주(한 판 5번까지) · 어려움 ×1.5
+const MASTERY_NEED = [20, 40, 60, 90, 120, 160, 200, 250, 300, 360, 420, 480, 550, 620, 700, 780, 860, 950, 1040];   // 단계 1→2 … 19→20(누적 20 · 60 · 120 · 210 … 8,000)
+const MASTERY_STAR = 1200;   // 20 뒤 이 점수마다 숙련 별 하나(끝 없음, 꾸밈만 — 31번 문서의 '별마다 계정 공격력'은 오너 원칙(공격력 · 체력 없음)대로 뺐다)
+/* 모든 신 공통 틀. kind = 보상 종류, v = 값, big = 큰 단계(★). 계열 무게 · 피해는 묶음 2(LINE_K)와 같은 계열 표에 더해진다(Meta.lineSources).
+   피해 %는 31번 문서(+5% × 3)보다 낮춘 +3% × 3 = +9%: 묶음 2(다 키우면 +25%)와 합쳐도 +34%로, 오너가 '세다'고 낮추기 전(+38%) 아래에 머물게 */
+const MASTERY_TRACK = [
+  { lv: 2, kind: 'mainW', v: .10 }, { lv: 3, kind: 'title', i: 0 }, { lv: 4, kind: 'mainD', v: .03 }, { lv: 5, kind: 'sig', big: true },
+  { lv: 6, kind: 'mainW', v: .10 }, { lv: 7, kind: 'frame', v: 1 }, { lv: 8, kind: 'reroll', v: 1 }, { lv: 9, kind: 'mainD', v: .03 },
+  { lv: 10, kind: 'startCard', big: true }, { lv: 11, kind: 'subPick', v: .15, big: true }, { lv: 12, kind: 'subW', v: .10 }, { lv: 13, kind: 'title', i: 1 },
+  { lv: 14, kind: 'mainD', v: .03 }, { lv: 15, kind: 'sig2', big: true }, { lv: 16, kind: 'frame', v: 2 }, { lv: 17, kind: 'reroll', v: 1 },
+  { lv: 18, kind: 'subD', v: .03 }, { lv: 19, kind: 'frame', v: 3 }, { lv: 20, kind: 'name', big: true },
+];
+const MASTERY_FRAME = ['', '동', '은', '금'];
+/* 지금 판에서 실제로 작동하는 보상 종류. 여기 없는 종류는 '숙련 길' · 결과 화면에 '곧 열림'으로 보인다(조각을 하나씩 열 때 여기에 더한다) */
+const MASTERY_LIVE = ['mainW', 'mainD', 'title', 'name', 'reroll', 'startCard', 'subPick', 'subW', 'subD'];   // 아직: sig · sig2(비기 카드, 묶음 3+) · frame(초상 테두리 — 그림 에셋이 필요해 다음에)
+/* 신마다 다른 내용: 부 계열 후보 두 개(숙련 11에서 고름, 31번 문서 3-5 표) · 칭호 두 개(숙련 3 · 13) · 신의 이름(숙련 20) */
+const GOD_MASTERY = {
+  hermes: { sub: ['stat', 'body'], titles: ['길을 외운 전령', '바람보다 빠른 배달'], name: '올림포스의 첫 전령' },
+  heracles: { sub: ['body', 'stat'], titles: ['돌을 밟아 본 영웅', '열두 과업의 사나이'], name: '신이 된 영웅' },
+  dionysus: { sub: ['pet', 'body'], titles: ['잔을 채운 신', '축제를 몰고 오는 자'], name: '끝나지 않는 잔치' },
+  hephaestus: { sub: ['stomp', 'orb'], titles: ['망치를 믿는 자', '불을 길들인 장인'], name: '신들의 대장장이' },
+  artemis: { sub: ['shot', 'pet'], titles: ['발자국을 읽는 자', '빗나가지 않는 활'], name: '사냥의 여신' },
+  apollo: { sub: ['high', 'seek'], titles: ['박수를 받은 태양', '노래하는 빛'], name: '빛나는 아폴론' },
+  hera: { sub: ['shot', 'stat'], titles: ['눈을 뜬 공작', '모든 것을 지켜보는 자'], name: '신들의 여왕' },
+  aphrodite: { sub: ['body', 'orb'], titles: ['마음을 얻은 자', '사랑을 이끄는 자'], name: '거품에서 난 여신' },
+  athena: { sub: ['pet', 'body'], titles: ['방패를 든 지혜', '올빼미의 벗'], name: '도시를 지키는 지혜' },
+  zeus: { sub: ['shot', 'pet'], titles: ['구름을 모으는 자', '천둥의 왕'], name: '올림포스의 왕' },
+  poseidon: { sub: ['high', 'elem'], titles: ['파도를 부르는 자', '바다를 가르는 삼지창'], name: '바다의 왕' },
+  hades: { sub: ['pet', 'seek'], titles: ['문지기의 상사', '영혼을 세는 자'], name: '명계의 왕' },
+};
 /* ───── v38(2026-11-18) 캐릭터는 뽑지 않는다(궁수의 전설 2: 캐릭터 뽑기 없음 · 조각 50개로 해금 · 보석 구매 / 이벤트 보상) ─────
    GOD_GET: 얻는 길. start = 처음부터 / chapter = 그 챕터 첫 클리어 보상(무료) / gem = 보석 구매값(가진 조각만큼 깎인다: 조각 1개 = 값의 1/50)
    SHARD_SHOP: 가진 신의 조각을 보석으로 산다(레벨 업용). 신마다 하루 daily번, 한 번에 n개 */

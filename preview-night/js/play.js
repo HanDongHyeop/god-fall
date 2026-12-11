@@ -72,10 +72,12 @@ function startRun(opt = {}) {
   g.minis = null; g.hpFlash = 0; g.tut = false; g.pity = { hero: 0, legend: 0 }; g.petS = null; g.zone = null; g.torches = []; g.mode = opt.mode || null; g.eel = null; g.seal = null; g.runLv = 0;   // v42 도전 모드(modes.js)
   g.xp = 0; g.xpNeed = 0; g.lvPend = 0; g.hearts = []; g.themeLast = false;
   g.firstRun = !!Meta.s.ftue && !(Meta.s.total.runs > 0) && !opt.debug; g.firstLegend = false;   // v39 첫 판 = 튜토리얼을 거친 새 계정이 처음 하는 판(한 판이라도 끝냈으면 아님)
+  g.giftOwed = 0; g.reroll = g.firstRun ? 0 : Meta.masterySum(g.godId, 'reroll');   // v76 숙련 8 · 17: 판마다 카드 창 다시 고르기
   beginWave(opt.noIntro ? 0 : DESCENT.first); g.hintT = Meta.s.seenTip ? 0 : 4;
   Meta.s.seenTip = true;
   input.blockUntil = performance.now() + 150;
   if (typeof UI !== 'undefined') UI.enterGame();
+  if (!g.firstRun && !g.mode && !opt.debug && !opt.noStartCard && Meta.masteryOn(g.godId, 'startCard').length) startCardPick();   // v76 숙련 10 시작 카드
 }
 
 /* ───── 웨이브 생성 ───── */
@@ -426,6 +428,7 @@ function huntFull() {
 function stageGift(mid) {
   const g = game; g.runLv++;
   if (mid) { openCards(true, { title: '중간 보스의 전리품', sub: '새로운 능력을 선택하세요!' }); return; }
+  if (!g.huntFull && g.giftOwed > 0) { g.giftOwed--; popup(g.p.x, g.p.y - 50, '시작 카드로 미리 받은 선물', '#ffd98a', true); nextWave(); return; }   // v76 숙련 10 시작 카드 = 첫 보통 선물을 미리 받은 것
   if (!g.huntFull) { openCards(false, { title: '신의 선물', sub: '새로운 능력을 선택하세요!' }); return; }
   // 빛나는 선물: 한 번 멈춘 김에 두 장(좋은 카드가 잘 나오는 사다리로). 멈추는 횟수는 늘리지 않고 한 번에 크게 세진다(시뮬레이터: 한 장씩이면 고수 챕터 1 클리어 6/11 → 3/12)
   openCards(true, { title: '빛나는 선물 1/2', sub: '괴물을 많이 잡아 두 장을 고릅니다!', after: () => openCards(true, { title: '빛나는 선물 2/2', sub: '한 장 더 고르세요!' }) });

@@ -197,7 +197,9 @@ function openCards(boost, opt) {
   const g = game; g.state = 'card'; g.shake = 0; g.kick = 0; input.clearAll(); sfx.cardOpen(); modal.after = opt && opt.after || null;
   const box = $('cards'), root = $('mCard'); box.innerHTML = ''; clearCardTimers();
   root.className = 'modal on'; box.className = 'pcards';
-  modal.list = pickCards(boost, opt && opt.filter);
+  const pity0 = { ...g.pity }, th0 = g.themeLast;   // v76 다시 고르기: 뽑기 전 상태로 되돌려 다시 뽑는다(보장 · 묶음 창 횟수가 두 번 세지지 않게)
+  modal.list = pickCards(boost, opt && opt.filter); modal.re = { boost, opt, pity: pity0, themeLast: th0 };
+  const rb = $('bReroll'); if (rb) { rb.hidden = !(g.reroll > 0) || !!(opt && opt.start); rb.textContent = `다시 고르기 ${g.reroll || 0}`; rb.onclick = rerollCards; }
   $('cardTitle').textContent = opt && opt.title || (boost ? '보스의 전리품' : '신의 선물');
   $('cardSub').textContent = g.themeNow ? `${CARD_GROUP[g.themeNow].name} 능력 중에서 고르세요!` : opt && opt.sub || '새로운 능력을 선택하세요!';   // v40 묶음 창이면 계열 이름을 알린다
  ; modal.sel = 0; modal.openedAt = performance.now(); modal.ready = false;
@@ -230,6 +232,25 @@ function openCards(boost, opt) {
     if (upN) cardStageFx(s);
   }, STEP0 + (s - 1) * STEPN));
   modal.timers.push(setTimeout(() => { modal.ready = true; root.classList.add('ready'); }, STEP0 + top * STEPN + 700));
+}
+/* v76 숙련 8 · 17 '다시 고르기': 연출이 끝난 카드 창을 한 번 새로 뽑는다(판마다 g.reroll번). 시작 카드 창에서는 쓰지 않는다 */
+function rerollCards() {
+  const g = game, R = modal.re; if (!(g.reroll > 0) || !R || !modal.ready || modal.picked || g.state !== 'card') return;
+  g.reroll--; g.pity = { ...R.pity }; g.themeLast = R.themeLast; $('mCard').classList.remove('ready'); vibrate(15);
+  openCards(R.boost, R.opt);
+}
+/* v76 숙련 10 '시작 카드': 판 시작 때 일반 · 희귀 카드 하나를 고르고 출발(보장 횟수는 건드리지 않는다).
+   이 신의 주 계열(같은 원소 카드 포함)이 먼저. 번개 · 구슬처럼 주 계열의 낮은 등급이 3장이 안 되면 그 신의 부 계열 후보(GOD_MASTERY.sub)에서 채운다.
+   영웅 · 전설은 넣지 않는다. ★카드 수는 늘리지 않는다: 이것은 '첫 신의 선물(판 끝 카드 창)을 판 시작에 미리 받는 것'이라 g.giftOwed = 1,
+   다음 보통 판 끝 선물 한 번을 건너뛴다(2026-12-11 밤 측정: 한 장을 더 주면 숙련 10 클리어 +9.6%p — 계열을 다 키운 것에 맞먹어 오너 원칙 '숫자 강화 아님'과 어긋남) */
+function startCardPick() {
+  const g = game, L = GOD_LINE[g.godId], st0 = g.state, low = c => c.tier === '일반' || c.tier === '희귀', sub = (GOD_MASTERY[g.godId] || { sub: [] }).sub;
+  let ok = c => low(c) && (c.line === L || c.el === L);
+  if (cardPool().filter(ok).length < 3) ok = c => low(c) && (c.line === L || c.el === L || sub.includes(c.line));
+  if (!LINES[L] || cardPool().filter(ok).length < 2) return;
+  const pt = { ...g.pity }, th = g.themeLast;
+  openCards(false, { title: '숙련 · 시작 카드', sub: `첫 선물을 미리! ${LINES[L].name} 계열 카드 하나를 고르고 출발`, filter: ok, start: true, after: () => { g.giftOwed = 1; g.state = st0; input.clearAll(); input.blockUntil = performance.now() + 150; } });
+  g.pity = pt; g.themeLast = th;
 }
 /* 한 등급 승급: 칸이 튀고 흰 섬광, 고리가 퍼지고 불꽃이 튄다. 전설은 뒤에서 금빛 햇살이 돈다 */
 function cardUp(b, s) {

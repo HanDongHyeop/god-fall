@@ -106,6 +106,12 @@ const Meta = {
       const it = this.equipped(S.id, god.id), gl = it && GEAR_LINE[it.d]; if (!gl) continue;
       for (const g in K.gear) put(GEAR[it.d].name, gl, K.gear[g], it.g >= +g, `${GRADES[g].name} 등급`, 'gear');
     }
+    // v76 신 숙련(묶음 3): 주 계열 무게 · 피해 칸, 부 계열은 고른 뒤에만(숙련 11)
+    const ml = this.mastery(god.id).lv, sub = this.godInfo(god.id).sub;
+    for (const T of MASTERY_TRACK) {
+      if (T.kind === 'mainW' || T.kind === 'mainD') put(`숙련 ${T.lv}`, L, T.kind === 'mainW' ? { w: T.v } : { d: T.v }, ml >= T.lv, `숙련 ${T.lv}`, 'mastery');
+      else if (sub && (T.kind === 'subPick' || T.kind === 'subW' || T.kind === 'subD')) put(`숙련 ${T.lv} 부 계열`, sub, T.kind === 'subD' ? { d: T.v } : { w: T.v }, ml >= T.lv, `숙련 ${T.lv}`, 'mastery');
+    }
     return out;
   },
   /* 계열마다 합(상한 적용). LINE_K.on이 0이면 모두 0 */
@@ -113,7 +119,7 @@ const Meta = {
     const fw = {}, fd = {}, dbg = window.__lineDbg; if (!LINE_K.on || dbg === 'off') return { fw, fd };
     let src = this.lineSources(godId);
     // v73 디버그 '최대 미리 보기': 저장은 그대로 두고 이 신의 주 계열을 Lv.4 + 전용 무기 SS + 그 계열 신화 장비를 낀 것처럼(오너 손맛 확인용)
-    if (dbg === 'max') { const L = GOD_LINE[GOD_BY[godId || this.s.god].id], dm = LINES[L].dmg; src = src.filter(x => x.kind !== 'gear').map(x => ({ ...x, on: true })); for (const g in LINE_K.gear) { const e = LINE_K.gear[g]; src.push({ line: L, w: (e.w || 0) + (!dm && e.d ? e.d * LINE_K.noDmgW : 0), d: dm ? e.d || 0 : 0, on: true }); } }
+    if (dbg === 'max') { const L = GOD_LINE[GOD_BY[godId || this.s.god].id], dm = LINES[L].dmg; src = src.filter(x => x.kind !== 'gear').map(x => x.kind === 'mastery' ? x : ({ ...x, on: true })); for (const g in LINE_K.gear) { const e = LINE_K.gear[g]; src.push({ line: L, w: (e.w || 0) + (!dm && e.d ? e.d * LINE_K.noDmgW : 0), d: dm ? e.d || 0 : 0, on: true }); } }
     for (const x of src) if (x.on) { if (x.w) fw[x.line] = (fw[x.line] || 0) + x.w; if (x.d) fd[x.line] = (fd[x.line] || 0) + x.d; }
     for (const k in fw) fw[k] = Math.min(LINE_K.capW, fw[k]);
     for (const k in fd) fd[k] = Math.min(LINE_K.capD, fd[k]);
@@ -302,6 +308,58 @@ const Meta = {
   addShard(id, n) { const s = this.s, g = s.gods[id] = s.gods[id] || { own: false, level: 1, shard: 0 }; g.shard += n; },
   godInfo(id) { return this.s.gods[id] || { own: false, level: 1, shard: 0 }; },
   godLv(id) { const g = this.godInfo(id); return g.own ? (g.level || 1) : 0; },
+  /* ───── v76 신 숙련(묶음 3). 저장 = s.gods[id].mp(점수) · mc(그 신으로 처음 깬 챕터 비트) · sub(고른 부 계열). 단계는 표로 계산 ───── */
+  masteryAt(lv) { let n = 0; for (let i = 0; i < Math.min(lv - 1, MASTERY_NEED.length); i++) n += MASTERY_NEED[i]; return n; },   // 단계 lv까지 필요한 누적 점수(lv 1 = 0)
+  /* 점수 → { lv, pts, cur(이 단계에서 모은 점수), need(다음 단계까지 필요, 끝이면 별 간격), star(숙련 별 수), max(20 도달) } */
+  masteryOf(pts) {
+    pts = Math.max(0, Math.floor(pts || 0)); let lv = 1, base = 0;
+    while (lv - 1 < MASTERY_NEED.length && pts >= base + MASTERY_NEED[lv - 1]) { base += MASTERY_NEED[lv - 1]; lv++; }
+    const max = lv - 1 >= MASTERY_NEED.length, over = pts - base, star = max ? Math.floor(over / MASTERY_STAR) : 0;
+    return { lv, pts, cur: max ? over % MASTERY_STAR : over, need: max ? MASTERY_STAR : MASTERY_NEED[lv - 1], star, max };
+  },
+  mastery(id) { return this.masteryOf(this.godInfo(id).mp || 0); },
+  /* 숙련 11 부 계열 고르기(언제든 바꿀 수 있음). 그 신의 후보 두 개 중 하나만 */
+  masterySubLv() { const T = MASTERY_TRACK.find(x => x.kind === 'subPick'); return T ? T.lv : 99; },
+  setSub(id, k) { const g = this.s.gods[id], M = GOD_MASTERY[id]; if (!g || !g.own || !M || !M.sub.includes(k) || this.mastery(id).lv < this.masterySubLv()) return false; g.sub = k; this.save(); return true; },
+  masteryMaxLv() { return MASTERY_NEED.length + 1; },
+  /* 단계 lv까지 켜진 보상 줄 / 이 신의 보상 글(화면 · 결과 · 시험이 같은 글을 쓴다) */
+  masteryOn(id, kind) { const lv = this.mastery(id).lv; return MASTERY_TRACK.filter(T => T.lv <= lv && (!kind || T.kind === kind)); },
+  masterySum(id, kind) { return this.masteryOn(id, kind).reduce((a, T) => a + (T.v || 0), 0); },
+  masteryTitle(id) { const M = GOD_MASTERY[id], on = this.masteryOn(id); if (!M) return ''; if (on.some(T => T.kind === 'name')) return M.name; const t = on.filter(T => T.kind === 'title').pop(); return t ? M.titles[t.i] : ''; },
+  masteryFrame(id) { const f = this.masteryOn(id, 'frame').pop(); return f ? f.v : 0; },
+  masteryText(id, T) {
+    const M = GOD_MASTERY[id] || {}, L = LINES[GOD_LINE[id]], pc = x => Math.round(x * 100), sub = this.godInfo(id).sub, SL = sub && LINES[sub];
+    const lt = e => Meta.lineText(GOD_LINE[id], e);
+    switch (T.kind) {
+      case 'mainW': return lt({ w: T.v });
+      case 'mainD': return L.dmg ? lt({ d: T.v }) : lt({ d: T.v });
+      case 'title': return `칭호 '${(M.titles || [])[T.i] || ''}'`;
+      case 'sig': return '비기 카드(곧 열림)';
+      case 'sig2': return '비기 카드 전설 칸(곧 열림)';
+      case 'frame': return `초상 테두리(${MASTERY_FRAME[T.v]})`;
+      case 'reroll': return `카드 다시 고르기 +${T.v}(판마다)`;
+      case 'startCard': return `시작 카드: 첫 선물을 판 시작에 미리(${L.name} 계열 일반 · 희귀)`;
+      case 'subPick': return `부 계열 고르기(${(M.sub || []).map(k => LINES[k].name).join(' / ')}) · 고른 쪽 더 잘 나옴 +${pc(T.v)}%`;
+      case 'subW': return `부 계열${SL ? `(${SL.name})` : ''} 더 잘 나옴 +${pc(T.v)}%`;
+      case 'subD': return `부 계열${SL ? `(${SL.name})` : ''} ${SL && !SL.dmg ? `더 잘 나옴 +${pc(T.v * LINE_K.noDmgW)}%` : `피해 +${pc(T.v)}%`}`;
+      case 'name': return `신의 이름 '${M.name || ''}'`;
+    }
+    return '';
+  },
+  /* 한 판의 숙련 점수(무작위 없음). r = finishRun의 r, cleared = 통과한 판 수. 그 신으로 처음 깬 챕터면 firstClear */
+  masteryGain(r, cleared, godId) {
+    const P = MASTERY_PTS, g = this.godInfo(godId || this.s.god), bit = 1 << (r.chapter || 0), first = r.bosses > 0 && !((g.mc || 0) & bit);
+    const raw = Math.min(STAGES, cleared || 0) * P.stage + (r.bosses || 0) * P.boss + Math.min(P.highMax, r.high || 0) * P.high + (first ? P.firstClear : 0);
+    return { pts: Math.round(raw * (isHard(r.chapter || 0) ? P.hardMul : 1)), first };
+  },
+  /* 지금 출전한 신에 점수를 더한다(정산 때 한 번). 결과 화면 막대용 전/후를 돌려준다 */
+  masteryAdd(r, cleared) {
+    const id = this.s.god, g = this.s.gods[id]; if (!g || !g.own) return null;
+    const b = this.masteryOf(g.mp || 0), G = this.masteryGain(r, cleared, id);
+    g.mp = (g.mp || 0) + G.pts; if (G.first) g.mc = (g.mc || 0) | (1 << (r.chapter || 0));
+    const a = this.masteryOf(g.mp), ups = MASTERY_TRACK.filter(T => T.lv > b.lv && T.lv <= a.lv);
+    return { god: id, gain: G.pts, first: G.first, before: b, after: a, ups, starUp: a.star - b.star };
+  },
   /* 해금 또는 레벨 업에 드는 조각. 최대 레벨이면 null */
   godCost(id) { const l = this.godLv(id); return l === 0 ? GOD_UNLOCK : l < GOD_LV_MAX ? GOD_LV_COST[GOD_BY[id].rank][l - 1] : null; },
   godReady() { return GODS.some(g => { const c = this.godCost(g.id); return c !== null && this.godInfo(g.id).shard >= c; }); },
@@ -417,6 +475,7 @@ const Meta = {
     this.weekTick(); const wk = s.week; wk.stages += R.cleared; wk.kills += r.kills; wk.bosses += r.bosses; wk.high += r.high || 0;   // v70 N05 주간 임무
     q.kills += r.kills; q.bosses += r.bosses; q.combo = Math.max(q.combo, r.combo || 0); q.high = Math.max(q.high || 0, r.high || 0);
     t.runs++; t.kills += r.kills; t.bosses += r.bosses; if (done) t.bestWave = Math.max(t.bestWave, r.wave); t.bestCombo = Math.max(t.bestCombo, r.combo || 0); t.bestHigh = Math.max(t.bestHigh || 0, r.high || 0); t.highN = (t.highN || 0) + (r.high || 0);
+    const mastery = this.masteryAdd(r, R.cleared);   // v76 신 숙련 점수(지금 출전한 신에만)
     const best0 = s.best[r.chapter] || 0;   // v51 결과 화면 '새 기록' 표시용(저장 구조는 그대로)
     if (done) s.best[r.chapter] = r.clear || r.bosses > 0 ? STAGES : Math.min(STAGES, Math.max(s.best[r.chapter] || 0, R.cleared));
     // 첫 보스를 잡으면 다음 챕터가 열린다
@@ -425,7 +484,7 @@ const Meta = {
     let newGod = null; if (first) for (const id in GOD_GET) if (GOD_GET[id].chapter === r.chapter + 1 && this.giveGod(id)) newGod = id;
     if (newGod && s.unl && s.unl.on) s.unl.gods = [...(s.unl.gods || []), newGod];   // v70 N13 새 신 합류 장면을 로비에서 한 번(새 계정만)
     this.save();
-    return { newBest: done && (s.best[r.chapter] || 0) > best0, gold, gem, scrolls, drops, cleared: R.cleared, first, newGod, abyss, firstGem: first ? REWARD.gemFirstClear * (hard ? HARDM.gemFirst : 1) : 0 };
+    return { newBest: done && (s.best[r.chapter] || 0) > best0, gold, gem, scrolls, drops, cleared: R.cleared, first, newGod, abyss, mastery, firstGem: first ? REWARD.gemFirstClear * (hard ? HARDM.gemFirst : 1) : 0 };
   },
   clearedN() { let n = 0; while (n < CHAPTERS && this.s.cleared[n]) n++; return n; },
   // v43 보통은 앞 챕터를 깨면 열린다. 어려움 n은 보통 n+2(마지막은 보통 6)를 깨고, 앞 어려움도 깨야 열린다(예전 '차례로 12개'보다 일찍 열릴 뿐 닫히는 것은 없다)
