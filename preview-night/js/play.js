@@ -693,9 +693,10 @@ function tick(dt) {
   for (const s of g.shards) {
     s.t += dt;
     const dx = p.x - s.x, dy = p.y - 6 - s.y, d = Math.hypot(dx, dy) || 1;
-    if (s.t > SHARD.auto) { const v = 460 + (s.t - SHARD.auto) * 1600, k = Math.min(1, dt * 16); s.vx += (dx / d * v - s.vx) * k; s.vy += (dy / d * v - s.vy) * k; s.x += s.vx * dt; s.y += s.vy * dt; }
+    const au = SHARD.auto + (s.dl || 0);   // v77 흐름서 M-04: 늦춘 파편은 그만큼 늦게 날아온다
+    if (s.t > au) { const v = 460 + (s.t - au) * 1600, k = Math.min(1, dt * 16); s.vx += (dx / d * v - s.vx) * k; s.vy += (dy / d * v - s.vy) * k; s.x += s.vx * dt; s.y += s.vy * dt; }
     else { s.vx *= Math.exp(-3 * dt); s.vy = s.vy * Math.exp(-3 * dt) + 26 * dt; s.x = clamp(s.x + s.vx * dt, TILE + 5, WORLD_W - TILE - 5); s.y += s.vy * dt; }
-    if (d < 22 || (s.t > SHARD.auto && d < 30)) { s.dead = true; gainShard(s); }
+    if (d < 22 || (s.t > au && d < 30)) { s.dead = true; gainShard(s); }
   }
   g.shards = g.shards.filter(s => !s.dead);
   heartTick(dt); zoneTick(dt); trapTick(dt);
