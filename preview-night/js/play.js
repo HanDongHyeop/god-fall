@@ -317,9 +317,12 @@ function killEnemy(e, byStomp) {
   }
   // 처치: 하얗게 커졌다가 터진다
   g.fx.push({ type: 'corpse', name: E.frames[0], x: e.x, y: e.y, h: E.h, flip: e.face, t: 0, life: .07 });
-  inkBurst(e.x, e.y, e.r, E.col, byStomp);
+  // v77 흐름서 M-01 E2: 강화 몬스터는 터짐 1.3배 + 멈춤 +2/60초(상한 7/60) + 낮은 터짐 소리 한 겹, 신성 폭주 중에는 조각 색 하나를 금빛으로
+  const elT = !!e.elite, hiT = !!p.high;
+  inkBurst(e.x, e.y, e.r * (elT ? 1.3 : 1), hiT ? [E.col[0], '#ffd24a'] : E.col, byStomp);
   g.shake = Math.max(g.shake, byStomp ? 9 : 5);
-  g.hitStop = Math.max(g.hitStop, byStomp ? 6 / 60 : 3 / 60);
+  g.hitStop = Math.max(g.hitStop, Math.min(7 / 60, (byStomp ? 6 / 60 : 3 / 60) + (elT ? 2 / 60 : 0)));
+  if (elT) sfx.pop(140);
   g.whiteout = Math.max(g.whiteout, byStomp ? .11 : .05);
   vibrate(byStomp ? 22 : 10);
   if (byStomp) sfx.stomp(p.combo); else sfx.kill(p.combo);
