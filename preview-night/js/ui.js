@@ -16,7 +16,8 @@ function powerPill(p0, p1) {
   const el = document.createElement('div'), up = p1 > p0; el.className = 'powpill oL'; el.innerHTML = `<img src="${uiIcon('cur_power')}" alt=""><span>${p1}</span><em class="${up ? '' : 'dn'}">${up ? '▲' : '▼'}${Math.abs(p1 - p0)}</em>`;
   $('stage').append(el); setTimeout(() => el.remove(), 1300);
 }
-const fmt = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(1) + 'K' : String(Math.round(n));
+const fmt = n => n >= 999950 ? (n / 1e6).toFixed(1) + 'M' :   // v77 999,999가 '1000.0K'로 보이던 것(검토 지적) → 1.0M
+   n >= 1e4 ? (n / 1e3).toFixed(1) + 'K' : String(Math.round(n));
 const itemIconSrc = it => uiIcon(Meta.iconOf(it));
 const gradeVars = g => `--c:${GRADES[g].color};--d:${GRADES[g].dark};--h:${GRADES[g].hi}`;
 /* v36 장비 칸: 등급색 보석 바탕(class g0~g7). 새 장비 = 왼쪽 위 빨간 점, 지금보다 좋음 = 오른쪽 위 초록 화살표(칸 안), S·SS = 왼쪽 위 문장.
@@ -64,6 +65,13 @@ const UI = {
     const wait0 = performance.now(), wait = setInterval(() => { const keys = Object.keys(IMG), done = keys.filter(k => IMG[k].complete).length, ready = done >= keys.length * .85 || performance.now() - wait0 > 15000; $('tgo').textContent = ready ? '화면을 터치하세요' : `불러오는 중 ${Math.round(done / keys.length * 100)}%`; const tb = $('tbar'); if (tb) { tb.firstElementChild.style.width = (ready ? 100 : Math.round(done / keys.length / .85 * 100)) + '%'; if (ready) tb.classList.add('done'); }   /* v55 진행 막대: 받은 그림 수만큼 차고(85%면 준비 끝), 준비되면 사라진다 */
       if (ready) { clearInterval(wait); $('mTitle').onclick = go; } }, 120);
     addEventListener('beforeunload', () => Meta.save());
+  },
+  /* v77 흐름서 M-06 모자람(E7): 누른 단추가 좌우로 0.2초 떨리고(±6px · 0.32초), 모자란 재화 칸(energy · gold · gem)이 같은 박자로 떨리며 숫자가 0.5초 밝은 빨강. 소리 · 알림 글은 부르는 쪽 그대로 */
+  lack(btn, key) {
+    const sh = el => { if (el && el.animate) el.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(6px)' }, { transform: 'translateX(-5px)' }, { transform: 'translateX(5px)' }, { transform: 'translateX(-2px)' }, { transform: 'translateX(0)' }], { duration: 320, easing: 'ease-out' }); };
+    sh(btn); if (btn && btn.classList) { btn.classList.remove('lack'); void btn.offsetWidth; btn.classList.add('lack'); clearTimeout(btn._lk); btn._lk = setTimeout(() => btn.classList.remove('lack'), 520); }   // 단추의 값(가격)도 0.5초 빨강
+    const i = { energy: 0, gold: 1, gem: 2 }[key], chip = i === undefined ? null : ($('topbar') || document).querySelectorAll('.cur')[i];
+    if (chip) { sh(chip); chip.classList.remove('lack', 'bump'); void chip.offsetWidth; chip.classList.add('lack'); clearTimeout(chip._lk); chip._lk = setTimeout(() => chip.classList.remove('lack'), 520); }
   },
   toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(this._tt); this._tt = setTimeout(() => el.classList.remove('on'), 1500); },
   buildNav() {
@@ -158,7 +166,7 @@ const UI = {
     keys.forEach((k, i) => {
       const d = now[k] - old[k], chip = chips[i]; if (!d || !chip) return;
       const txt = [...chip.childNodes].find(n => n.nodeType === 3); if (!txt) return;
-      const count = (from, to, wait, dur) => { const t0 = performance.now() + wait; txt.textContent = show(k, from); const f = () => { if (!txt.isConnected) return; const q = Math.max(0, Math.min(1, (performance.now() - t0) / dur)); txt.textContent = show(k, Math.round(from + (to - from) * (1 - Math.pow(1 - q, 3)))); if (q < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); };
+      const count = (from, to, wait, dur) => { const t0 = performance.now() + wait; txt.textContent = show(k, from); const f = () => { if (!txt.isConnected) return; if (performance.now() < t0) { requestAnimationFrame(f); return; } const q = Math.max(0, Math.min(1, (performance.now() - t0) / dur)); txt.textContent = show(k, Math.round(from + (to - from) * (1 - Math.pow(1 - q, 3)))); if (q < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); };
       if (d < 0) {
         count(old[k], now[k], 0, 260);
         const m = document.createElement('i'); m.className = 'cur-d oL'; m.textContent = '-' + fmt(-d); chip.appendChild(m); setTimeout(() => m.remove(), 800);
@@ -175,8 +183,12 @@ const UI = {
         }
         if (nSnd < 3) { for (let j = 0; j < 3; j++) setTimeout(() => { if (lob.classList.contains('on')) sfx.gem(j * 8); }, 480 + j * 70); nSnd = 3; }
       }
-      count(old[k], now[k], fly ? 470 : 0, 380);
-      setTimeout(() => { if (chip.isConnected) { chip.classList.remove('bump'); void chip.offsetWidth; chip.classList.add('bump'); } }, fly ? 470 : 0);
+      // v77 흐름서 M-06 ⑥(검토 반영): 도착하면 칸 숫자 자리에 초록 '+값'이 0.5초(칸 튐과 함께) → 그다음 숫자가 굴러 오른다.
+      //   칸 아래에 띄우면 본 링크의 디버그 단추 · 톱니 단추에 가려지고 글자가 작았다. 1.0M처럼 줄여 보이는 큰 수에서도 얼마 받았는지 보인다
+      const at = fly ? 470 : 0;
+      setTimeout(() => { if (!txt.isConnected) return; txt.textContent = '+' + fmt(d); chip.classList.add('gain'); chip.classList.remove('bump'); void chip.offsetWidth; chip.classList.add('bump'); }, at);
+      setTimeout(() => { if (chip.isConnected) chip.classList.remove('gain'); }, at + 500);
+      count(old[k], now[k], at + 500, 380);
     });
   },
 
@@ -281,7 +293,7 @@ const UI = {
     const s = Meta.s; Meta.tick(); sfx.init();
     if (!Meta.chapterOpen(this.chapterView)) return;
     if (!s.equip.weapon) { this.toast('무기를 장착해야 출발할 수 있습니다'); this.sub = 'gear'; this.go('gear'); return; }
-    if (s.energy < 5) { this.toast('에너지가 모자랍니다. 상점에서 채울 수 있습니다'); return; }
+    if (s.energy < 5) { sfx.empty(); this.lack($('bStart') || document.querySelector('.startbtn'), 'energy'); this.toast('에너지가 모자랍니다. 상점에서 채울 수 있습니다'); return; }
     Meta.spendEnergy(); s.chapter = this.chapterView; Meta.save(); sfx.start();
     this.cover(); startRun({ chapter: this.chapterView });
   },
@@ -489,7 +501,7 @@ const UI = {
     if (t.closest('#gMast')) { sfx.tap(); this.masteryPop(this.godView || Meta.s.god); return; }
     if (gc) { sfx.tap(); if (gc.dataset.god !== this.godView) this.heroDrop(); this.godView = gc.dataset.god; this.r_gear(); return; }
     if (t.closest('#gSel')) { sfx.tap(); loadGod(this.godView); Meta.selectGod(this.godView); this.heroDrop(GOD_BY[this.godView].shot); this.render(); this.toast(GOD_BY[this.godView].name + ' 출전'); return; }
-    if (t.closest('#gBuy')) { const id = this.godView, p0 = Meta.power(); if (Meta.buyGod(id)) { sfx.reward(); loadGod(id); this.toast(GOD_BY[id].name + ' 합류!'); this.heroDrop(GOD_BY[id].shot); this.render(); powerPill(p0, Meta.power()); } else { sfx.empty(); this.toast('보석이 모자랍니다'); } return; }
+    if (t.closest('#gBuy')) { const id = this.godView, p0 = Meta.power(); if (Meta.buyGod(id)) { sfx.reward(); loadGod(id); this.toast(GOD_BY[id].name + ' 합류!'); this.heroDrop(GOD_BY[id].shot); this.render(); powerPill(p0, Meta.power()); } else { sfx.empty(); this.lack(t.closest('#gBuy'), 'gem'); this.toast('보석이 모자랍니다'); } return; }
     if (t.closest('#gUp')) { const id = this.godView || Meta.s.god, p0 = Meta.power(); if (Meta.godUp(id)) { setTimeout(() => powerPill(p0, Meta.power()), 0); sfx.reward(); this.toast(Meta.godLv(id) > 1 ? `Lv.${Meta.godLv(id)}이 되었습니다${LINE_K.godLv[Meta.godLv(id)] ? ` · ${Meta.lineText(GOD_LINE[id], LINE_K.godLv[Meta.godLv(id)])}` : ''}` : '해금했습니다'); this._swap = true; this.render(); } return; }
   },
   /* v58 장비 장착 이동(Y06): 상세 창의 장비 그림이 장착 칸까지 0.28초 날아가 끼워지고, 도착하면 칸이 튀며 불꽃(예전에는 창이 닫히자마자 칸에 들어가 있었다).
@@ -656,11 +668,11 @@ const UI = {
       if (r) { sfx.tap(); this.ratePop(r.dataset.rate); return; }
       if (t.closest('[data-rategod]')) { sfx.tap(); this.godRatePop(); return; }
       const pg = t.closest('[data-pullgod]');
-      if (pg) { const res = Meta.pullGod(+pg.dataset.pullgod, !!pg.dataset.free); if (!res) { sfx.empty(); this.toast('보석이 모자랍니다'); return; } this.reveal('god', res); return; }
-      const sh = t.closest('[data-shard]'); if (sh && !sh.disabled) { if (Meta.buyShards(sh.dataset.shard)) { sfx.buy(); this.render(); this.toast('조각 +' + SHARD_SHOP.n); } else { sfx.empty(); this.toast('보석이 모자랍니다'); } return; }
-      if (t.closest('#buyGold')) { const n = Meta.buyGold(); if (n) { sfx.buy(); this.render(); this.toast('골드 +' + fmt(n)); } else { sfx.empty(); this.toast(Meta.goldLeft() > 0 ? '보석이 모자랍니다' : '오늘은 다 샀습니다'); } return; }
-      if (t.closest('#buyEn')) { if (s.gem >= ENERGY.buyGem) { s.gem -= ENERGY.buyGem; s.energy += ENERGY.buyN; Meta.save(); sfx.reward(); this.render(); } else this.toast('보석이 모자랍니다'); return; }
-      if (p) { const res = Meta.pull(p.dataset.pull, +p.dataset.n, !!p.dataset.free); if (!res) { sfx.empty(); this.toast('재화가 모자랍니다'); return; } this.reveal(p.dataset.pull, res); }
+      if (pg) { const res = Meta.pullGod(+pg.dataset.pullgod, !!pg.dataset.free); if (!res) { sfx.empty(); this.lack(pg, 'gem'); this.toast('보석이 모자랍니다'); return; } this.reveal('god', res); return; }
+      const sh = t.closest('[data-shard]'); if (sh && !sh.disabled) { if (Meta.buyShards(sh.dataset.shard)) { sfx.buy(); this.render(); this.toast('조각 +' + SHARD_SHOP.n); } else { sfx.empty(); this.lack(sh, 'gem'); this.toast('보석이 모자랍니다'); } return; }
+      if (t.closest('#buyGold')) { const n = Meta.buyGold(); if (n) { sfx.buy(); this.render(); this.toast('골드 +' + fmt(n)); } else { sfx.empty(); if (Meta.goldLeft() > 0) this.lack(t.closest('#buyGold'), 'gem'); this.toast(Meta.goldLeft() > 0 ? '보석이 모자랍니다' : '오늘은 다 샀습니다'); } return; }
+      if (t.closest('#buyEn')) { if (s.gem >= ENERGY.buyGem) { s.gem -= ENERGY.buyGem; s.energy += ENERGY.buyN; Meta.save(); sfx.reward(); this.render(); } else { sfx.empty(); this.lack(t.closest('#buyEn'), 'gem'); this.toast('보석이 모자랍니다'); } return; }
+      if (p) { const res = Meta.pull(p.dataset.pull, +p.dataset.n, !!p.dataset.free); if (!res) { sfx.empty(); const C_ = CHESTS.find(x => x.id === p.dataset.pull); this.lack(p, C_ && C_.cur); this.toast(C_ && C_.cur === 'gold' ? '골드가 모자랍니다' : '보석이 모자랍니다'); return; } this.reveal(p.dataset.pull, res); }
     };
   },
   godRatePop() {
