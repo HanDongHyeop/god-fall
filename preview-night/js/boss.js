@@ -124,8 +124,9 @@ function bossTick(dt) {
     if (b.t > .55 && !b.done) {
       b.done = true; b.alive = false; g.whiteout = .95; g.shake = 22; sfx.bigBoom(); g.timeScale = 1;
       inkBurst(b.x, b.y - hh * .5, 60, [b.def.col[0], b.def.col[1]], true);
-      for (let i = 0; i < 26; i++) spawnShards(b.x + (Math.random() - .5) * b.w, b.y - Math.random() * hh, 10, 0, i * .03);   // v77 흐름서 M-04 ⑤: 한 프레임에 다 빨려 오던 것 → 0.03초 간격으로 차례로(약 0.8초, gem 음이 이어 오름)
-      const full = p.hp >= p.maxHp; healBy(p.maxHp * .25); popup(WORLD_W / 2, g.cam + view.worldH * .36, full ? '보스 처치!' : '보스 처치! 체력 25% 회복', '#ffe27a', true);   // v77 흐름서 M-04 검토: 체력이 가득일 때 '회복' 글이 닿는 곳 없이 뜨던 것
+      const n0 = g.shards.length; for (let i = 0; i < 26; i++) spawnShards(b.x + (Math.random() - .5) * b.w, b.y - Math.random() * hh, 10, 0, i * .03);   // v77 흐름서 M-04 ⑤: 한 프레임에 다 빨려 오던 것 → 0.03초 간격으로 차례로(약 0.8초, gem 음이 이어 오름)
+      for (let i = n0; i < g.shards.length; i++) g.shards[i].bl = 1; g.bossLoot = { n: g.shards.length - n0, v: 0 };   // v78 흐름서 M-04 ⑥ 여운(F05): 보스 파편을 세어 마지막이 닿을 때 받은 양을 보여 준다
+      const full = p.hp >= p.maxHp; healBy(p.maxHp * .25); popup(WORLD_W / 2, g.cam + view.worldH * .36, full ? '보스 처치!' : '보스 처치! 체력 25% 회복', '#ffe27a', 3); /* v78 E11 크기 사다리(검토 2026-12-14): 처치 글(26px)이 뒤에 오는 '+받은 양'(21px)보다 커야 함 */   // v77 흐름서 M-04 검토: 체력이 가득일 때 '회복' 글이 닿는 곳 없이 뜨던 것
       g.portal = { x: WORLD_W / 2, y: floorY - 34, r: 34, k: 1 }; later(.35, () => { if (g.portal) sfx.door(); });   // v77 흐름서 M-04 검토: 포탈이 보이고 0.6초 뒤에야 나던 소리 → 0.35초(파편 소리가 시작되기 전)   // v69 Y07 보스 처치 뒤 조용하던 포탈: 폭발이 잦아들 무렵 열리는 소리
       g.boss = null; g.state = 'play'; p.inv = 1.5; g.camLock = true;
     }

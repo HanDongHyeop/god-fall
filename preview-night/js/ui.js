@@ -34,7 +34,7 @@ const setHTML = (el, h) => { if (el._h === h) return false; el._h = h; el.innerH
 const UI = {
   tab: 'battle', sub: 'gear', chapterView: 0, sort: 'grade',
   boot() {
-    Meta.tick();
+    Meta.tick(); this.pressFx();
     sfx.muted = !!Meta.s.opt.mute;
     sfx.bgmVol = Meta.s.opt.bgmVol == null ? (Meta.s.opt.bgm === false ? 0 : .34) : Meta.s.opt.bgmVol;
     sfx.sfxVol = Meta.s.opt.sfxVol == null ? .5 : Meta.s.opt.sfxVol;
@@ -72,8 +72,43 @@ const UI = {
     sh(btn); if (btn && btn.classList) { btn.classList.remove('lack'); void btn.offsetWidth; btn.classList.add('lack'); clearTimeout(btn._lk); btn._lk = setTimeout(() => btn.classList.remove('lack'), 520); }   // 단추의 값(가격)도 0.5초 빨강
     const i = { energy: 0, gold: 1, gem: 2 }[key], chip = i === undefined ? null : ($('topbar') || document).querySelectorAll('.cur')[i];
     if (chip) { sh(chip); chip.classList.remove('lack', 'bump'); void chip.offsetWidth; chip.classList.add('lack'); clearTimeout(chip._lk); chip._lk = setTimeout(() => chip.classList.remove('lack'), 520); }
+    this.nextHint(key);   // v78 F04 흐름서 M-06: 떨림 뒤 얻는 곳 탭이 숨 쉼
   },
+  /* v78 F04: 꺼진 강화 단추의 이유(M-21 data-why · data-next) */
+  upWhy(slot, god) { const c = Meta.upgradeCost(slot, god), s = Meta.s; if (!Meta.equipped(slot, god)) return ''; if (Meta.levelOf(slot, god) >= Meta.lvCap(slot)) return 'data-why="최대 강화입니다"'; if (s.gold < c.gold) return `data-why="골드가 모자랍니다. 전투와 상점 골드 주머니에서 얻습니다" data-next="gold"`; if (s.scrolls[slot] < c.scroll) return `data-why="주문서가 모자랍니다. 상점 상자에서 얻습니다" data-next="scroll"`; return ''; },
+  /* v78 F04(흐름서 M-06 모자람 뒤 다음 할 일): 0.35초 뒤 얻는 곳 아래 탭 아이콘이 두 번 숨 쉼(1.0 → 1.18배 × 2, 1.0초). 보석 = 임무, 에너지 · 골드 · 주문서 = 상점. 지금 탭 · 잠긴 탭이면 안 함 */
+  nextHint(key) { const tab = { gem: 'quest', energy: 'shop', gold: 'shop', scroll: 'shop' }[key]; if (!tab || tab === this.tab) return; const b = document.querySelector(`#nav .nb[data-tab="${tab}"]`); if (!b || b.classList.contains('lock')) return; const im = b.querySelector('img'); if (im && im.animate) try { im.animate([{ scale: '1', translate: '0 0', filter: 'brightness(1)' }, { scale: '1.28', translate: '0 -5px', filter: 'brightness(1.45)' }, { scale: '1', translate: '0 0', filter: 'brightness(1)' }, { scale: '1.28', translate: '0 -5px', filter: 'brightness(1.45)' }, { scale: '1', translate: '0 0', filter: 'brightness(1)' }], { duration: 1100, delay: 350, easing: 'ease-in-out' }); /* 검토(2026-12-14): 1.18배는 '!' 다섯 개 사이에서 안 도드라짐 → 1.28배 + 5px 들림 + 밝게 */  } catch (_) {} },
   toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(this._tt); this._tt = setTimeout(() => el.classList.remove('on'), 1500); },
+  /* v78 M-21 단추 누름(흐름서 09 M-21, 2026-12-13 밤): 판 밖 모든 단추 · 칸 · 카드가 같은 눌림.
+     누르는 순간 0.05초 작아짐(작은 것일수록 더: 지름 50px 이하 0.90 · 90 이하 0.93 · 140 이하 0.95 · 그 위 0.97) → 떼면 0.16초 1.04배 넘쳤다 1.0(동작은 지금처럼 뗄 때 바로) / 밖으로 빠지거나 스크롤 = 0.1초 조용히 돌아옴.
+     꺼진 단추(disabled)는 눌리지 않고 ±3px 0.22초 떨림 + empty(모자람 ±6px보다 작게), data-why가 있으면 이유를 알림 글로.
+     크기는 CSS 'scale' 속성을 Web Animations로만 움직인다(기존 transform · 애니메이션과 겹치지 않음). 시험에서 window.__noPress로 끈다 */
+  pressFx() {
+    if (this._pressOn) return; this._pressOn = true;
+    const SEL = 'button, .slot, .gc, .pcard', st = $('stage'); let cur = null;
+    const ok = el => el && st.contains(el) && !el.closest('#tools, #gear') && el.id !== 'gear';
+    const amt = el => { const r = el.getBoundingClientRect(), d = Math.sqrt(Math.max(1, r.width * r.height)); return d <= 50 ? .9 : d <= 90 ? .93 : d <= 140 ? .95 : .97; };
+    const anim = (el, kf, o) => { try { if (el._pa) el._pa.cancel(); el._pa = el.animate(kf, o); return el._pa; } catch (_) { return null; } };
+    const back = (bounce) => { const c = cur; cur = null; if (!c) return; const a = anim(c.el, bounce ? [{ scale: String(c.s) }, { scale: '1.04', offset: .45 }, { scale: '1' }] : [{ scale: String(c.s) }, { scale: '1' }], { duration: bounce ? 160 : 100, easing: 'ease-out' }); if (a) a.onfinish = () => { if (c.el._pa === a) { a.cancel(); c.el._pa = null; } }; };
+    document.addEventListener('pointerdown', e => {
+      if (window.__noPress || (e.pointerType === 'mouse' && e.button)) return;
+      const hit = document.elementFromPoint(e.clientX, e.clientY), el = hit && hit.closest(SEL); if (!ok(el)) return;
+      if (cur) back(false);
+      if (el.disabled) {   // 꺼진 단추: 눌리는 척 대신 짧은 떨림 + 이유
+        anim(el, [{ translate: '0 0' }, { translate: '-4px 0' }, { translate: '4px 0' }, { translate: '-3px 0' }, { translate: '2px 0' }, { translate: '0 0' }], { duration: 260, easing: 'ease-out' });   // 검토(2026-12-14): ±3px는 폰에서 안 보임 → ±4px 0.26초(모자람 ±6px보다 작게)
+        const nd = el.dataset.nudge && document.querySelector(el.dataset.nudge);   // 이유가 화면에 이미 쓰여 있으면 알림을 또 띄우지 않고 그 글을 흔들어 가리킨다(E14 알림 한 곳)
+        if (nd && nd.animate) try { nd.animate([{ scale: '1', translate: '0 0' }, { scale: '1.1', translate: '-4px 0' }, { scale: '1.1', translate: '4px 0' }, { scale: '1.05', translate: '-2px 0' }, { scale: '1', translate: '0 0' }], { duration: 420, easing: 'ease-out' }); } catch (_) {}
+        sfx.init(); sfx.empty(); if (el.dataset.why && !nd) this.toast(el.dataset.why); if (el.dataset.next) this.nextHint(el.dataset.next); return;
+      }
+      const s = amt(el); cur = { el, s, x: e.clientX, y: e.clientY, id: e.pointerId };
+      anim(el, [{ scale: '1' }, { scale: String(s) }], { duration: 50, easing: 'ease-out', fill: 'forwards' });
+    }, true);
+    document.addEventListener('pointermove', e => { if (cur && e.pointerId === cur.id && Math.hypot(e.clientX - cur.x, e.clientY - cur.y) > 14) back(false); }, true);
+    document.addEventListener('pointerup', e => { if (cur && e.pointerId === cur.id) back(true); }, true);
+    document.addEventListener('pointercancel', () => back(false), true);
+  },
+  /* v78 M-21 '받기 → 완료': 다시 그린 뒤 새 '완료' 단추가 0.18초 흐린 0.85배 → 또렷한 1.0배로 자리 잡음 */
+  doneIn(root, sel) { const b = root && root.querySelector(sel); if (b && b.animate) try { b.animate([{ opacity: .1, scale: '.6' }, { opacity: 1, scale: '1.15', offset: .55 }, { opacity: 1, scale: '1' }], { duration: 340, easing: 'ease-out' }); /* 검토(2026-12-14) 1점: 0.18초 · 0.85배는 안 읽힘 → 0.34초 · 0.6 → 1.15 → 1.0 */  } catch (_) {} },
   buildNav() {
     const items = [['shop', 'nav_shop', '상점'], ['gear', 'nav_gear', '장비'], ['battle', 'nav_battle', '전투'], ['quest', 'nav_quest', '임무'], ['talent', 'nav_talent', '재능']];
     $('nav').innerHTML = items.map(([k, ic, nm]) => `<button class="nb" data-tab="${k}"><img src="${uiIcon(ic)}" alt=""><span class="oL">${nm}</span><i class="nbadge" data-b="${k}"></i></button>`).join('');
@@ -212,7 +247,7 @@ const UI = {
     const tgt = BIOMES.findIndex((B, i) => !s.cleared[base + i]), jump = tgt >= 0 && tgt !== n ? `<button class="jump ${tgt > n ? 'r' : 'l'}" data-jump="${tgt}"><small>깰 차례</small><b>${tgt > n ? '' : '‹‹ '}${tgt + 1}${tgt > n ? ' ››' : ''}</b></button>` : '';
     setHTML(el, `${dtab}<div class="ch-title oL"><span class="ch-no ${hard ? 'hd' : ''}">${CI.no}</span>${CI.B.name}</div><div class="ch-sub oL">${CI.sub}</div><div class="ch-best oL">${s.cleared[v] ? '클리어' : `최고 기록: ${best} / ${STAGES}판`}</div><div class="ch-pips">${pips}</div>${rec ? `<div class="ch-rec ${Meta.power() >= rec ? 'ok' : 'low'} oL"><img src="${uiIcon('cur_power')}" alt="">권장 전투력 <b>${fmt(rec)}</b></div>` : ''}
       <div class="isle-wrap"><div class="isles">${isles}</div><button class="arrow l oL" data-d="-1" ${n === 0 ? 'disabled' : ''}>‹</button><button class="arrow r oL" data-d="1" ${n === N - 1 ? 'disabled' : ''}>›</button>${jump}${open ? '' : `<div class="lockmsg oL">${Meta.chapterLockMsg(v)}</div>`}${hardInfo}</div>
-      <div class="startbar"><button class="btn gold start" id="bStart" ${open ? '' : 'disabled'}><span>시작</span><small><img src="${uiIcon('cur_energy')}" alt="">×5</small></button><div class="bsub">전투 ${STAGE_PLAN.filter(k => k === 'fight').length}판 · 휴식 ${STAGE_PLAN.filter(k => k === 'rest').length}판 · 중간 보스 · 최종 보스</div><button class="btn blue modesbtn ${mLock ? 'lock' : ''}" id="bModes">${!mLock ? '' : `<i class="nlock"><img src="${uiIcon('ico_lock')}" alt=""></i>`}도전${modeOpen('seal') && (modeLeft('seal') + (modeOpen('eel') ? modeLeft('eel') : 0)) > 0 ? '<i class="dot"></i>' : ''}</button>${idle ? `<button class="btn idlebtn ${idle.ready ? 'ready' : ''} ${idle.full ? 'full' : ''}" id="bIdle"><img src="${uiIcon('chest_open')}" alt=""><span class="oL">공물</span><i class="ibar"><i style="width:${Math.round(idle.ms / idle.cap * 100)}%"></i></i>${idle.ready ? '<i class="dot"></i>' : ''}</button>` : ''}</div>`);
+      <div class="startbar"><button class="btn gold start" id="bStart" ${open ? '' : `disabled data-why="${Meta.chapterLockMsg(this.chapterView)}" data-nudge="#s_battle .lockmsg"`}><span>시작</span><small><img src="${uiIcon('cur_energy')}" alt="">×5</small></button><div class="bsub">전투 ${STAGE_PLAN.filter(k => k === 'fight').length}판 · 휴식 ${STAGE_PLAN.filter(k => k === 'rest').length}판 · 중간 보스 · 최종 보스</div><button class="btn blue modesbtn ${mLock ? 'lock' : ''}" id="bModes">${!mLock ? '' : `<i class="nlock"><img src="${uiIcon('ico_lock')}" alt=""></i>`}도전${modeOpen('seal') && (modeLeft('seal') + (modeOpen('eel') ? modeLeft('eel') : 0)) > 0 ? '<i class="dot"></i>' : ''}</button>${idle ? `<button class="btn idlebtn ${idle.ready ? 'ready' : ''} ${idle.full ? 'full' : ''}" id="bIdle"><img src="${uiIcon('chest_open')}" alt=""><span class="oL">공물</span><i class="ibar"><i style="width:${Math.round(idle.ms / idle.cap * 100)}%"></i></i>${idle.ready ? '<i class="dot"></i>' : ''}</button>` : ''}</div>`);
     el.onclick = e => {
       const a = e.target.closest('.arrow'); if (a && !a.disabled) { sfx.tap(); this.slideTo(base + clamp(n + +a.dataset.d, 0, N - 1), 260); return; }
       const jp = e.target.closest('.jump'); if (jp) { sfx.tap(); this.slideTo(base + +jp.dataset.jump, 420); return; }
@@ -501,7 +536,7 @@ const UI = {
     if (t.closest('#gMast')) { sfx.tap(); this.masteryPop(this.godView || Meta.s.god); return; }
     if (gc) { sfx.tap(); if (gc.dataset.god !== this.godView) this.heroDrop(); this.godView = gc.dataset.god; this.r_gear(); return; }
     if (t.closest('#gSel')) { sfx.tap(); loadGod(this.godView); Meta.selectGod(this.godView); this.heroDrop(GOD_BY[this.godView].shot); this.render(); this.toast(GOD_BY[this.godView].name + ' 출전'); return; }
-    if (t.closest('#gBuy')) { const id = this.godView, p0 = Meta.power(); if (Meta.buyGod(id)) { sfx.reward(); loadGod(id); this.toast(GOD_BY[id].name + ' 합류!'); this.heroDrop(GOD_BY[id].shot); this.render(); powerPill(p0, Meta.power()); } else { sfx.empty(); this.lack(t.closest('#gBuy'), 'gem'); this.toast('보석이 모자랍니다'); } return; }
+    if (t.closest('#gBuy')) { const id = this.godView, p0 = Meta.power(); if (Meta.buyGod(id)) { sfx.reward(); loadGod(id); this.toast(GOD_BY[id].name + ' 합류!'); this.heroDrop(GOD_BY[id].shot); this.render(); powerPill(p0, Meta.power()); } else { sfx.empty(); this.lack(t.closest('#gBuy'), 'gem'); this.toast('보석이 모자랍니다. 임무에서 받을 수 있습니다'); } return; }
     if (t.closest('#gUp')) { const id = this.godView || Meta.s.god, p0 = Meta.power(); if (Meta.godUp(id)) { setTimeout(() => powerPill(p0, Meta.power()), 0); sfx.reward(); this.toast(Meta.godLv(id) > 1 ? `Lv.${Meta.godLv(id)}이 되었습니다${LINE_K.godLv[Meta.godLv(id)] ? ` · ${Meta.lineText(GOD_LINE[id], LINE_K.godLv[Meta.godLv(id)])}` : ''}` : '해금했습니다'); this._swap = true; this.render(); } return; }
   },
   /* v58 장비 장착 이동(Y06): 상세 창의 장비 그림이 장착 칸까지 0.28초 날아가 끼워지고, 도착하면 칸이 튀며 불꽃(예전에는 창이 닫히자마자 칸에 들어가 있었다).
@@ -580,7 +615,7 @@ const UI = {
     const lab = S.stat === 'atk' ? '공격력' : '체력', bp = Meta.slotUpPlan(slot, god), bn = bp.to - bp.from;
     this.popup(`<div class="card-pop" style="${gradeVars(it.g)}"><div class="hd">${b.name}</div><button class="x" data-close>✕</button>${b.html}
       <div class="ip-up"><div class="row"><span>레벨 ${lv} / ${cap}</span><span style="color:#2a8c3a">다음 레벨 ${lab} +${S.perLv}</span></div>${maxed ? `<div class="row no">최대 레벨입니다</div>` : `<div class="row"><span class="${s.gold < c.gold ? 'no' : ''}"><img src="${uiIcon('cur_gold')}" alt=""> ${fmt(c.gold)}</span><span class="${s.scrolls[slot] < c.scroll ? 'no' : ''}"><img src="${uiIcon('cur_scroll')}" alt=""> ${s.scrolls[slot]} / ${c.scroll}</span></div>`}${maxed ? '' : `<div class="row bulk ${bn ? '' : 'off'}"><span>일괄 ${bn ? `<b>Lv.${bp.from} → Lv.${bp.to}</b>` : `<i>${bp.why}</i>`}</span>${bn ? `<span><img src="${uiIcon('cur_gold')}" alt=""> ${fmt(bp.gold)} <img src="${uiIcon('cur_scroll')}" alt=""> ${bp.scroll}</span>` : ''}</div>`}</div>
-      <div class="ip-acts up3"><button class="btn gray" id="ipOff">해제</button><button class="btn green" id="ipUp" ${Meta.canUpgrade(slot, god) ? '' : 'disabled'}>업그레이드</button><button class="btn gold" id="ipUpMax" ${bn ? '' : 'disabled'}><span>일괄 업그레이드</span>${bn ? `<small>+${bn}레벨</small>` : ''}</button></div></div>`);
+      <div class="ip-acts up3"><button class="btn gray" id="ipOff">해제</button><button class="btn green" id="ipUp" ${Meta.canUpgrade(slot, god) ? '' : `disabled ${this.upWhy(slot, god)}`}>업그레이드</button><button class="btn gold" id="ipUpMax" ${bn ? '' : 'disabled'}><span>일괄 업그레이드</span>${bn ? `<small>+${bn}레벨</small>` : ''}</button></div></div>`);
     $('ipOff').onclick = () => { Meta.unequip(slot, god); sfx.tap(); if (slot === 'weapon') this._swap = true; this.closePop(); this.render(); };
     $('ipUp').onclick = () => {
       const p0 = Meta.power(); if (!Meta.upgrade(slot, god)) { sfx.empty(); return; }
@@ -668,11 +703,11 @@ const UI = {
       if (r) { sfx.tap(); this.ratePop(r.dataset.rate); return; }
       if (t.closest('[data-rategod]')) { sfx.tap(); this.godRatePop(); return; }
       const pg = t.closest('[data-pullgod]');
-      if (pg) { const res = Meta.pullGod(+pg.dataset.pullgod, !!pg.dataset.free); if (!res) { sfx.empty(); this.lack(pg, 'gem'); this.toast('보석이 모자랍니다'); return; } this.reveal('god', res); return; }
-      const sh = t.closest('[data-shard]'); if (sh && !sh.disabled) { if (Meta.buyShards(sh.dataset.shard)) { sfx.buy(); this.render(); this.toast('조각 +' + SHARD_SHOP.n); } else { sfx.empty(); this.lack(sh, 'gem'); this.toast('보석이 모자랍니다'); } return; }
-      if (t.closest('#buyGold')) { const n = Meta.buyGold(); if (n) { sfx.buy(); this.render(); this.toast('골드 +' + fmt(n)); } else { sfx.empty(); if (Meta.goldLeft() > 0) this.lack(t.closest('#buyGold'), 'gem'); this.toast(Meta.goldLeft() > 0 ? '보석이 모자랍니다' : '오늘은 다 샀습니다'); } return; }
-      if (t.closest('#buyEn')) { if (s.gem >= ENERGY.buyGem) { s.gem -= ENERGY.buyGem; s.energy += ENERGY.buyN; Meta.save(); sfx.reward(); this.render(); } else { sfx.empty(); this.lack(t.closest('#buyEn'), 'gem'); this.toast('보석이 모자랍니다'); } return; }
-      if (p) { const res = Meta.pull(p.dataset.pull, +p.dataset.n, !!p.dataset.free); if (!res) { sfx.empty(); const C_ = CHESTS.find(x => x.id === p.dataset.pull); this.lack(p, C_ && C_.cur); this.toast(C_ && C_.cur === 'gold' ? '골드가 모자랍니다' : '보석이 모자랍니다'); return; } this.reveal(p.dataset.pull, res); }
+      if (pg) { const res = Meta.pullGod(+pg.dataset.pullgod, !!pg.dataset.free); if (!res) { sfx.empty(); this.lack(pg, 'gem'); this.toast('보석이 모자랍니다. 임무에서 받을 수 있습니다'); return; } this.reveal('god', res); return; }
+      const sh = t.closest('[data-shard]'); if (sh && !sh.disabled) { if (Meta.buyShards(sh.dataset.shard)) { sfx.buy(); this.render(); this.toast('조각 +' + SHARD_SHOP.n); } else { sfx.empty(); this.lack(sh, 'gem'); this.toast('보석이 모자랍니다. 임무에서 받을 수 있습니다'); } return; }
+      if (t.closest('#buyGold')) { const n = Meta.buyGold(); if (n) { sfx.buy(); this.render(); this.toast('골드 +' + fmt(n)); } else { sfx.empty(); if (Meta.goldLeft() > 0) this.lack(t.closest('#buyGold'), 'gem'); this.toast(Meta.goldLeft() > 0 ? '보석이 모자랍니다. 임무에서 받을 수 있습니다' : '오늘은 다 샀습니다'); } return; }
+      if (t.closest('#buyEn')) { if (s.gem >= ENERGY.buyGem) { s.gem -= ENERGY.buyGem; s.energy += ENERGY.buyN; Meta.save(); sfx.reward(); this.render(); } else { sfx.empty(); this.lack(t.closest('#buyEn'), 'gem'); this.toast('보석이 모자랍니다. 임무에서 받을 수 있습니다'); } return; }
+      if (p) { const res = Meta.pull(p.dataset.pull, +p.dataset.n, !!p.dataset.free); if (!res) { sfx.empty(); const C_ = CHESTS.find(x => x.id === p.dataset.pull); this.lack(p, C_ && C_.cur); this.toast(C_ && C_.cur === 'gold' ? '골드가 모자랍니다. 전투와 상점 골드 주머니에서 얻습니다' : '보석이 모자랍니다. 임무에서 받을 수 있습니다'); return; } this.reveal(p.dataset.pull, res); }
     };
   },
   godRatePop() {
@@ -768,9 +803,9 @@ const UI = {
     if (on !== 'quest') this.questMore(el, on); else setHTML(el, this.questTabs() + `<div class="scroll"><div class="list"><div class="h2 oL">오늘의 임무</div>${Q.filter(q => q.daily).map(row).join('')}<div class="h2 oL">업적</div>${Q.filter(q => !q.daily).map(row).join('')}</div></div>`);
     el.onclick = e => {
       const st = e.target.closest('[data-qs]'); if (st) { sfx.tap(); this.qsub = st.dataset.qs; this.r_quest(); return; }
-      const b = e.target.closest('[data-q]'); if (b && !b.disabled && Meta.questClaim(b.dataset.q)) { sfx.reward(); this.render(); return; }
-      const w = e.target.closest('[data-w]'); if (w && !w.disabled && Meta.weekClaim(w.dataset.w)) { sfx.reward(); this.render(); return; }
-      const m = e.target.closest('[data-m]'); if (m && !m.disabled && Meta.mailClaim(m.dataset.m)) { sfx.reward(); this.render(); return; }
+      const b = e.target.closest('[data-q]'); if (b && !b.disabled && Meta.questClaim(b.dataset.q)) { sfx.reward(); this.render(); this.doneIn($('screens'), `[data-q="${b.dataset.q}"]`); return; }
+      const w = e.target.closest('[data-w]'); if (w && !w.disabled && Meta.weekClaim(w.dataset.w)) { sfx.reward(); this.render(); this.doneIn($('screens'), `[data-w="${w.dataset.w}"]`); return; }
+      const m = e.target.closest('[data-m]'); if (m && !m.disabled && Meta.mailClaim(m.dataset.m)) { sfx.reward(); this.render(); this.doneIn($('screens'), `[data-m="${m.dataset.m}"]`); return; }
       if (e.target.closest('#atGo')) { const r = Meta.attendClaim(); if (!r) return; sfx.reward(); this.render(); const c = el.querySelectorAll('.at-c.got'); if (c.length) { const x = c[c.length - 1]; x.classList.add('pop'); sparkBurst(x, '#ffd34d', 14, 1); } if (r.item) this.toast(`${GRADES[r.item.g].name} 장비를 받았습니다`); }
     };
   },

@@ -495,6 +495,7 @@ function fxUpdate(dt) {
   g.fx = g.fx.filter(f => f.t < f.life);
   if (g.fx.length > FX_LOW_CAP && fxLow()) { let over = g.fx.length - FX_LOW_CAP; g.fx = g.fx.filter(f => over <= 0 || !FX_SMALL.has(f.type) || (over--, false)); }   // v68 N19 오래된 작은 입자부터 뺀다
   for (const m of g.popups) m.t += dt;
+  if (g.hudBump) g.hudBump = Math.max(0, g.hudBump - dt * 4);   // v78 F05 위쪽 파편 숫자 튐이 0.25초에 가라앉음
   g.popups = g.popups.filter(m => m.t < (m.dmg ? .6 : 1));
 }
 
@@ -544,8 +545,8 @@ function drawFx() {
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   for (const m of game.popups) {
     if (m.dmg) continue;
-    const k = m.t, fs = (m.big ? 17 : 12) * s;
-    ctx.font = `${fs}px ${FONT}`; ctx.lineJoin = 'round'; ctx.lineWidth = 3 * s; ctx.strokeStyle = 'rgba(10,14,28,.9)';
+    const k = m.t, fs = (m.big === 3 ? 26 : m.big === 2 ? 21 : m.big ? 17 : 12) * s;   // v78 big 2 = 보스 처치 '+받은 양'
+    ctx.font = `${fs}px ${FONT}`; ctx.lineJoin = 'round'; ctx.lineWidth = (m.big >= 2 ? 4.5 : 3) * s; ctx.strokeStyle = 'rgba(10,14,28,.9)';
     const x = clamp(wx(m.x), 80 * s, view.W - 80 * s), y = wy(m.y) - k * 28 * s;
     ctx.globalAlpha = k > .7 ? (1 - k) / .3 : 1;
     ctx.strokeText(m.text, x, y); ctx.fillStyle = m.col; ctx.fillText(m.text, x, y); ctx.globalAlpha = 1;

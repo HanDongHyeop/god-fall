@@ -467,7 +467,7 @@ function drawHUD() {
   if (!g.boss && !g.mode) { ctx.fillStyle = TH.bg; ctx.fillRect(pipX - pw / 2, pipY + 11 * s, pw, 4 * s); ctx.fillStyle = TH.gold; ctx.fillRect(pipX - pw / 2, pipY + 11 * s, pw * prog, 4 * s); }
   // 파편
   const gx = W - 28 * s; ctx.font = `${15 * s}px ${FONT}`; ctx.textAlign = 'right';
-  textOut(p.shards, gx, top + 9 * s, '#fff');
+  const hb = 1 + (g.hudBump || 0) * .35; if (hb > 1.001) { ctx.save(); ctx.translate(gx, top + 9 * s); ctx.scale(hb, hb); textOut(p.shards, 0, 0, '#fff'); ctx.restore(); } else textOut(p.shards, gx, top + 9 * s, '#fff');   // v78 F05 보스 파편 도착 튐
   const im = IMG.o_rose; if (ok(im)) { const h = 15 * s, w = h * im.naturalWidth / im.naturalHeight; ctx.drawImage(im, gx + 5 * s, top + 1.5 * s, w, h); }
   // 보스 체력
   if (g.boss && g.boss.barK > 0) {

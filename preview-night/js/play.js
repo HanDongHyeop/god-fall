@@ -131,7 +131,7 @@ function buildWave() {
   g.zone = boss || rest || g.mode ? null : window.__zone !== undefined ? window.__zone : ZONE_PLAN[chapterOf(w) % ZONE_PLAN.length];   // v41 구역 규칙(zones.js). 시험에서는 window.__zone으로 고정한다(null = 규칙 없음)
   const restKind = rest ? pickRestKind(R) : null;
   const sh = g.introRows || 0;   // 시작 낙하 수직굴 높이(칸)
-  g.enemies = []; g.jars = []; g.shards = []; g.bullets = []; g.fx = []; g.popups = []; g.decor = []; g.doors = []; g.ebul = []; g.decals = []; g.haz = []; g.later = []; g.cfx = []; g.dark = 0; g.darkT = 0;
+  g.enemies = []; g.jars = []; g.shards = []; g.bossLoot = null; g.hudBump = 0; g.bullets = []; g.fx = []; g.popups = []; g.decor = []; g.doors = []; g.ebul = []; g.decals = []; g.haz = []; g.later = []; g.cfx = []; g.dark = 0; g.darkT = 0;
   // 맨 아래 바닥은 조작 버튼에 가리지 않게 화면 위쪽으로 올린다(아래 pad칸은 땅)
   // 휴식 판은 짧다(황금 낙하만 길다). 바닥은 휴식 물건이 화면 안에 보이도록 보스방처럼 넓게 비운다
   const pad = 3, arenaRows = boss || rest ? Math.ceil(view.worldH / TILE) - pad : 0, rows = (mid ? 12 : rest ? (restKind === 'gold' ? 64 : 26) : Math.round(DIFF.rows(w) * (g.zone === 'water' ? ZONE.water.rows : 1))) + arenaRows + pad + sh, F = rows - 1 - pad; g.floorRow = F;
@@ -468,6 +468,10 @@ function heartTick(dt) {
 function gainShard(s) {
   const p = game.p;
   p.shards += s.v; game.shardTotal += s.v; p.sndChain = (p.sndT > 0 ? p.sndChain || 0 : 0) + s.v; p.sndT = .5; sfx.gem(p.sndChain);
+  const L = game.bossLoot; if (s.bl && L) {   // v78 흐름서 M-04 ⑥(F05): 보스 파편마다 위쪽 숫자 1.12배 톡, 마지막 파편 = 1.35배 + 머리 위 '+받은 양' + reward
+    L.v += s.v; L.n--; game.hudBump = Math.max(game.hudBump || 0, .35);
+    if (L.n <= 0) { game.bossLoot = null; game.hudBump = 1; popup(p.x, p.y - 40, '+' + L.v, '#ff8db4', 2); /* 검토(2026-12-14): 작고 연함 → 큰 글(2) · 진한 분홍 · 두꺼운 테 */  sfx.reward(); }
+  }
   if (has('cell') && p.ammo < p.maxAmmo) p.ammo++;
 }
 /* ───── 탄: 신마다 모양과 판정이 다르다 ───── */
