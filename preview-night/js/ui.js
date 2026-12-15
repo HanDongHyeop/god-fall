@@ -68,7 +68,7 @@ const UI = {
   },
   /* v77 흐름서 M-06 모자람(E7): 누른 단추가 좌우로 0.2초 떨리고(±6px · 0.32초), 모자란 재화 칸(energy · gold · gem)이 같은 박자로 떨리며 숫자가 0.5초 밝은 빨강. 소리 · 알림 글은 부르는 쪽 그대로 */
   lack(btn, key) {
-    const sh = el => { if (el && el.animate) el.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(6px)' }, { transform: 'translateX(-5px)' }, { transform: 'translateX(5px)' }, { transform: 'translateX(-2px)' }, { transform: 'translateX(0)' }], { duration: 320, easing: 'ease-out' }); };
+    const sh = el => { if (el && el.animate) el.animate([0, -7, 7, -7, 7, -6, 6, -3, 0].map(x => ({ transform: `translateX(${x}px)` })), { duration: 450, easing: 'ease-out' }); };   // F10(2026-12-16) 최종 채점 '폰에서 흔들림이 1~2프레임뿐' → ±6px 2번 반 0.32초 → ±7px 3번 0.45초(흐름서 M-21)
     sh(btn); if (btn && btn.classList) { btn.classList.remove('lack'); void btn.offsetWidth; btn.classList.add('lack'); clearTimeout(btn._lk); btn._lk = setTimeout(() => btn.classList.remove('lack'), 520); }   // 단추의 값(가격)도 0.5초 빨강
     const i = { energy: 0, gold: 1, gem: 2 }[key], chip = i === undefined ? null : ($('topbar') || document).querySelectorAll('.cur')[i];
     if (chip) { sh(chip); chip.classList.remove('lack', 'bump'); void chip.offsetWidth; chip.classList.add('lack'); clearTimeout(chip._lk); chip._lk = setTimeout(() => chip.classList.remove('lack'), 520); }
@@ -156,7 +156,7 @@ const UI = {
       if (lk && !o) { o = document.createElement('i'); o.className = 'nlock'; o.innerHTML = `<img src="${uiIcon('ico_lock')}" alt=""><b class="oL">챕터 ${UNLOCK[id].need + 1}</b>`; b.appendChild(o); } else if (!lk && o) o.remove();
     }
   },
-  lockNudge(el, id) { sfx.empty(); const lk = el.querySelector('.nlock > img'); if (lk && lk.animate) { try { lk.animate([{ rotate: '0deg', translate: '0 0', scale: '1' }, { rotate: '-22deg', translate: '0 3px', scale: '1.35', offset: .18 }, { rotate: '18deg', translate: '0 3px', scale: '1.35', offset: .42 }, { rotate: '-10deg', translate: '0 1px', scale: '1.2', offset: .68 }, { rotate: '0deg', translate: '0 0', scale: '1' }], { duration: 480, easing: 'ease-out' });   /* v79e 재검토: ±14°는 25px 자물쇠에서 확대해야 보임 → 1.35배로 커지며 ±22° */ } catch (_) {} } else { el.classList.remove('nudge'); void el.offsetWidth; el.classList.add('nudge'); } this.toast(Meta.featLockMsg(id)); },   /* v79 F09(흐름서 M-21): 잠긴 기능 = 자물쇠 그림만 위 고리를 축으로 덜컥(탭 · 단추는 제자리) */
+  lockNudge(el, id) { sfx.empty(); const lk = el.querySelector('.nlock > img'); if (lk && lk.animate) { try { const up = -Math.round(el.getBoundingClientRect().height * .6) + 'px'; lk.animate([{ rotate: '0deg', translate: '0 0', scale: '1' }, { rotate: '0deg', translate: `0 ${up}`, scale: '1.5', offset: .15 }, { rotate: '-22deg', translate: `0 ${up}`, scale: '1.5', offset: .3 }, { rotate: '18deg', translate: `0 ${up}`, scale: '1.5', offset: .48 }, { rotate: '-10deg', translate: `0 ${up}`, scale: '1.45', offset: .64 }, { rotate: '0deg', translate: `0 ${up}`, scale: '1.4', offset: .8 }, { rotate: '0deg', translate: '0 0', scale: '1' }], { duration: 620, easing: 'ease-out' });   /* F10(2026-12-16) 최종 채점 '폰에서 자물쇠가 손가락에 가림' → 탭 높이의 0.6배 위로 떠올라(1.5배) 덜컥 뒤 내려앉음(흐름서 M-21) */   /* v79e 재검토: ±14°는 25px 자물쇠에서 확대해야 보임 → 1.35배로 커지며 ±22° */ } catch (_) {} } else { el.classList.remove('nudge'); void el.offsetWidth; el.classList.add('nudge'); } this.toast(Meta.featLockMsg(id)); },   /* v79 F09(흐름서 M-21): 잠긴 기능 = 자물쇠 그림만 위 고리를 축으로 덜컥(탭 · 단추는 제자리) */
   /* v69 N13 자물쇠 깨기(0.75초): 흔들림 0.3초 → 두 조각으로 갈라져 날아감 + 금빛 고리 · 불꽃 → 그림이 색을 되찾으며 튄다. 끝나면 잠금 표시를 지운다 */
   breakLock(el, done) {
     const o = el.querySelector('.nlock'); if (!o) { if (done) done(); return; }
@@ -406,8 +406,8 @@ const UI = {
     const el = $('mResult'); el.classList.add('on'); el.classList.remove('skip'); el.classList.toggle('win', !!r.clear);
     // v51 결과 화면 연출: 제목(0초) → 숫자 칸(0.35초부터 0.1초 간격, 0.5초 동안 올라감) → 새 기록 도장 → 보상 칸(0.12초 간격) → 확인 단추
     const nTile = (rw.gold ? 1 : 0) + (rw.gem ? 1 : 0) + (rw.abyss ? 1 : 0) + rw.drops.length + Object.keys(rw.scrolls).length, tRw = rw.newBest ? 1.35 : 1.1, tT = tRw + .15 + Math.min(nTile, 12) * .12;
-    /* v79 F08(흐름서 M-05 'F08 박자표'): 첫 클리어 · 새 신 합류 줄은 보상 칸이 다 나온 뒤 0.15초에 도장처럼 찍힘(첫 클리어 → 0.3초 뒤 새 신). 확인 단추는 마지막 도장 + 0.35초 */
-    const tA = tT + .15, tB = rw.first ? tA + .3 : tA, tLast = rw.newGod ? tB : rw.first ? tA : 0, tOk = tLast ? tLast + .36 + .35 : tT + .25;
+    /* v79 F08(흐름서 M-05 'F08 박자표'): 첫 클리어 · 새 신 합류 줄은 보상 칸이 다 나온 뒤 0.15초에 도장처럼 찍힘(첫 클리어 → 0.3초 뒤 새 신). 확인 단추는 마지막 도장이 닿은 뒤(찍힘 시작 + 0.2초) 0.35초. F10(2026-12-16): 예전 식은 도장 길이 0.36초를 더해 닿은 뒤 0.51초(찍힘 시작 + 0.71초)였음 → 검토 '도장 + 0.7초, 흐름서 0.35초' */
+    const tA = tT + .15, tB = rw.first ? tA + .3 : tA, tLast = rw.newGod ? tB : rw.first ? tA : 0, tOk = tLast ? tLast + .2 + .35 : tT + .25;
     el.style.setProperty('--rw', tRw + 's'); el.style.setProperty('--ok', tOk + 's');
     el.innerHTML = `${r.clear ? '<div class="rs-rays"></div>' : ''}<div class="rs-t oL" style="color:${r.clear ? '#ffd24a' : '#ff6a78'}">${r.clear ? (isHard(r.chapter) ? `어려움 ${chapterInfo(r.chapter).no} 클리어!` : `챕터 ${r.chapter + 1} 클리어!`) : '심연에 떨어졌다'}</div>
       <div class="rs-g"><div><b class="oL" data-n="${Math.min(STAGES, rw.cleared)}" data-suf="/${STAGES}">${Math.min(STAGES, rw.cleared)}/${STAGES}</b>${rw.newBest ? '<i class="rs-new oL">새 기록!</i>' : ''}통과한 판</div><div><b class="oL" data-n="${r.kills}">${r.kills}</b>처치</div><div><b class="oL" data-n="${r.high || 0}" data-suf="번">${r.high || 0}번</b>신성 폭주</div></div>
