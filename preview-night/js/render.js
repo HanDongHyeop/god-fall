@@ -467,8 +467,11 @@ function drawHUD() {
   if (!g.boss && !g.mode) { ctx.fillStyle = TH.bg; ctx.fillRect(pipX - pw / 2, pipY + 11 * s, pw, 4 * s); ctx.fillStyle = TH.gold; ctx.fillRect(pipX - pw / 2, pipY + 11 * s, pw * prog, 4 * s); }
   // 파편
   const gx = W - 28 * s; ctx.font = `${15 * s}px ${FONT}`; ctx.textAlign = 'right';
-  const hb = 1 + (g.hudBump || 0) * .35; if (hb > 1.001) { ctx.save(); ctx.translate(gx, top + 9 * s); ctx.scale(hb, hb); textOut(p.shards, 0, 0, '#fff'); ctx.restore(); } else textOut(p.shards, gx, top + 9 * s, '#fff');   // v78 F05 보스 파편 도착 튐
-  const im = IMG.o_rose; if (ok(im)) { const h = 15 * s, w = h * im.naturalWidth / im.naturalHeight; ctx.drawImage(im, gx + 5 * s, top + 1.5 * s, w, h); }
+  const hb = 1 + (g.hudBump || 0) * .45, im = IMG.o_rose;   // v79 F09(흐름서 M-04 ⑥): 숫자 + 파편 그림을 한 덩어리로 키움(하나마다 1.27 · 마지막 1.45), 튀는 동안 숫자 금색
+  ctx.save(); if (hb > 1.001) { const cx = gx + 2.5 * s, cy = top + 9 * s; ctx.translate(cx, cy); ctx.scale(hb, hb); ctx.translate(-cx, -cy); }
+  textOut(p.shards, gx, top + 9 * s, (g.hudBump || 0) > .15 ? '#ffe27a' : '#fff');
+  if (ok(im)) { const h = 15 * s, w = h * im.naturalWidth / im.naturalHeight; ctx.drawImage(im, gx + 5 * s, top + 1.5 * s, w, h); }
+  ctx.restore();
   // 보스 체력
   if (g.boss && g.boss.barK > 0) {
     const b = g.boss, by = top + 26 * s, bw2 = W - 28 * s, x0 = 14 * s, F = (g.minis ? clamp(g.minis.reduce((a, m) => a + Math.max(0, m.hp), 0) / g.minis.reduce((a, m) => a + m.maxHp, 0), 0, 1) : clamp(b.hp / b.maxHp, 0, 1)) * b.barK;

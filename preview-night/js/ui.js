@@ -77,6 +77,8 @@ const UI = {
   /* v78 F04: 꺼진 강화 단추의 이유(M-21 data-why · data-next) */
   upWhy(slot, god) { const c = Meta.upgradeCost(slot, god), s = Meta.s; if (!Meta.equipped(slot, god)) return ''; if (Meta.levelOf(slot, god) >= Meta.lvCap(slot)) return 'data-why="최대 강화입니다"'; if (s.gold < c.gold) return `data-why="골드가 모자랍니다. 전투와 상점 골드 주머니에서 얻습니다" data-next="gold"`; if (s.scrolls[slot] < c.scroll) return `data-why="주문서가 모자랍니다. 상점 상자에서 얻습니다" data-next="scroll"`; return ''; },
   /* v78 F04(흐름서 M-06 모자람 뒤 다음 할 일): 0.35초 뒤 얻는 곳 아래 탭 아이콘이 두 번 숨 쉼(1.0 → 1.18배 × 2, 1.0초). 보석 = 임무, 에너지 · 골드 · 주문서 = 상점. 지금 탭 · 잠긴 탭이면 안 함 */
+  /* v78b: 아래 탭 아이콘 숨 쉼(n번, 지연 ms) — nextHint(F04) · 상자 확인 뒤 장비 탭(F07) 공통. 지금 탭 · 잠긴 탭이면 안 함 */
+  tabPing(tab, n = 1, delay = 0) { if (!tab || tab === this.tab) return; const b = document.querySelector(`#nav .nb[data-tab="${tab}"]`); if (!b || b.classList.contains('lock')) return; const im = b.querySelector('img'); if (!im || !im.animate) return; const up = { scale: '1.28', translate: '0 -5px', filter: 'brightness(1.45)' }, dn = { scale: '1', translate: '0 0', filter: 'brightness(1)' }, kf = [dn]; for (let i = 0; i < n; i++) kf.push(up, dn); try { im.animate(kf, { duration: 550 * n, delay, easing: 'ease-in-out' }); } catch (_) {} },
   nextHint(key) { const tab = { gem: 'quest', energy: 'shop', gold: 'shop', scroll: 'shop' }[key]; if (!tab || tab === this.tab) return; const b = document.querySelector(`#nav .nb[data-tab="${tab}"]`); if (!b || b.classList.contains('lock')) return; const im = b.querySelector('img'); if (im && im.animate) try { im.animate([{ scale: '1', translate: '0 0', filter: 'brightness(1)' }, { scale: '1.28', translate: '0 -5px', filter: 'brightness(1.45)' }, { scale: '1', translate: '0 0', filter: 'brightness(1)' }, { scale: '1.28', translate: '0 -5px', filter: 'brightness(1.45)' }, { scale: '1', translate: '0 0', filter: 'brightness(1)' }], { duration: 1100, delay: 350, easing: 'ease-in-out' }); /* 검토(2026-12-14): 1.18배는 '!' 다섯 개 사이에서 안 도드라짐 → 1.28배 + 5px 들림 + 밝게 */  } catch (_) {} },
   toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(this._tt); this._tt = setTimeout(() => el.classList.remove('on'), 1500); },
   /* v78 M-21 단추 누름(흐름서 09 M-21, 2026-12-13 밤): 판 밖 모든 단추 · 칸 · 카드가 같은 눌림.
@@ -95,7 +97,7 @@ const UI = {
       const hit = document.elementFromPoint(e.clientX, e.clientY), el = hit && hit.closest(SEL); if (!ok(el)) return;
       if (cur) back(false);
       if (el.disabled) {   // 꺼진 단추: 눌리는 척 대신 짧은 떨림 + 이유
-        anim(el, [{ translate: '0 0' }, { translate: '-4px 0' }, { translate: '4px 0' }, { translate: '-3px 0' }, { translate: '2px 0' }, { translate: '0 0' }], { duration: 260, easing: 'ease-out' });   // 검토(2026-12-14): ±3px는 폰에서 안 보임 → ±4px 0.26초(모자람 ±6px보다 작게)
+        { const f0 = getComputedStyle(el).filter, b0 = f0 && f0 !== 'none' ? f0 + ' ' : '', fb = k => ({ filter: b0 + 'brightness(' + k + ')' }); anim(el, [fb(1), { ...fb(.38), offset: .25 }, { ...fb(1), offset: .5 }, { ...fb(.5), offset: .75 }, fb(1)], { duration: 460, easing: 'ease-in-out' }); }   /* v79e 재검토: 0.55 · 0.7 · 0.36초는 얕고 한 번만 보임 → 0.38 · 0.5 · 0.46초 */   // v79 F09(흐름서 M-21 '세 가지 안 됨'): 꺼진 단추 = 움직이지 않고 어두워짐 두 번(모자람 = 좌우 흔듦, 잠긴 기능 = 자물쇠 덜컥과 몸짓으로 갈림)
         const nd = el.dataset.nudge && document.querySelector(el.dataset.nudge);   // 이유가 화면에 이미 쓰여 있으면 알림을 또 띄우지 않고 그 글을 흔들어 가리킨다(E14 알림 한 곳)
         if (nd && nd.animate) try { nd.animate([{ scale: '1', translate: '0 0' }, { scale: '1.1', translate: '-4px 0' }, { scale: '1.1', translate: '4px 0' }, { scale: '1.05', translate: '-2px 0' }, { scale: '1', translate: '0 0' }], { duration: 420, easing: 'ease-out' }); } catch (_) {}
         sfx.init(); sfx.empty(); if (el.dataset.why && !nd) this.toast(el.dataset.why); if (el.dataset.next) this.nextHint(el.dataset.next); return;
@@ -108,6 +110,16 @@ const UI = {
     document.addEventListener('pointercancel', () => back(false), true);
   },
   /* v78 M-21 '받기 → 완료': 다시 그린 뒤 새 '완료' 단추가 0.18초 흐린 0.85배 → 또렷한 1.0배로 자리 잡음 */
+  /* v79d 흐름서 M-03 ⑤: 결과 창의 가장 좋은 장비 그림 하나가 0.45초 동안 아래 장비 탭으로 날아감(작아지며 빨라짐). 닿는 시각(ms)을 돌려줌 — 장비가 없거나 · 지금 장비 탭 · 잠긴 탭이면 날지 않고 120 */
+  gearFly(box) {
+    const src = box && box.querySelector('.ga-it .it img, .ga-it img'), b = document.querySelector('#nav .nb[data-tab="gear"]'), st = $('stage');
+    if (!src || !b || this.tab === 'gear' || b.classList.contains('lock') || !st || !st.animate || !box.querySelector('.ga-it .it')) return 120;
+    const L = st.getBoundingClientRect(), a = src.getBoundingClientRect(), t = (b.querySelector('img') || b).getBoundingClientRect();
+    const c = document.createElement('img'); c.src = src.src; c.alt = ''; c.className = 'gear-fly'; c.style.cssText = `position:absolute;left:${a.left - L.left}px;top:${a.top - L.top}px;width:${a.width}px;height:${a.height}px;object-fit:contain;pointer-events:none;z-index:999`; st.appendChild(c);   /* v79e 재검토: z 80은 아래 탭 줄 뒤라 탭 130px 위에서 사라져 보였다 */
+    const dx = t.left + t.width / 2 - (a.left + a.width / 2), dy = t.top + t.height / 2 - (a.top + a.height / 2), k = Math.max(.2, t.width / Math.max(1, a.width));
+    try { const an = c.animate([{ translate: '0 0', scale: '1' }, { translate: '0 -12px', scale: '1.08', offset: .18, easing: 'cubic-bezier(.5, 0, .9, .5)' }, { translate: `${dx}px ${dy}px`, scale: String(k) }], { duration: 450, fill: 'forwards' }); an.onfinish = an.oncancel = () => c.remove(); } catch (_) { c.remove(); return 120; }
+    setTimeout(() => c.remove(), 900); return 430;
+  },
   doneIn(root, sel) { const b = root && root.querySelector(sel); if (b && b.animate) try { b.animate([{ opacity: .1, scale: '.6' }, { opacity: 1, scale: '1.15', offset: .55 }, { opacity: 1, scale: '1' }], { duration: 340, easing: 'ease-out' }); /* 검토(2026-12-14) 1점: 0.18초 · 0.85배는 안 읽힘 → 0.34초 · 0.6 → 1.15 → 1.0 */  } catch (_) {} },
   buildNav() {
     const items = [['shop', 'nav_shop', '상점'], ['gear', 'nav_gear', '장비'], ['battle', 'nav_battle', '전투'], ['quest', 'nav_quest', '임무'], ['talent', 'nav_talent', '재능']];
@@ -144,7 +156,7 @@ const UI = {
       if (lk && !o) { o = document.createElement('i'); o.className = 'nlock'; o.innerHTML = `<img src="${uiIcon('ico_lock')}" alt=""><b class="oL">챕터 ${UNLOCK[id].need + 1}</b>`; b.appendChild(o); } else if (!lk && o) o.remove();
     }
   },
-  lockNudge(el, id) { sfx.empty(); el.classList.remove('nudge'); void el.offsetWidth; el.classList.add('nudge'); this.toast(Meta.featLockMsg(id)); },
+  lockNudge(el, id) { sfx.empty(); const lk = el.querySelector('.nlock > img'); if (lk && lk.animate) { try { lk.animate([{ rotate: '0deg', translate: '0 0', scale: '1' }, { rotate: '-22deg', translate: '0 3px', scale: '1.35', offset: .18 }, { rotate: '18deg', translate: '0 3px', scale: '1.35', offset: .42 }, { rotate: '-10deg', translate: '0 1px', scale: '1.2', offset: .68 }, { rotate: '0deg', translate: '0 0', scale: '1' }], { duration: 480, easing: 'ease-out' });   /* v79e 재검토: ±14°는 25px 자물쇠에서 확대해야 보임 → 1.35배로 커지며 ±22° */ } catch (_) {} } else { el.classList.remove('nudge'); void el.offsetWidth; el.classList.add('nudge'); } this.toast(Meta.featLockMsg(id)); },   /* v79 F09(흐름서 M-21): 잠긴 기능 = 자물쇠 그림만 위 고리를 축으로 덜컥(탭 · 단추는 제자리) */
   /* v69 N13 자물쇠 깨기(0.75초): 흔들림 0.3초 → 두 조각으로 갈라져 날아감 + 금빛 고리 · 불꽃 → 그림이 색을 되찾으며 튄다. 끝나면 잠금 표시를 지운다 */
   breakLock(el, done) {
     const o = el.querySelector('.nlock'); if (!o) { if (done) done(); return; }
@@ -393,11 +405,13 @@ const UI = {
     const sc = Object.keys(rw.scrolls).map(k => `<div class="cu"><img src="${uiIcon('cur_scroll')}" alt=""><img class="mini" style="inset:auto;left:-6%;top:-6%;width:44%;height:44%" src="${uiIcon(k === 'weapon' ? 'w_' + Meta.s.god : k + '_a')}" alt=""><b class="oL">${rw.scrolls[k]}</b></div>`).join('');
     const el = $('mResult'); el.classList.add('on'); el.classList.remove('skip'); el.classList.toggle('win', !!r.clear);
     // v51 결과 화면 연출: 제목(0초) → 숫자 칸(0.35초부터 0.1초 간격, 0.5초 동안 올라감) → 새 기록 도장 → 보상 칸(0.12초 간격) → 확인 단추
-    const nTile = (rw.gold ? 1 : 0) + (rw.gem ? 1 : 0) + (rw.abyss ? 1 : 0) + rw.drops.length + Object.keys(rw.scrolls).length, tRw = rw.newBest ? 1.35 : 1.1, tOk = tRw + .15 + Math.min(nTile, 12) * .12 + .25;
+    const nTile = (rw.gold ? 1 : 0) + (rw.gem ? 1 : 0) + (rw.abyss ? 1 : 0) + rw.drops.length + Object.keys(rw.scrolls).length, tRw = rw.newBest ? 1.35 : 1.1, tT = tRw + .15 + Math.min(nTile, 12) * .12;
+    /* v79 F08(흐름서 M-05 'F08 박자표'): 첫 클리어 · 새 신 합류 줄은 보상 칸이 다 나온 뒤 0.15초에 도장처럼 찍힘(첫 클리어 → 0.3초 뒤 새 신). 확인 단추는 마지막 도장 + 0.35초 */
+    const tA = tT + .15, tB = rw.first ? tA + .3 : tA, tLast = rw.newGod ? tB : rw.first ? tA : 0, tOk = tLast ? tLast + .36 + .35 : tT + .25;
     el.style.setProperty('--rw', tRw + 's'); el.style.setProperty('--ok', tOk + 's');
     el.innerHTML = `${r.clear ? '<div class="rs-rays"></div>' : ''}<div class="rs-t oL" style="color:${r.clear ? '#ffd24a' : '#ff6a78'}">${r.clear ? (isHard(r.chapter) ? `어려움 ${chapterInfo(r.chapter).no} 클리어!` : `챕터 ${r.chapter + 1} 클리어!`) : '심연에 떨어졌다'}</div>
       <div class="rs-g"><div><b class="oL" data-n="${Math.min(STAGES, rw.cleared)}" data-suf="/${STAGES}">${Math.min(STAGES, rw.cleared)}/${STAGES}</b>${rw.newBest ? '<i class="rs-new oL">새 기록!</i>' : ''}통과한 판</div><div><b class="oL" data-n="${r.kills}">${r.kills}</b>처치</div><div><b class="oL" data-n="${r.high || 0}" data-suf="번">${r.high || 0}번</b>신성 폭주</div></div>
-      ${this.masteryRes(rw.mastery)}<div class="rs-r"><h4>획득 보상</h4>${rw.first ? `<div class="rs-note first oL">첫 클리어 보너스 · 보석 +${rw.firstGem || REWARD.gemFirstClear}</div>` : ''}${rw.newGod ? `<div class="rs-note first oL">새 신 ${GOD_BY[rw.newGod].name} 합류!</div>` : ''}<div class="rs-items">${rw.gold ? `<div class="cu"><img src="${uiIcon('cur_gold')}" alt=""><b class="oL">${fmt(rw.gold)}</b></div>` : '<div class="rs-note">받은 보상이 없습니다</div>'}${rw.gem ? `<div class="cu"><img src="${uiIcon('cur_gem')}" alt=""><b class="oL">${rw.gem}</b></div>` : ''}${rw.abyss ? `<div class="cu ab"><img src="${uiIcon('cur_abyss')}" alt=""><b class="oL">${rw.abyss}</b></div>` : ''}${items}${sc}</div>${!rw.cleared && !r.bosses ? '<div class="rs-note">웨이브를 통과해야 스크롤과 장비를 받습니다</div>' : ''}</div>
+      ${this.masteryRes(rw.mastery)}<div class="rs-r"><h4>획득 보상</h4>${rw.first ? `<div class="rs-note first st oL" style="--sd:${tA}s">첫 클리어 보너스 · 보석 +${rw.firstGem || REWARD.gemFirstClear}</div>` : ''}${rw.newGod ? `<div class="rs-note first st god oL" style="--sd:${tB}s"><img src="assets/god/${rw.newGod}/idle.png" alt="">새 신 ${GOD_BY[rw.newGod].name} 합류!</div>` : ''}<div class="rs-items">${rw.gold ? `<div class="cu"><img src="${uiIcon('cur_gold')}" alt=""><b class="oL">${fmt(rw.gold)}</b></div>` : '<div class="rs-note">받은 보상이 없습니다</div>'}${rw.gem ? `<div class="cu"><img src="${uiIcon('cur_gem')}" alt=""><b class="oL">${rw.gem}</b></div>` : ''}${rw.abyss ? `<div class="cu ab"><img src="${uiIcon('cur_abyss')}" alt=""><b class="oL">${rw.abyss}</b></div>` : ''}${items}${sc}</div>${!rw.cleared && !r.bosses ? '<div class="rs-note">웨이브를 통과해야 스크롤과 장비를 받습니다</div>' : ''}</div>
       <button class="btn gold" id="rsOk" style="width:calc(var(--u)*56)">확인</button>`;
     $('rsOk').onclick = () => { sfx.tap(); this.backToLobby(); };
     [...el.querySelectorAll('.rs-items > *')].forEach((t, i) => t.style.setProperty('--i', Math.min(i, 12)));
@@ -412,6 +426,8 @@ const UI = {
     if (rw.newBest) later(.95, () => { sfx.cardLock(2); vibrate(20); });
     if (rw.mastery && rw.mastery.gain) { later(tRw - .2, () => sfx.ping()); if (el.querySelector('.rs-m.lvup')) later(tRw + .5, () => { sfx.cardLock(1); vibrate(15); }); }   // v76 숙련 막대가 차고 · 단계가 오르면 도장
     for (let i = 0; i < Math.min(nTile, 12); i++) later(tRw + .15 + i * .12, () => sfx.ping());
+    if (rw.first) later(tA + .2, () => { sfx.cardLock(2); vibrate(20); });   /* v79 F08 도장이 닿는 순간 */
+    if (rw.newGod) later(tB + .2, () => { sfx.cardLock(3); vibrate(25); });
     if (!r.clear && nTile) later(tRw, () => sfx.reward());
     el.onclick = e => { if (e.target.closest('#rsOk') || el.classList.contains('skip')) return; el.classList.add('skip'); setNums(9); };   // 빈 곳을 누르면 연출을 건너뛰고 바로 끝 모습
   },
@@ -722,7 +738,7 @@ const UI = {
      에픽 = 두구두구(점점 세게 세 번 튀고 보라 빛이 새어 나옴), 전설 조각 = 금빛 햇살까지. 화면을 누르면 바로 결과로 넘어간다.
      결과 칸은 개수에 따라 1개 = 크게 가운데, 2~3개 = 한 줄, 4~6개 = 3칸씩, 그 이상 = 5칸씩. 좋은 것부터 앞에 둔다 */
   reveal(id, res) {
-    const C = id === 'god' ? GOD_CHEST : CHESTS.find(x => x.id === id), el = $('gacha'); el.classList.add('on');
+    const C = id === 'god' ? GOD_CHEST : CHESTS.find(x => x.id === id), el = $('gacha'); el._closing = null; el.style.opacity = ''; el.getAnimations().forEach(a => a.cancel()); el.classList.add('on');   /* v79e: 확인 뒤 닫히는 중이던 창을 새 상자가 이어받음 */
     const rankOf = r => r.type === 'item' ? Math.max(0, r.item.g - 1) : r.type === 'shard' ? { '희귀': 1, '영웅': 2, '전설': 3 }[GOD_BY[r.god].rank] - (id === 'god' ? 0 : 1) : -1;
     const best = Math.max(0, ...res.map(rankOf)), lv = best >= 3 ? 'lg' : best >= 2 ? 'ep' : best >= 1 ? 'rr' : 'nm';
     const col = { nm: '#ffffff', rr: GRADES[2].color, ep: GRADES[3].color, lg: '#ffc640' }[lv], dur = { nm: 760, rr: 980, ep: 2000, lg: 2500 }[lv];
@@ -758,10 +774,10 @@ const UI = {
         if (r.type === 'shard') return `<div class="ga-it ${k >= 2 ? 'g2' : ''}" style="--g:${GOD_BY[r.god].rankCol};${d}">${fx}<div class="sc" style="background:${GOD_BY[r.god].rankCol};overflow:hidden"><img style="inset:0;width:100%;height:auto" src="assets/god/${r.god}/big_bare.webp" alt=""><b class="oL">${r.n}</b></div>${tag}<span class="ga-nm">${GOD_BY[r.god].name} 조각</span></div>`;
         return `<div class="ga-it" style="${d}"><div class="sc"><img src="${uiIcon('cur_scroll')}" alt=""><img class="mini" src="${uiIcon(r.slot === 'weapon' ? 'w_' + Meta.s.god : r.slot + '_a')}" alt=""><b class="oL">${r.n}</b></div><span class="ga-nm">두루마리</span></div>`;
       }).join('');
-      el.innerHTML = `<div class="ga-flash lv-${lv}"></div><div class="ga-title oL">${lv === 'lg' ? '전설 획득!' : lv === 'ep' ? '에픽 획득!' : '획득!'}</div><div class="ga-grid ${lay}">${cells}</div><button class="btn gold" id="gaOk" style="width:calc(var(--u)*50);margin-top:calc(var(--u)*2)">확인</button>`;
+      el.innerHTML = `<div class="ga-flash lv-${lv}"></div><div class="ga-title oL">${lv === 'lg' ? '전설 획득!' : lv === 'ep' ? '에픽 획득!' : '획득!'}</div><div class="ga-grid ${lay}">${cells}</div><button class="btn gold" id="gaOk" style="width:calc(var(--u)*50);margin-top:calc(var(--u)*2);animation:gaOkIn .25s ${120 + (n - 1) * (n > 6 ? 55 : 110) + 250}ms both">확인</button>`;   /* v79d 검토(2026-12-15): 확인 단추가 번쩍 때 결과보다 먼저 보였음 → 마지막 칸 다음 */
       // 에픽 이상 칸은 나타나는 순간 불꽃이 튄다
       [...el.querySelectorAll('.ga-it.g2,.ga-it.g3')].forEach(c => this._gaT.push(setTimeout(() => { if (c.isConnected) sparkBurst(c, getComputedStyle(c).getPropertyValue('--g').trim() || '#fff', 16, 1.3); }, parseInt(c.style.animationDelay) + 180)));
-      $('gaOk').onclick = () => { sfx.tap(); this._gaT.forEach(clearTimeout); el.classList.remove('on'); this.render(); };
+      $('gaOk').onclick = () => { sfx.tap(); this._gaT.forEach(clearTimeout); const arr = this.gearFly(el), tok = el._closing = {}; const done = () => { if (el._closing !== tok) return; el._closing = null; el.classList.remove('on'); el.style.opacity = ''; };   /* 닫히는 0.15초 사이에 새 상자를 열면 그 창은 닫지 않는다(reveal · forgeReveal이 _closing을 비움) */ try { el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, easing: 'ease-in' }).onfinish = done; el.style.opacity = '0'; } catch (_) { done(); } setTimeout(() => { if (el.style.opacity === '0') done(); }, 400); this.render(); this.tabPing('gear', 1, arr); };   /* v78b F07 흐름서 M-03 ⑤ + v79d 검토(2026-12-15) 연결 1: 창 0.15초 흐려짐 · 받은 장비 그림이 장비 탭으로 날아가 닿는 순간 탭이 튐 */
     };
     this._gaT.push(setTimeout(show, Math.max(0, dur - 280)));   // 뚜껑 장면(0.28초)을 끝부분에 겹쳐 전체 시간은 그대로
     el.onclick = e => { if (!shown && !e.target.closest('#gaOk')) showRes(); };   // 누르면(두구두구 · 뚜껑 중 언제든) 바로 결과 — 예전처럼
@@ -771,7 +787,7 @@ const UI = {
      일괄 합성은 결과를 높은 등급부터 최대 10칸. 확인을 누르면 대장간으로 돌아간다 */
   forgeReveal(items) {
     if (!items || !items.length) return;
-    const el = $('gacha'), all = items.slice().sort((a, b) => b.g - a.g), shown = all.slice(0, 10), n = shown.length, best = all[0].g, k0 = Math.max(0, best - 1);
+    const el = $('gacha'), all = items.slice().sort((a, b) => b.g - a.g), shown = all.slice(0, 10), n = shown.length, best = all[0].g, k0 = Math.max(0, best - 1); el._closing = null; el.style.opacity = ''; el.getAnimations().forEach(a => a.cancel());   /* v79e 같은 이어받기 */
     const lv = k0 >= 3 ? 'lg' : k0 >= 2 ? 'ep' : k0 >= 1 ? 'rr' : 'nm', lay = n === 1 ? 'n1' : n <= 3 ? 'n3' : n <= 6 ? 'n6' : 'n10';
     el.style.setProperty('--gc', { nm: '#ffffff', rr: GRADES[2].color, ep: GRADES[3].color, lg: '#ffc640' }[lv]); el.classList.add('on'); el.onclick = null;
     (this._gaT || []).forEach(clearTimeout); this._gaT = [];

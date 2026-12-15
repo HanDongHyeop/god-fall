@@ -423,7 +423,7 @@ function paperBits(x, y, n = 2) {
   if (Math.random() < .3) game.fx.push({ type: 'spr', name: 'fx_seal', x, y, vx: (Math.random() - .5) * 120, vy: -110, g: 700, drag: 1, rot: 0, vr: 12, w: 6, t: 0, life: .34 });
 }
 // 그림 조각: 블록·항아리 그림을 그대로 잘라 날린다(같은 질감)
-function popup(x, y, text, col = '#fff', big = false) { game.popups.push({ x, y, text, col, t: 0, big }); }
+function popup(x, y, text, col = '#fff', big = false, icon = null, follow = 0) { game.popups.push({ x, y, text, col, t: 0, big, icon, follow }); }   // v79 icon = 글 왼쪽 그림(IMG 이름) · follow = 캐릭터 발에서 위로 몇 px(0 = 세계에 고정)
 function sparks(x, y, n, col, sp = 150, life = .35, r = 2.4) {
   n = fxN(n);
   for (let i = 0; i < n; i++) {
@@ -547,9 +547,15 @@ function drawFx() {
     if (m.dmg) continue;
     const k = m.t, fs = (m.big === 3 ? 26 : m.big === 2 ? 21 : m.big ? 17 : 12) * s;   // v78 big 2 = 보스 처치 '+받은 양'
     ctx.font = `${fs}px ${FONT}`; ctx.lineJoin = 'round'; ctx.lineWidth = (m.big >= 2 ? 4.5 : 3) * s; ctx.strokeStyle = 'rgba(10,14,28,.9)';
-    const x = clamp(wx(m.x), 80 * s, view.W - 80 * s), y = wy(m.y) - k * 28 * s;
+    if (m.follow && game.p) { m.x = game.p.x; m.y = game.p.y - m.follow; }   // v79e 재검토: '+받은 양' · 카드 이름이 카메라를 따라 쓸려 올라가 체력 막대 뒤로 숨던 것
+    const x = clamp(wx(m.x), 80 * s, view.W - 80 * s), y = Math.max(wy(m.y) - k * 28 * s, (m.big >= 2 ? 78 : 64) * s);
     ctx.globalAlpha = k > .7 ? (1 - k) / .3 : 1;
-    ctx.strokeText(m.text, x, y); ctx.fillStyle = m.col; ctx.fillText(m.text, x, y); ctx.globalAlpha = 1;
+    const im = m.icon && IMG[m.icon];
+    if (im && im.complete && im.naturalWidth) {   // v79 F09 흐름서 M-04 ⑥: 글 높이만큼의 그림을 글 왼쪽에 — 그림 + 글을 한 덩어리로 가운데
+      const ih = fs * 1.15, iw = ih * im.naturalWidth / im.naturalHeight, tw = ctx.measureText(m.text).width, gap = fs * .15, x0 = x - (iw + gap + tw) / 2;
+      ctx.drawImage(im, x0, y - ih / 2, iw, ih); const tx = x0 + iw + gap + tw / 2; ctx.strokeText(m.text, tx, y); ctx.fillStyle = m.col; ctx.fillText(m.text, tx, y);
+    } else { ctx.strokeText(m.text, x, y); ctx.fillStyle = m.col; ctx.fillText(m.text, x, y); }
+    ctx.globalAlpha = 1;
   }
 }
 

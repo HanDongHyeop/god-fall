@@ -469,8 +469,8 @@ function gainShard(s) {
   const p = game.p;
   p.shards += s.v; game.shardTotal += s.v; p.sndChain = (p.sndT > 0 ? p.sndChain || 0 : 0) + s.v; p.sndT = .5; sfx.gem(p.sndChain);
   const L = game.bossLoot; if (s.bl && L) {   // v78 흐름서 M-04 ⑥(F05): 보스 파편마다 위쪽 숫자 1.12배 톡, 마지막 파편 = 1.35배 + 머리 위 '+받은 양' + reward
-    L.v += s.v; L.n--; game.hudBump = Math.max(game.hudBump || 0, .35);
-    if (L.n <= 0) { game.bossLoot = null; game.hudBump = 1; popup(p.x, p.y - 40, '+' + L.v, '#ff8db4', 2); /* 검토(2026-12-14): 작고 연함 → 큰 글(2) · 진한 분홍 · 두꺼운 테 */  sfx.reward(); }
+    L.v += s.v; L.n--; game.hudBump = Math.max(game.hudBump || 0, .6);   /* v79 F09: 하나마다 1.27배(위쪽 칸 1 + 0.6 × 0.45) */
+    if (L.n <= 0) { game.bossLoot = null; game.hudBump = 1; popup(p.x, p.y - 40, '+' + L.v, '#ff8db4', 2, 'o_rose', 40);   /* v79 F09: 위쪽 칸과 같은 파편 그림을 글 왼쪽에 */ /* 검토(2026-12-14): 작고 연함 → 큰 글(2) · 진한 분홍 · 두꺼운 테 */  sfx.reward(); }
   }
   if (has('cell') && p.ammo < p.maxAmmo) p.ammo++;
 }

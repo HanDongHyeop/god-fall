@@ -281,6 +281,7 @@ function chooseCard(i) {
   const c = modal.list[i]; sfx.card();
   [...$('cards').children].forEach((b, k) => b.classList.add(k === i ? 'picked' : 'drop'));
   sparkBurst($('cards').children[i], TIER[c.tier].hi, 16 + TIER_RANK[c.tier] * 4, 1.2 + TIER_RANK[c.tier] * .2);
+  cardToHero($('cards').children[i]);   /* v78b F07 흐름서 M-02 ⑤: 고른 카드가 캐릭터 몸으로 날아 들어감 */
   $('mCard').classList.add('leaving');
   setTimeout(() => {
     modal.picked = false; clearCardTimers(); $('mCard').className = 'modal';
@@ -288,8 +289,20 @@ function chooseCard(i) {
     applyCard(c);
     const after = modal.after; modal.after = null;
     if (after) after(c); else nextWave();
-    const p = game.p; popup(p.x, p.y - 44, c.name, TIER[c.tier].hi, true); cardFx(c); if (c.tier === '전설') legendFx(c);
+    const p = game.p; popup(p.x, p.y - 44, c.name, TIER[c.tier].hi, 2, null, 44);   /* v79d 검토(2026-12-15) 또렷함 1: 17px · 얇은 테 → 21px · 굵은 테 */ cardFx(c); if (c.tier === '전설') legendFx(c);
   }, 620);
+}
+/* v78b F07(흐름서 M-02 ⑤ 연결): 0~0.25초는 지금처럼 위로 뜨며 1.1배(.picked), 0.25~0.62초 캐릭터 몸 쪽으로 날아가며 0.18배 · 투명도 0.85 → 0.62초 닿는 순간 cardFx 빛기둥.
+   CSS 'scale' · 'translate' 속성만 움직인다(.picked의 transform과 겹치지 않음). 캐릭터가 없으면 지금처럼 위로 사라짐 */
+function cardToHero(el) {
+  const p = game.p, cv = $('c'); if (!el || !el.animate || !p || !cv) return;
+  const R = el.getBoundingClientRect(), C = cv.getBoundingClientRect(), dx = C.left + wx(p.x) - (R.left + R.width / 2), dy = C.top + wy(p.y - 6) - (R.top + R.height / 2);
+  el.classList.add('fly');
+  try {
+    const a = el.animate([{ translate: '0 0', scale: '1', opacity: 1 }, { translate: '0 0', scale: '1', opacity: 1, offset: .4, easing: 'cubic-bezier(.45, 0, .8, .6)' }, { translate: `${dx}px ${dy}px`, scale: '.18', opacity: .85 }], { duration: 620, fill: 'forwards' });
+    /* v79 2026-12-15: 브라우저가 바쁘면 애니메이션이 한두 프레임 늦게 시작해, 0.62초 타이머로 창이 닫힐 때 카드가 몸까지 약 20% 남기고 사라졌다 → 시작 시각을 지금으로 맞춰 닿는 순간과 빛기둥을 맞춘다 */
+    if (document.timeline && document.timeline.currentTime != null) a.startTime = document.timeline.currentTime;
+  } catch (_) {}
 }
 /* 카드를 얻은 순간: 몸에서 빛기둥과 고리. 등급이 높을수록 조금씩 크다(더 높은 등급을 위해 여유를 남긴다) */
 const TIER_RANK = { '일반': 0, '희귀': 1, '영웅': 2, '전설': 3 };
