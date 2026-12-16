@@ -370,7 +370,9 @@ const BOSSES = [
 const HIGH = { combo: 5, dur: 8, blink: 3, beat: .17 };
 /* 샛길 문: 웨이브마다 최대 1개, 보스 웨이브에는 없다. 파편이 모인 뒤 만나도록 웨이브 뒤쪽에 둔다.
    mini = 문이 함정(중간 보스)일 확률. 겉모습은 보통 문과 같다 */
-const DOOR = { chance: .8, from: .6, to: .88, mini: .16 };   // 2026-11-06 함정 10% → 16%
+const DOOR = { chance: .8, from: .6, to: .88, mini: .16 };
+/* v81 N10 갈림 포탈(디버그 '갈림 포탈'을 켰을 때만, 흐름서 M-24) — 임시값, 오너 확인 필요. at = 갈림이 생기는 판(챕터 안 번호), x = 두 포탈 자리(화면 폭 비율), eliteHp = 정예 판 괴물 체력 배율, rooms = 오른쪽 포탈에 나올 샛길 방 */
+const FORK = { at: [1, 2, 4], x: [.28, .72], eliteHp: 1.3, rooms: ['shop', 'treasure', 'altar', 'spring'], img: { elite: 'trap', shop: 'shop', treasure: 'treasure', altar: 'altar', spring: 'spring', wheel: 'treasure', nymph: 'spring' } };   // 2026-11-06 함정 10% → 16%
 /* 중간 보스: 그 챕터 보스의 작은 판. 움직임은 진짜 보스와 같은 속도, 공격은 약하다.
    power = 피해 배율, tempo = 공격 박자 배율(예고·탄속·대기), hp = 진짜 보스 체력 대비, minShots = 최소 몇 발을 맞혀야 잡히는지 */
 const MINI = { power: .4, tempo: .55, hp: .55, minShots: 24,

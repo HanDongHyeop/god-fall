@@ -4,9 +4,9 @@
 (() => {
   const KEY = 'gf_debug', stage = document.getElementById('stage');
   if (window.GF_RELEASE_MODE || window.GF_SHOW_DEBUG === false) { const b = document.getElementById('gfDebugBtn'); if (b) b.hidden = true; return; }   // v68 N02 출시 모습이면 디버그를 만들지 않는다
-  let god = false, again = 0, eel = false, combo = '', read = '', line = '';
-  try { const d = JSON.parse(localStorage.getItem(KEY) || '{}'); god = !!d.god; eel = !!d.eel; combo = d.combo === 'endless' ? 'endless' : ''; read = READ_MODES.includes(d.read) ? d.read : ''; line = ['max', 'off'].includes(d.line) ? d.line : ''; } catch (e) {}
-  const keep = () => { try { localStorage.setItem(KEY, JSON.stringify({ god, eel, combo, read, line })); } catch (e) {} };
+  let god = false, again = 0, eel = false, combo = '', read = '', line = '', fork = '';
+  try { const d = JSON.parse(localStorage.getItem(KEY) || '{}'); god = !!d.god; eel = !!d.eel; combo = d.combo === 'endless' ? 'endless' : ''; read = READ_MODES.includes(d.read) ? d.read : ''; line = ['max', 'off'].includes(d.line) ? d.line : ''; fork = d.fork === 'on' ? 'on' : ''; } catch (e) {}
+  const keep = () => { try { localStorage.setItem(KEY, JSON.stringify({ god, eel, combo, read, line, fork })); } catch (e) {} };
   const setGod = v => { god = v; game.god = v; keep(); btn.classList.toggle('god', v); btn.textContent = v ? '무적 ON' : '디버그'; };
   /* v43 뱀장어(심연의 장어) 모드 열기 · 잠그기: 조건(챕터 3 클리어) 없이 [도전]에서 바로 해 볼 수 있게. 저장은 건드리지 않고 이 기기의 디버그 기억에만 둔다 → 잠그면 원래 조건대로 */
   const setEel = v => { eel = v; window.__dbgMode = { eel: v }; keep(); };
@@ -17,6 +17,8 @@
   // v73 카드 계열 강화(묶음 2) 손맛 확인: '' = 실제(키운 만큼) · 'max' = 지금 신의 주 계열을 꼭대기로 미리 보기 · 'off' = 끄기. 저장은 안 건드린다
   const LINE_NAME = { '': '실제(키운 만큼)', max: '최대 미리 보기', off: '끄기' };
   const setLine = v => { line = ['max', 'off'].includes(v) ? v : ''; window.__lineDbg = line; keep(); };
+  // v81 N10 갈림 포탈 + 무피격 보너스(흐름서 M-24): '' = 지금(포탈 하나) · 'on' = 전투 판 끝 포탈 둘 중 골라 다음 판을 정함. 이 기기의 디버그 기억에만 남는다(기본 꺼짐)
+  const setFork = v => { fork = v === 'on' ? 'on' : ''; window.__fork = fork; keep(); };
 
   const btn = document.createElement('button'); btn.id = 'dbgBtn'; btn.setAttribute('aria-label', '디버그');
   const panel = document.createElement('div'); panel.id = 'dbg';
@@ -73,6 +75,7 @@
       <h5>콤보 규칙 비교(A/B) · 지금: ${combo ? '끝없이' : '지금 규칙'}</h5><div class="dr">${b('combo:', '지금 규칙', combo ? '' : 'on')}${b('combo:endless', '끝없이', combo ? 'on' : '')}</div><div style="font-size:.82em;line-height:1.5;opacity:.85">지금 규칙 = 5번 밟으면 신성 폭주, 폭주 중에는 세지 않음<br>끝없이 = 땅에 닿을 때까지 계속 셈 · 5콤보를 더 채울 때마다 폭주 시간 다시 가득 · 착지하면 콤보만큼 파편(15콤보부터 체력도)</div>
       <h5>카드 계열 강화(묶음 2) · 지금: ${LINE_NAME[line]}</h5><div class="dr">${['', 'max', 'off'].map(m => b('line:' + m, LINE_NAME[m], line === m ? 'on' : '')).join('')}</div><div style="font-size:.82em;line-height:1.5;opacity:.85">최대 미리 보기 = 저장은 그대로, 지금 출전한 신의 카드 계열을 신 Lv.4 + 전용 무기 SS + 신화 장비만큼(예: 제우스 번개 카드 더 잘 나옴 +100% · 피해 +38%). 다음 판부터 적용</div>
       <h5>신 숙련(묶음 3) · ${GOD_BY[s.god].name} 숙련 ${Meta.mastery(s.god).lv}${Meta.mastery(s.god).star ? ` · 별 ${Meta.mastery(s.god).star}` : ''} · ${Meta.godInfo(s.god).mp || 0}점</h5><div class="dr">${[1, 2, 5, 10, 15, 20].map(n => b('mlv:' + n, '숙련 ' + n, Meta.mastery(s.god).lv === n ? 'on' : '')).join('')}${b('mlv:+', '+1단계')}${b('mlv:star', '별 +1')}</div><div style="font-size:.82em;line-height:1.5;opacity:.85">지금 출전한 신의 숙련 점수를 그 단계 시작점으로 바꿉니다(저장이 바뀝니다). 신 탭 숙련 칸 · 결과 막대 · 카드 계열 강화가 그 단계대로 보입니다.</div>
+      <h5>갈림 포탈 + 무피격 보너스(N10) · 지금: ${fork ? '켜짐' : '꺼짐(포탈 하나)'}</h5><div class="dr">${b('fork:', '끄기(지금 규칙)', fork ? '' : 'on')}${b('fork:on', '켜기', fork ? 'on' : '')}</div><div style="font-size:.82em;line-height:1.5;opacity:.85">켜면 챕터의 1 · 2 · 4번째 판 끝에 포탈이 둘 — 정예(단단한 적 · 끝에 좋은 카드) 또는 샛길 방 하나, 휴식 앞이면 룰렛 또는 샘. 중간 보스를 안 맞고 잡으면 카드 한 장 더. 다음 판부터 적용.</div>
       <h5>판 읽기 쉽게 비교(A/B) · 지금: ${READ_NAME[read]}</h5><div class="dr">${READ_MODES.map(m => b('read:' + m, READ_NAME[m], read === m ? 'on' : '')).join('')}</div><div style="font-size:.82em;line-height:1.5;opacity:.85">한 번에 한 가지씩 더해진다: 윤곽 = 모든 괴물 둘레에 흰 빛 → 가시 빨강 = 밟으면 다치는 괴물(가시 · 거머리 · 그림자 등)만 붉은 빛 → 배경 어둡게 = 뒤 배경만 한 단계 어둡게(괴물 · 발판은 그대로)</div>
       <h5>도전 모드</h5><div class="dr"><span>뱀장어(심연의 장어) · ${eel ? '디버그로 열림(횟수 제한 없음)' : Meta.clearedN() >= MODES.eel.open ? '원래 조건으로 열려 있음' : `잠김(챕터 ${MODES.eel.open} 클리어 필요)`}</span>${eel ? b('eel:0', '뱀장어 모드 잠그기', 'no') : b('eel:1', '뱀장어 모드 열기', 'on')}</div>
       <div class="dr">${b('modewk', '도전 주간 점수 +200')}</div>
@@ -98,6 +101,7 @@
     if (k === 'tutLobby') { s.ftue = { stage: 1, high: 0, tips: {} }; Meta.save(); close(); if (inRun()) UI.backToLobby(); else UI.ftueLobby(); return; }
     if (k === 'tutOff') { delete s.ftue; Guide.stop(); }
     if (k === 'god') setGod(!god);
+    else if (k === 'fork') { setFork(x || ''); say(fork ? '갈림 포탈 켜짐 — 다음 판부터' : '갈림 포탈 꺼짐(포탈 하나)'); }
     else if (k === 'combo') { setCombo(x || ''); say(combo ? '콤보 규칙: 끝없이(땅에 닿을 때까지 계속 셈)' : '콤보 규칙: 지금 규칙으로 돌아왔습니다'); }
     else if (k === 'read') { setRead(x || ''); say('판 읽기 쉽게: ' + READ_NAME[read]); }
     else if (k === 'mlv') { const g = s.gods[s.god], m = Meta.mastery(s.god); if (g) { g.mp = x === '+' ? Meta.masteryAt(Math.min(Meta.masteryMaxLv(), m.lv + 1)) + (m.max ? (m.star + 1) * MASTERY_STAR : 0) : x === 'star' ? Meta.masteryAt(Meta.masteryMaxLv()) + (m.max ? m.star + 1 : 1) * MASTERY_STAR : Meta.masteryAt(+x); Meta.save(); if (inRun()) runStats(); } say(`${GOD_BY[s.god].name} 숙련 ${Meta.mastery(s.god).lv}`); }
@@ -132,6 +136,6 @@
   }
   btn.onclick = () => { sfx.tap(); open(); };
   panel.onclick = e => { const t = e.target.closest('[data-a]'); if (t && !t.disabled) { sfx.tap(); act(t.dataset.a); } };
-  setGod(god); setEel(eel); setCombo(combo); setRead(read); setLine(line);
-  window.GF.debug = { open, close, act, setGod, setEel, setCombo, setRead };
+  setGod(god); setEel(eel); setCombo(combo); setRead(read); setLine(line); setFork(fork);
+  window.GF.debug = { open, close, act, setGod, setEel, setCombo, setRead, setFork };
 })();

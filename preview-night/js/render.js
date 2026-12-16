@@ -91,15 +91,33 @@ function drawDoors() {
 }
 const BIOME_DOOR = () => game.biome.door;
 function drawPortal() {
-  const po = game.portal; if (!po) return;
+  const g = game;
+  if (g.portal) drawPortalAt(g.portal);
+  if (g.forks) for (const f of g.forks) { if (f.gone) f.k = Math.max(0, f.k - 1 / 60 / .25); drawPortalAt(f, FORK.img[f.kind]); if (!f.gone && !g.room) drawForkLabel(f); }   // v81 N10 갈림 포탈(흐름서 M-24)
+}
+function drawPortalAt(po, roomImg) {
   const s = view.s, x = wx(po.x), y = wy(po.y), r = po.r * s * 1.12 * (po.k === undefined ? 1 : po.k);
   if (y < -100 || y > view.H + 100 || r <= 0) return;
-  const inn = IMG.o_portal_in, ring = IMG.o_portal_ring;
+  const inn = IMG.o_portal_in, ring = IMG.o_portal_ring, rim = roomImg && IMG['room_' + roomImg];
   const glow = ctx.createRadialGradient(x, y, r * .5, x, y, r * 1.5);
   glow.addColorStop(0, `rgba(190,240,255,${.5 + Math.sin(game.t * 4) * .12})`); glow.addColorStop(1, 'rgba(190,240,255,0)');
   ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(x, y, r * 1.5, 0, 7); ctx.fill();
-  if (ok(inn)) { ctx.save(); ctx.translate(x, y); ctx.rotate(game.t * 1.6); ctx.drawImage(inn, -r, -r, r * 2, r * 2); ctx.restore(); }
+  if (ok(rim)) {   // v81 N10 포탈 안에 다음 판에서 만날 방 그림(샛길 방 배경 — 바닥 근처 물건이 보이게 아래쪽을 잘라 원 안에)
+    const sd = rim.naturalWidth * .8, sx = (rim.naturalWidth - sd) / 2, sy = Math.min(rim.naturalHeight - sd, rim.naturalHeight * .62 - sd / 2);   // 방 그림의 가운데 물건(좌판 · 수정 · 여신상 · 샘 · 함정 입)이 원 안에 차게
+    ctx.save(); ctx.beginPath(); ctx.arc(x, y, r * .96, 0, 7); ctx.clip(); ctx.drawImage(rim, sx, sy, sd, sd, x - r, y - r, r * 2, r * 2); ctx.restore();
+    if (ok(inn)) { ctx.save(); ctx.globalAlpha = .18; ctx.translate(x, y); ctx.rotate(game.t * 1.6); ctx.drawImage(inn, -r, -r, r * 2, r * 2); ctx.restore(); }
+  } else if (ok(inn)) { ctx.save(); ctx.translate(x, y); ctx.rotate(game.t * 1.6); ctx.drawImage(inn, -r, -r, r * 2, r * 2); ctx.restore(); }
   if (ok(ring)) { const k = r * 2 / ring.naturalHeight, rw = ring.naturalWidth * k; ctx.drawImage(ring, x - rw / 2, y - r, rw, r * 2); }
+}
+/* v81 N10 갈림 포탈 이름 말풍선: 샛길 문 말풍선(drawDoors)과 같은 부품 · 같은 크기 */
+function drawForkLabel(f) {
+  const s = view.s, g = game, x = wx(f.x), bob = Math.sin(g.t * 4 + f.x) * 2 * s, by = wy(f.y) - f.r * s * 1.12 - 24 * s + bob, lab = forkLabel(f.kind), sub = forkSub(f.kind);
+  if (by < -40 || by > view.H + 40) return;
+  ctx.font = `${13 * s}px ${FONT}`; const w1 = ctx.measureText(lab).width; ctx.font = `${11 * s}px ${FONT}`; const tw = Math.max(w1, ctx.measureText(sub).width) + 16 * s;
+  ctx.fillStyle = 'rgba(12,12,26,.88)'; rr(x - tw / 2, by - 15 * s, tw, 32 * s, 7 * s); ctx.fill();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = `${13 * s}px ${FONT}`; ctx.fillStyle = f.kind === 'elite' ? '#ffb4a6' : BIOME_DOOR(); ctx.fillText(lab, x, by - 5 * s);
+  ctx.font = `${11 * s}px ${FONT}`; ctx.fillStyle = '#ffe27a'; ctx.fillText(sub, x, by + 9 * s);
 }
 function drawJar(j) {
   const s = view.s, im = bimg('o_jar'), y = wy(j.y); if (!ok(im) || y < -60 || y > view.H + 60) return;
@@ -338,6 +356,7 @@ function drawHero() {
   const cy = -24 * s; ctx.translate(0, cy);
   ctx.rotate(p.tilt + (p.spin > 0 && !p.onGround ? (1 - p.spin) * Math.PI * 2 * (p.face > 0 ? 1 : -1) : 0));
   ctx.translate(0, -cy);
+  if (p.suck) { ctx.translate(0, cy); ctx.rotate(p.suck * 2.4); ctx.scale(1 - p.suck * .8, 1 - p.suck * .8); ctx.translate(0, -cy); ctx.globalAlpha = 1 - p.suck * .55; }   // v81 N10 갈림 포탈로 빨려 들어감(흐름서 M-24 ②)
   const breath = name === 'idle' ? Math.sin(p.breath * 3) * .014 : 0, fx = Math.abs(p.flip) < .4 ? .4 * (p.flip < 0 ? -1 : 1) : p.flip;
   ctx.scale((1 + p.squash * .6) * fx, (1 - p.squash * .6) * (1 + breath));
   const gy = p.onGround && name !== 'idle' ? M.pivy - fr.bottom : 0, dx = -M.pivx * k, dy = (-M.pivy + gy) * k, dw = M.cw * k, dh = M.ch * k;
