@@ -75,10 +75,12 @@
       <h5>신 숙련(묶음 3) · ${GOD_BY[s.god].name} 숙련 ${Meta.mastery(s.god).lv}${Meta.mastery(s.god).star ? ` · 별 ${Meta.mastery(s.god).star}` : ''} · ${Meta.godInfo(s.god).mp || 0}점</h5><div class="dr">${[1, 2, 5, 10, 15, 20].map(n => b('mlv:' + n, '숙련 ' + n, Meta.mastery(s.god).lv === n ? 'on' : '')).join('')}${b('mlv:+', '+1단계')}${b('mlv:star', '별 +1')}</div><div style="font-size:.82em;line-height:1.5;opacity:.85">지금 출전한 신의 숙련 점수를 그 단계 시작점으로 바꿉니다(저장이 바뀝니다). 신 탭 숙련 칸 · 결과 막대 · 카드 계열 강화가 그 단계대로 보입니다.</div>
       <h5>판 읽기 쉽게 비교(A/B) · 지금: ${READ_NAME[read]}</h5><div class="dr">${READ_MODES.map(m => b('read:' + m, READ_NAME[m], read === m ? 'on' : '')).join('')}</div><div style="font-size:.82em;line-height:1.5;opacity:.85">한 번에 한 가지씩 더해진다: 윤곽 = 모든 괴물 둘레에 흰 빛 → 가시 빨강 = 밟으면 다치는 괴물(가시 · 거머리 · 그림자 등)만 붉은 빛 → 배경 어둡게 = 뒤 배경만 한 단계 어둡게(괴물 · 발판은 그대로)</div>
       <h5>도전 모드</h5><div class="dr"><span>뱀장어(심연의 장어) · ${eel ? '디버그로 열림(횟수 제한 없음)' : Meta.clearedN() >= MODES.eel.open ? '원래 조건으로 열려 있음' : `잠김(챕터 ${MODES.eel.open} 클리어 필요)`}</span>${eel ? b('eel:0', '뱀장어 모드 잠그기', 'no') : b('eel:1', '뱀장어 모드 열기', 'on')}</div>
+      <div class="dr">${b('modewk', '도전 주간 점수 +200')}</div>
       <h5>재화</h5><div class="dr">${b('gold+', '골드 +10만')}${b('gem+', '보석 +1만')}${b('en', '에너지 채우기')}${b('sc+', '스크롤 전부 +100')}${b('cur0', '재화 전부 0', 'no')}</div>
       <h5>캐릭터</h5>${gods}
       <h5>장비 레벨 (칸마다)</h5>${slots}<div class="dr">${b('slAll', '전부 Lv.1로', 'no')}</div>
       <h5>장비 지급</h5><div class="dr">${GRADES.map((G, i) => b('give:' + i, G.name + ' 6칸')).join('')}</div>
+      <h5>새싹 7일 임무(v80, 새 계정만 자동)</h5><div class="dr">${b('begOn', '지금 저장에서 시작')}${b('begDay', '하루 앞으로')}${b('begOff', '끄기', 'no')}</div>
       <h5>튜토리얼</h5><div class="dr">${b('tut', '튜토리얼 처음부터')}${b('tutLobby', '로비 안내부터')}${b('tutOff', '안내 끄기', 'no')}${b('unlDemo', '기능 열림 장면 보기')}</div>
       <h5>초기화</h5><div class="dr">${b('wipe', again ? '한 번 더 누르면 지웁니다' : '저장 전체 초기화', 'no')}</div></div>`;
   }
@@ -89,6 +91,9 @@
     if (k === 'mini') { startMiniAt(+x); return; }
     // v38 첫 플레이 흐름 다시 보기
     if (k === 'tut') { s.ftue = { stage: 0, high: 0, tips: {} }; Meta.save(); for (const id of ['mResult', 'mPause', 'mCont', 'mCard']) { const el = document.getElementById(id); if (el) el.classList.remove('on'); } resume = null; panel.classList.remove('on'); document.getElementById('lobby').classList.remove('on'); sfx.init(); if (s.god !== 'hermes') Meta.selectGod('hermes'); startTutorial({ chapter: 0 }); return; }
+    if (k === 'begOn') { Meta.begStart(); close(); UI.qsub = 'begin'; UI.go('quest'); return; }   // v80 N13 새싹 7일 임무 미리 보기
+    if (k === 'begDay') { if (!s.beg) Meta.begStart(); s.beg.start--; s.beg.days = (s.beg.days || 0) + 1; Meta.save(); close(); UI.qsub = 'begin'; UI.go('quest'); return; }
+    if (k === 'begOff') { delete s.beg; Meta.save(); close(); UI.qsub = 'quest'; UI.render(); return; }
     if (k === 'unlDemo') { s.unl = { on: 1 }; Meta.save(); close(); if (inRun()) UI.backToLobby(); else { UI.go('battle'); UI.unlockFlow(); } return; }   // v69 N13 지금 저장에 '새 계정 열림 순서'를 켜서 깬 챕터만큼 열림 장면을 본다(이미 깬 사람은 재능 → 대장간 차례로)
     if (k === 'tutLobby') { s.ftue = { stage: 1, high: 0, tips: {} }; Meta.save(); close(); if (inRun()) UI.backToLobby(); else UI.ftueLobby(); return; }
     if (k === 'tutOff') { delete s.ftue; Guide.stop(); }
@@ -98,6 +103,7 @@
     else if (k === 'mlv') { const g = s.gods[s.god], m = Meta.mastery(s.god); if (g) { g.mp = x === '+' ? Meta.masteryAt(Math.min(Meta.masteryMaxLv(), m.lv + 1)) + (m.max ? (m.star + 1) * MASTERY_STAR : 0) : x === 'star' ? Meta.masteryAt(Meta.masteryMaxLv()) + (m.max ? m.star + 1 : 1) * MASTERY_STAR : Meta.masteryAt(+x); Meta.save(); if (inRun()) runStats(); } say(`${GOD_BY[s.god].name} 숙련 ${Meta.mastery(s.god).lv}`); }
     else if (k === 'line') { setLine(x || ''); if (inRun()) runStats(); say('카드 계열 강화: ' + LINE_NAME[line]); }
     else if (k === 'eel') { setEel(x === '1'); say(eel ? '뱀장어 모드를 열었습니다: 전투 탭의 [도전]에서 시작' : '뱀장어 모드를 원래 조건으로 되돌렸습니다'); }
+    else if (k === 'modewk') { for (const id of ['seal', 'eel']) modeState(id).wk.pts += 200; say('두 도전 모드에 주간 점수 +200'); }
     else if (k === 'next') { if (game.isBossWave && game.boss) game.boss = null; game.room = null; game.saved = null; game.minis = null; document.getElementById('mPause').classList.remove('on'); resume = null; panel.classList.remove('on'); nextWave(); return; }
     else if (k === 'kill') { setGod(false); panel.classList.remove('on'); resume = null; game.state = 'play'; game.hitStop = 0; game.p.hp = 0; gameOver(); return; }
     else if (k === 'chOpen') s.cleared = Array(CHAPTERS).fill(true);   // v43 어려움 6개까지

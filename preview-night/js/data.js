@@ -239,6 +239,27 @@ const WEEKLY = [
   { id: 'w_high', name: '이번 주 신성 폭주 10번', key: 'high', need: 10, gem: 25, gold: 400 },
 ];
 /* 우편함: 소식 · 선물 통로. 여기 한 줄을 더하면 모든 사람에게 한 번씩 온다(id는 다시 쓰지 않는다). rw가 없으면 소식만 */
+/* v80 N13 초보자 7일 임무 '새싹'(호흡-노출 · 하루: 첫 일주일 동안 무엇을 할지 늘 보이게). 새 계정만(첫 플레이 흐름을 탄 계정 = Meta.s.beg). 흐름서 M-22.
+   ★목표 · 보상 · 이정표는 전부 임시값 — 오너 확인 필요. 여기 한 곳만 바꾸면 된다. 하루 = 출석과 같은 기준(빠진 날이 있어도 날짜가 지나면 열림).
+   key: days = 새싹 기간에 접속한 날 수 · stages = 통과한 판 · chest = 상자에서 받은 장비 수 · up = 장비 강화 횟수 · clear = 깬 챕터 수 · boss = 보스 처치 · talent = 재능 올린 횟수 · high = 신성 폭주 · kills = 처치
+   rw: gold · gem · scroll(무작위 칸 두루마리) · gear(장비 1개의 등급 번호, 2 = 희귀 · 3 = 에픽) */
+const BEGIN = {
+  days: [
+    [{ key: 'days', need: 1, name: '첫 접속', rw: { gold: 300 } }, { key: 'stages', need: 3, name: '판 3번 통과', rw: { scroll: 3 } }, { key: 'chest', need: 1, name: '상자 1번 열기', rw: { gem: 20 } }],
+    [{ key: 'days', need: 2, name: '2일 접속', rw: { gold: 300 } }, { key: 'up', need: 3, name: '장비 강화 3번', rw: { scroll: 3 } }, { key: 'clear', need: 1, name: '챕터 1 클리어', rw: { gem: 30 } }],
+    [{ key: 'days', need: 3, name: '3일 접속', rw: { gold: 400 } }, { key: 'boss', need: 3, name: '보스 3체 처치', rw: { gem: 30 } }, { key: 'talent', need: 1, name: '재능 1번 올리기', rw: { scroll: 4 } }],
+    [{ key: 'days', need: 4, name: '4일 접속', rw: { gold: 400 } }, { key: 'up', need: 10, name: '장비 강화 10번', rw: { scroll: 4 } }, { key: 'chest', need: 5, name: '상자에서 장비 5개 받기', rw: { gem: 30 } }],
+    [{ key: 'days', need: 5, name: '5일 접속', rw: { gold: 500 } }, { key: 'clear', need: 2, name: '챕터 2 클리어', rw: { gem: 40 } }, { key: 'high', need: 10, name: '신성 폭주 10번', rw: { scroll: 5 } }],
+    [{ key: 'days', need: 6, name: '6일 접속', rw: { gold: 500 } }, { key: 'up', need: 20, name: '장비 강화 20번', rw: { scroll: 5 } }, { key: 'kills', need: 1500, name: '괴물 1500마리 처치', rw: { gem: 40 } }],
+    [{ key: 'days', need: 7, name: '7일 접속', rw: { gold: 600 } }, { key: 'clear', need: 3, name: '챕터 3 클리어', rw: { gem: 50 } }, { key: 'chest', need: 10, name: '상자에서 장비 10개 받기', rw: { scroll: 6 } }],
+  ],
+  ms: [{ n: 7, icon: 'chest_silver', rw: { gem: 100 } }, { n: 14, icon: 'chest_obsidian', rw: { gold: 2000, gear: 2 } }, { n: 21, icon: 'chest_prism', rw: { gem: 200, gear: 3 } }],
+};
+/* N14 도전 주간 보상. ★임시값 · 오너 확인 필요. 상자 단계는 도전 보상 기준. */
+const MODE_WEEK = {
+  seal: { need: [150, 400, 800, 1500, 2500], rw: [{ gold: 600, gem: 20 }, { gold: 1000, gem: 30 }, { gold: 1500, scroll: 6 }, { gold: 2000, gem: 50 }, { gem: 100, gear: 3 }], icon: ['chest_silver', 'chest_silver', 'chest_obsidian', 'chest_obsidian', 'chest_prism'] },
+  eel: { need: [50, 150, 300, 500, 800], rw: [{ gold: 600, gem: 20 }, { gold: 1000, gem: 30 }, { gold: 1500, scroll: 6 }, { gold: 2000, gem: 50 }, { gem: 100, gear: 3 }], icon: ['chest_silver', 'chest_silver', 'chest_obsidian', 'chest_obsidian', 'chest_prism'] },
+};
 const MAILS = [{ id: 'm70_open', title: '우편함이 생겼어요', body: '앞으로 선물과 소식을 이곳으로 보내 드릴게요. 작은 선물을 넣어 두었어요!', rw: { gold: 200 } }];
 /* v69 N13 기능 열림 순서(호흡-노출 시점): 첫 플레이 흐름을 탄 새 계정만 기능을 하나씩 연다. need = 보스를 깨야 하는 챕터(0 = 챕터 1).
    예전 저장 · 자동 시험 계정은 처음부터 다 열려 있다(Meta.s.unl이 없음). 열릴 때 로비에서 자물쇠가 깨지는 장면 + 안내 한 번(ui.js unlockFlow) */

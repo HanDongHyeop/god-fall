@@ -136,6 +136,7 @@ const Meta = {
     if (!this.canUpgrade(slot, god)) return false;
     const c = this.upgradeCost(slot, god), s = this.s; s.gold -= c.gold; s.scrolls[slot] -= c.scroll;
     if (slot === 'weapon') { const id = god || s.god, l = this.weaponLvOf(id) + 1; s.weaponLv[id] = l; if (id === s.god) s.slotLv.weapon = l; } else s.slotLv[slot]++;
+    this.begAdd({ up: 1 });   // v80 N13 새싹 임무
     this.save(); return true;
   },
   /* 무기는 그 무기의 주인 신에게 끼운다. 신이 없으면 낄 수 없다 */
@@ -284,6 +285,7 @@ const Meta = {
         s.scrolls[sl] += n; out.push({ type: 'scroll', slot: sl, n });
       }
     }
+    this.begAdd({ chest: out.length });   // v80 N13 새싹 임무
     this.save(); return out;
   },
   /* 환채석 상자의 이번 회차 신: FEATURE_DAYS일마다 순서대로 바뀐다. left = 남은 밀리초 */
@@ -386,7 +388,7 @@ const Meta = {
   talentUp(id) {
     const T_ = TALENTS.find(t => t.id === id), l = this.s.talent[id] || 0;
     if (l >= T_.max) return false; const c = T_.cost(l); if (this.s.gold < c) return false;
-    this.s.gold -= c; this.s.talent[id] = l + 1; this.save(); return true;
+    this.s.gold -= c; this.s.talent[id] = l + 1; this.begAdd({ talent: 1 }); this.save(); return true;
   },
   /* 임무 */
   quests() {
@@ -414,7 +416,7 @@ const Meta = {
     const q = this.quests().find(x => x.id === id); if (!q || q.cur < q.need || this.questClaimed(q)) return false;
     (q.daily ? this.s.quest : this.s.total).claimed[id] = true; this.s.gem += q.gem; this.s.gold += q.gold; this.save(); return true;
   },
-  questBadge() { return this.quests().some(q => q.cur >= q.need && !this.questClaimed(q)) || this.attendReady() || this.weekBadge() || this.mailBadge(); },
+  questBadge() { return this.quests().some(q => q.cur >= q.need && !this.questClaimed(q)) || this.attendReady() || this.weekBadge() || this.mailBadge() || this.begBadge(); },
   /* v70 N05 주간 임무: s.week = { id(주 번호), days, lastDay, stages, kills, bosses, high, claimed }. 월요일에 새로 센다 */
   weekTick(now = Date.now()) {
     const s = this.s, d = Math.floor(now / 864e5), id = Math.floor((d + 3) / 7);
@@ -439,6 +441,23 @@ const Meta = {
   mails() { const got = this.s.mail || {}; return MAILS.map(m => ({ ...m, got: !!got[m.id] })); },
   mailClaim(id) { const m = this.mails().find(x => x.id === id); if (!m || m.got) return null; const r = m.rw ? this.giveReward(m.rw) : {}; this.s.mail = { ...(this.s.mail || {}), [id]: 1 }; this.save(); return r; },
   mailBadge() { return this.mails().some(m => !m.got); },
+  /* v80 N13 초보자 7일 임무 '새싹'(흐름서 M-22, 숫자 data.js BEGIN). s.beg = { start: 시작한 날, d: 마지막으로 센 날, days: 접속한 날 수, stages · chest · up · boss · talent · high · kills: 시작 뒤 센 값, got: { '날-번호': 1 }, ms: { 이정표 번호: 1 } }.
+     s.beg가 없으면 꺼짐(예전 저장 · 자동 시험 계정). 이정표 3개를 다 받으면 끝(임무 탭의 [새싹] 칸이 사라짐). 날짜는 출석과 같은 기준, 시계를 되돌려도 센 날은 줄지 않는다 */
+  begStart(now = Date.now()) { this.s.beg = { start: Math.floor(now / 864e5), d: 0, days: 0, got: {}, ms: {} }; this.begTick(now); this.save(); },
+  begOn() { const b = this.s.beg; return !!b && !BEGIN.ms.every((_, i) => b.ms && b.ms[i]); },
+  begTick(now = Date.now()) { const b = this.s.beg, d = Math.floor(now / 864e5); if (b && d > (b.d || 0)) { b.d = d; b.days = (b.days || 0) + 1; } },
+  begAdd(o) { const b = this.s.beg; if (!b || !this.begOn()) return; for (const k in o) b[k] = (b[k] || 0) + (o[k] || 0); },
+  begOpen(now = Date.now()) { const b = this.s.beg; return b ? Math.max(1, Math.min(BEGIN.days.length, Math.floor(now / 864e5) - b.start + 1)) : 0; },   // 지금 열린 날 수(1~7)
+  begCur(key) { return key === 'clear' ? this.clearedN() : (this.s.beg[key] || 0); },
+  begList(now = Date.now()) {
+    this.begTick(now); const b = this.s.beg, open = this.begOpen(now);
+    return BEGIN.days.map((L, d) => L.map((q, i) => { const id = d + '-' + i, c = this.begCur(q.key); return { ...q, id, day: d, open: d < open, cur: Math.min(c, q.need), done: c >= q.need, got: !!b.got[id] }; }));
+  },
+  begGotN() { return Object.keys((this.s.beg || {}).got || {}).length; },
+  begClaim(id, now = Date.now()) { const q = this.begList(now).flat().find(x => x.id === id); if (!q || !q.open || !q.done || q.got) return null; this.s.beg.got[id] = 1; const r = this.giveReward(q.rw); this.save(); return r; },
+  begMsReady(i) { const b = this.s.beg, M = BEGIN.ms[i]; return !!b && !!M && !b.ms[i] && this.begGotN() >= M.n; },
+  begMsClaim(i) { if (!this.begMsReady(i)) return null; this.s.beg.ms[i] = 1; const r = this.giveReward(BEGIN.ms[i].rw); this.save(); return r; },
+  begBadge(now = Date.now()) { if (!this.begOn()) return false; return this.begList(now).flat().some(q => q.open && q.done && !q.got) || BEGIN.ms.some((_, i) => this.begMsReady(i)); },
   /* 판 시작·끝 */
   canStart() { return this.s.energy >= 5 && !!this.weaponOf(this.s.god); },
   spendEnergy() { const s = this.s; if (s.energy >= 30) s.energyAt = Date.now(); s.energy -= 5; this.save(); },
@@ -472,6 +491,7 @@ const Meta = {
     if (r.bosses) s.energy += ENERGY.clearBack;
     // 시작하자마자 포기한 판은 임무·기록에 넣지 않는다
     if (done) q.runs++;
+    this.begAdd({ stages: R.cleared, kills: r.kills, boss: r.bosses, high: r.high || 0 });   // v80 N13 새싹 임무
     this.weekTick(); const wk = s.week; wk.stages += R.cleared; wk.kills += r.kills; wk.bosses += r.bosses; wk.high += r.high || 0;   // v70 N05 주간 임무
     q.kills += r.kills; q.bosses += r.bosses; q.combo = Math.max(q.combo, r.combo || 0); q.high = Math.max(q.high || 0, r.high || 0);
     t.runs++; t.kills += r.kills; t.bosses += r.bosses; if (done) t.bestWave = Math.max(t.bestWave, r.wave); t.bestCombo = Math.max(t.bestCombo, r.combo || 0); t.bestHigh = Math.max(t.bestHigh || 0, r.high || 0); t.highN = (t.highN || 0) + (r.high || 0);
@@ -506,11 +526,12 @@ const Meta = {
   /* v69 N12 로비 '오늘 할 일': 오늘 남은 것(받을 임무 보상 · 남은 하루 임무 · 무료 상자 · 도전 횟수 · 공물). n = 지금 할 수 있는 것 수 */
   todayList(now = Date.now()) {
     const s = this.s, L = [], qs = this.quests(), daily = qs.filter(q => q.daily), claim = qs.filter(q => q.cur >= q.need && !this.questClaimed(q)).length, doneD = daily.filter(q => q.cur >= q.need).length;
+    if (this.begOn()) { const bb = this.begBadge(now), all = this.begList(now).flat(), op = all.filter(q => q.open && !q.got); L.push({ id: 'begin', icon: 'nav_quest', name: '새싹 임무', act: bb, txt: bb ? '받을 보상이 있어요' : op.length ? `${this.begOpen(now)}일째 · 남은 임무 ${op.length}개` : '내일 새 임무가 열려요', go: 'begin', done: !bb && !op.length }); }   // v80 N13
     L.push({ id: 'quest', icon: 'nav_quest', name: '임무', act: claim > 0, txt: claim > 0 ? `받을 보상 ${claim}개` : doneD < daily.length ? `하루 임무 ${doneD} / ${daily.length}` : '오늘 하루 임무 끝!', go: 'quest', done: !claim && doneD >= daily.length });
     const at = this.attendState(now); L.push({ id: 'attend', icon: 'cur_gem', name: '출석', act: at.can, txt: at.can ? `${at.next + 1}일째 보상 받기` : `오늘 받음 · ${at.got} / ${ATTEND.length}일`, go: 'attend', done: !at.can });
     const free = CHESTS.filter(C => C.free), ready = free.filter(C => ((s.chest[C.id] || {}).freeAt || 0) <= now), nextAt = Math.min(...free.map(C => (s.chest[C.id] || {}).freeAt || 0));
     L.push({ id: 'chest', icon: 'chest_obsidian', name: '무료 상자', act: ready.length > 0, txt: ready.length ? `지금 열 수 있음 ${ready.length}개` : `다음 무료까지 ${fmtLeft(nextAt - now)}`, go: 'shop' });
-    if (typeof modeOpen === 'function' && (modeOpen('seal') || modeOpen('eel'))) { const left = (modeOpen('seal') ? modeLeft('seal') : 0) + (modeOpen('eel') ? modeLeft('eel') : 0); L.push({ id: 'modes', icon: 'ico_skull', name: '도전', act: left > 0, txt: left ? `오늘 남은 횟수 ${left}번` : '오늘 횟수를 다 썼어요', go: 'modes', done: !left }); }
+    if (typeof modeOpen === 'function' && (modeOpen('seal') || modeOpen('eel'))) { const left = (modeOpen('seal') ? modeLeft('seal') : 0) + (modeOpen('eel') ? modeLeft('eel') : 0), boxes = (modeOpen('seal') ? modeWeekReady('seal') : 0) + (modeOpen('eel') ? modeWeekReady('eel') : 0); L.push({ id: 'modes', icon: 'ico_skull', name: '도전', act: left > 0 || boxes > 0, txt: boxes ? `받을 상자 ${boxes}개` : left ? `오늘 남은 횟수 ${left}번` : '오늘 횟수를 다 썼어요', go: 'modes', done: !left && !boxes }); }
     const ist = this.idleState(now); if (ist) L.push({ id: 'idle', icon: 'chest_open', name: '신전의 공물', act: ist.ready, txt: ist.full ? '가득 찼어요! 받으세요' : ist.ready ? `${fmtLeft(ist.ms)} 쌓임` : `조금만 기다리면 쌓여요`, go: 'idle' });
     return { list: L, n: L.filter(x => x.act).length };
   },
