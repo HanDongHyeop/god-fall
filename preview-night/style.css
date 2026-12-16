@@ -1123,6 +1123,10 @@ img { display: block; -webkit-user-drag: none; }
 #stage .bg-d.off { opacity: .42; }
 #stage .bg-d small { font-size: calc(var(--u) * 3); color: var(--i1); line-height: 1; }
 #stage .qrow.bg-off { opacity: .75; }
+#stage .rw-tip { position: absolute; z-index: 80; display: flex; align-items: center; gap: calc(var(--u) * 1.6); padding: calc(var(--u) * 1.4) calc(var(--u) * 2.4); border-radius: calc(var(--u) * 1.4); background: var(--i1); box-shadow: inset 0 0 0 calc(var(--u) * .4) var(--ac), 0 calc(var(--u) * .8) calc(var(--u) * 3) #000b; color: var(--prT); font-size: calc(var(--u) * 3.6); white-space: nowrap; pointer-events: none; text-shadow: none; }   /* 채점 '받을 때 알림과 같은 모양 · 어두운 창 위 대비 약함' → 밝은 양피지 바탕(받기 알림 = 어두운 판과 구분) */
+#stage .rw-tip b { font-weight: 400; color: #7a3d08; display: flex; flex-direction: column; line-height: 1.1; } #stage .rw-tip b small { font-size: .78em; color: #b3261e; }
+#stage .rw-tip span { display: flex; align-items: center; gap: calc(var(--u) * .5); }
+#stage .rw-tip img { width: calc(var(--u) * 6); height: calc(var(--u) * 6); object-fit: contain; }   /* v80 F12 상자 안 보상 말풍선(알림 판 #toast와 같은 바탕 · 테) */
 #stage .bg-dg ~ .qrow .btn { min-height: calc(var(--u) * 10); }   /* 디자인 점검 '받기 35px — 36px 미만' → 손가락 크기 */
 #mResult .mw-result .rs-note small { font-size: .62em; margin-left: .4em; color: var(--i1); }
 #stage #mResult .mw-next { font-size: calc(var(--u) * 3.4); margin-top: calc(var(--u) * 1.2); }
