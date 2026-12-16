@@ -71,7 +71,7 @@ function startRun(opt = {}) {
   p.gemMul = 1 + st.shardPct; p.reviveUsed = false; p.lastStand = !!st.lastStand; p.olive = false; p.shots = 0; p.feastN = 0;
   g.wave = opt.wave || (1 + g.chapter * STAGES); g.startWave = g.wave; g.clear = false; g.cards = new Set(); g.cardList = []; g.choiceBonus = 0; g.kills = 0; g.maxCombo = 0; g.highN = 0; g.shardTotal = 0; g.bosses = 0;
   g.seed = window.__seed || ((Date.now() % 100000) | 0);
-  g.contN = 0; g.timeScale = 1; g.overT = 0; g.fade = 0; g.room = null; g.saved = null; g.boss = null; g.decals = []; g.ebul = []; g.vign = 0; g.whiteout = 0; g.orbits = 0; g.cine = 0; g.banner = null; g.forkNext = null; g.forks = null; g.fk = null; g.midHit = false;
+  g.contN = 0; g.timeScale = 1; g.overT = 0; g.fade = 0; g.room = null; g.saved = null; g.boss = null; g.decals = []; g.ebul = []; g.vign = 0; g.whiteout = 0; g.orbits = 0; g.cine = 0; g.banner = null; g.forkNext = null; g.forks = null; g.fk = null; g.midHit = false; g.bonusWait = null;
   g.hudHp = p.hp;
   g.minis = null; g.hpFlash = 0; g.tut = false; g.pity = { hero: 0, legend: 0 }; g.petS = null; g.zone = null; g.torches = []; g.mode = opt.mode || null; g.eel = null; g.seal = null; g.runLv = 0;   // v42 도전 모드(modes.js)
   g.xp = 0; g.xpNeed = 0; g.lvPend = 0; g.hearts = []; g.themeLast = false;
@@ -133,7 +133,7 @@ function buildWave() {
   const g = game, w = g.wave, R = g.rand = rng(g.seed + w * 7919), mid = isMidWave(w), boss = isBossWave(w) || mid, rest = isRestWave(w), L = g.lv = dlv(w); g.lvM = Math.min(L, MOVE_L_CAP);
   g.biome = biomeOf(w); loadBiomeArt(g.biome); g.isBossWave = boss; g.isMidWave = mid; g.midStage = null; g.boss = null; g.minis = null; g.bossDone = false; g.rest = null; g.deep = chapterOf(w) >= BIOMES.length;
   g.zone = boss || rest || g.mode ? null : window.__zone !== undefined ? window.__zone : ZONE_PLAN[chapterOf(w) % ZONE_PLAN.length];   // v41 구역 규칙(zones.js). 시험에서는 window.__zone으로 고정한다(null = 규칙 없음)
-  g.fk = g.forkNext || null; g.forkNext = null; g.forks = null; g.forkPick = null; if (g.p) g.p.suck = 0;   // v81 N10 앞 판 갈림 포탈에서 고른 것(다음 판 내용만 바꿈, 판 차례는 그대로)
+  g.fk = g.forkNext || null; g.forkNext = null; g.forks = null; g.forkPick = null; g.bonusWait = null; if (g.p) g.p.suck = 0;   // v81 N10 앞 판 갈림 포탈에서 고른 것(다음 판 내용만 바꿈, 판 차례는 그대로)
   let restKind = rest ? pickRestKind(R) : null; if (rest && (g.fk === 'wheel' || g.fk === 'nymph')) restKind = g.fk;
   const sh = g.introRows || 0;   // 시작 낙하 수직굴 높이(칸)
   g.enemies = []; g.jars = []; g.shards = []; g.bossLoot = null; g.hudBump = 0; g.bullets = []; g.fx = []; g.popups = []; g.decor = []; g.doors = []; g.ebul = []; g.decals = []; g.haz = []; g.later = []; g.cfx = []; g.dark = 0; g.darkT = 0;
@@ -440,9 +440,16 @@ function huntFull() {
   popup(p.x, p.y - 50, '빛나는 선물!', '#ffd98a', true); sfx.reward && sfx.reward();
 }
 /* v62 판 끝 카드 창(다운웰처럼 판 사이에서 고른다). 고르면 다음 판으로(openCards 기본 동작) */
+/* v81 N10 무피격 보너스(흐름서 M-24): 전리품 카드를 고른 뒤 판을 '카드 중'으로 붙잡고 게임 시간으로 기다린다 — 0.38초(카드 빛기둥이 지난 뒤) '무피격! 한 장 더' 글 → 1.1초 둘째 창.
+   실제 시간 타이머(setTimeout)는 쓰지 않는다: 시뮬레이터처럼 한 번에 도는 루프에서는 울리지 않아 판이 멈춘다(2026-12-17 측정에서 찾음) */
+function bonusWaitTick(dt) {
+  const g = game, w = g.bonusWait; w.t += dt; fxUpdate(dt);   // 기다리는 동안만 효과를 흘려 카드 빛기둥이 지나가게(멈춘 빛기둥이 글을 가렸음)
+  if (!w.said && w.t >= .38 && g.p) { w.said = true; popup(g.p.x, g.p.y - 96, '무피격! 한 장 더', '#ffe27a', 2, null, 96); sfx.reward(); }
+  if (w.t >= 1.1) { g.bonusWait = null; openCards(true, { title: '무피격 보너스!', sub: '한 대도 안 맞고 잡아 한 장 더!' }); }
+}
 function stageGift(mid) {
   const g = game; g.runLv++;
-  if (mid) { const bonus = forkOn() && !g.midHit; openCards(true, { title: '중간 보스의 전리품', sub: '새로운 능력을 선택하세요!', after: bonus ? () => { setTimeout(() => { const p = g.p; if (g.state === 'card' && p) { popup(p.x, p.y - 96, '무피격! 한 장 더', '#ffe27a', 2, null, 96); sfx.reward(); } }, 380); setTimeout(() => { if (g.state === 'card' && g.p && !$('mCard').classList.contains('on')) openCards(true, { title: '무피격 보너스!', sub: '한 대도 안 맞고 잡아 한 장 더!' }); }, 1100); } : null }); return; }   // 채점 '둘째 창이 예고 없이 바로 떠 버그처럼 보임(1점)' → 첫 카드가 몸에 닿은 뒤 0.7초 '무피격! 한 장 더' 글 → 둘째 창   // v81 N10 무피격 보너스(디버그 갈림 포탈을 켰을 때만, 흐름서 M-24)
+  if (mid) { const bonus = forkOn() && !g.midHit; openCards(true, { title: '중간 보스의 전리품', sub: '새로운 능력을 선택하세요!', after: bonus ? () => { g.state = 'card'; input.clearAll(); g.bonusWait = { t: 0 }; } : null }); return; }   // 채점 '둘째 창이 예고 없이 바로 떠 버그처럼 보임(1점)' → 첫 카드가 몸에 닿은 뒤 0.7초 '무피격! 한 장 더' 글 → 둘째 창   // v81 N10 무피격 보너스(디버그 갈림 포탈을 켰을 때만, 흐름서 M-24)
   if (g.fk === 'elite' && !g.huntFull) { openCards(true, { title: '정예의 전리품', sub: '좋은 카드가 잘 나와요!' }); return; }   // v81 N10 정예 판 끝 = 좋은 카드 사다리
   if (!g.huntFull && g.giftOwed > 0) { g.giftOwed--; popup(g.p.x, g.p.y - 50, '시작 카드로 미리 받은 선물', '#ffd98a', true); nextWave(); return; }   // v76 숙련 10 시작 카드 = 첫 보통 선물을 미리 받은 것
   if (!g.huntFull) { openCards(false, { title: '신의 선물', sub: '새로운 능력을 선택하세요!' }); return; }
@@ -541,7 +548,7 @@ function onBulletHit(b, e) {
 function step(dt0) {
   const g = game;
   // 카드를 고르는 동안 뒤쪽은 완전히 멈춘다(시계·효과·흔들림 포함)
-  if (g.state === 'card') { input.update(dt0); return; }
+  if (g.state === 'card') { if (g.bonusWait) bonusWaitTick(dt0); input.update(dt0); return; }
   g.t += dt0;
   input.update(dt0);
   fxUpdate(dt0);
