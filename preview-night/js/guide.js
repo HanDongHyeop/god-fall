@@ -95,11 +95,28 @@ const Guide = (() => {
         const ready = (!st.wait || st.wait()) && (!st.sel || rectOf(st));
         if (ready) {
           if (st.sel) { const el = document.querySelector(st.sel); if (el && el.scrollIntoView && st.scroll !== false) try { el.scrollIntoView({ block: 'center' }); } catch (e) {} }
-          setTimeout(() => { if (seq !== S) return; if (st.call) { st.call(next); return; } open(Object.assign({}, st, { onDone: () => { if (st.after) st.after(); setTimeout(next, st.gap || 260); } }), st.mode || 'force'); }, st.sel ? 120 : 0);
+          setTimeout(() => { if (seq !== S) return; if (st.call) { st.call(next); return; } open(Object.assign({}, st, { onDone: () => { if (st.after) st.after(); setTimeout(next, st.gap || 260); } }), st.mode || 'force'); watch(S, st); }, st.sel ? 120 : 0);
         } else if (performance.now() - t0 > limit) next();   // 대상이 끝내 없으면 건너뛴다
         else setTimeout(poll, 100);
       };
       poll();
+    };
+    /* v84(2026-12-18) 강제 터치 걸음에서 누를 곳이 0.6초 넘게 사라지면(톡톡 두 번 눌러 창이 닫힘 등) st.recover()로 되살리고(두 번까지),
+       없거나 안 되면 다음 걸음으로. 전에는 사라진 단추를 기다리며 화면을 막아 '건너뛰기'만 눌렸다(12/17 판 밖 호흡 봇 · 첫 로비 '한 번에 강화') */
+    const watch = (S, st) => {
+      if ((st.mode || 'force') !== 'force') return;
+      const o = cur; let lost = 0, tries = 0;
+      const chk = () => {
+        if (seq !== S || cur !== o) return;
+        if (rectOf(o)) lost = 0;
+        else if ((lost += 150) >= 600) {
+          lost = 0;
+          if (st.recover && tries++ < 2) st.recover();
+          else { close(); next(); return; }
+        }
+        setTimeout(chk, 150);
+      };
+      setTimeout(chk, 150);
     };
     next();
   }

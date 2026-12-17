@@ -364,6 +364,8 @@ const UI = {
       $('ftGo').onclick = () => { sfx.reward(); give(); this.closePop(); this.render(); next(); };
     };
     const tab = k => `.nb[data-tab="${k}"]`;
+    // v84 칸을 톡톡 두 번 누르면 두 번째 누름이 강화 창 바깥(배경)에 닿아 창이 닫힌다 → 강화 걸음에서 창이 닫혀 있으면 다시 연다
+    const upPop = () => { const p = $('pop'); if (!p.classList.contains('on') || p.classList.contains('out')) this.slotPop('weapon'); };
     Guide.run([
       { call: reward },
       { sel: tab('shop'), text: '<b>상점</b>에서 상자를 열면 장비가 나와.' },
@@ -373,8 +375,8 @@ const UI = {
       { sel: '.st[data-sub="gear"]', skipIf: () => this.sub === 'gear', limit: 1500 },
       { sel: '#bBest', text: '<b>일괄 장착</b>을 누르면 가장 좋은 장비를 한 번에 껴.', skipIf: () => !Meta.bestPlan().length, limit: 2500 },
       { sel: '.slot[data-slot="weapon"]', text: '장비 <b>칸</b>을 눌러 강화하자.<br>칸을 강화해 두면 장비를 바꿔도 레벨이 남아.', limit: 2500 },
-      { sel: '#ipUpMax', text: '골드와 두루마리로 <b>한 번에 강화</b>!', limit: 1500, skipIf: () => { const b = $('ipUpMax'); return !b || b.disabled; } },
-      { sel: '#ipUp', text: '골드와 두루마리로 <b>강화</b>!', limit: 1500, skipIf: () => Meta.s.slotLv.weapon > 1 },
+      { sel: '#pop.on:not(.out) #ipUpMax', text: '골드와 두루마리로 <b>한 번에 강화</b>!', limit: 1500, pre: upPop, recover: upPop, skipIf: () => { const b = $('ipUpMax'); return !b || b.disabled; } },
+      { sel: '#pop.on:not(.out) #ipUp', text: '골드와 두루마리로 <b>강화</b>!', limit: 1500, pre: upPop, recover: upPop, skipIf: () => Meta.s.slotLv.weapon > 1 },
       { pre: () => this.closePop(), sel: '.pw', mode: 'card', pad: 1.6, text: '<b>전투력</b>이 올랐어!<br>전투력은 장비 · 재능 · 캐릭터를 모두 합친 내 강함이야.' },
       { sel: tab('battle'), text: '강해졌으니 다시 내려가 보자.' },
       { sel: '#bStart', mode: 'card', text: `챕터마다 <b>권장 전투력</b>이 있어. 막히면 장비${Meta.featOpen('talent') ? '와 재능' : ''}을 키우고 다시 도전해!` },
