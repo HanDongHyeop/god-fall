@@ -88,7 +88,7 @@ const UI = {
     d.style.left = x + 'px'; d.style.top = y + 'px'; const im = el.querySelector('img'); if (im && im.animate) im.animate([[0, 0], [-4, -6], [4, -6], [-3, -5], [3, -3], [0, 0]].map(([v, u]) => ({ translate: `${v}px ${u}px` })), { duration: 300, easing: 'ease-out' });   /* F12 60장/초 채점 '떨림이 손가락 아래라 안 보임(반응 1)' → 6px 들려서 떨림(손가락 위로 보이게) */   /* 채점 '누른 상자에 반응 없음' → 상자가 '아직 안 됨' 떨림(M-21 꺼진 단추와 같은 ±4px 0.26초) */ if (d.animate) d.animate([{ scale: '.8', opacity: 0 }, { scale: '1', opacity: 1 }], { duration: 120, easing: 'ease-out' });
     this._tipT = setTimeout(() => { if (d.animate) d.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' }).onfinish = () => d.remove(); else d.remove(); if (this._tip === d) this._tip = null; }, 1800);
   },
-  toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(this._tt); this._tt = setTimeout(() => el.classList.remove('on'), 1500); },
+  toast(t, ms = 1500) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(this._tt); this._tt = setTimeout(() => el.classList.remove('on'), ms); },
   /* v78 M-21 단추 누름(흐름서 09 M-21, 2026-12-13 밤): 판 밖 모든 단추 · 칸 · 카드가 같은 눌림.
      누르는 순간 0.05초 작아짐(작은 것일수록 더: 지름 50px 이하 0.90 · 90 이하 0.93 · 140 이하 0.95 · 그 위 0.97) → 떼면 0.16초 1.04배 넘쳤다 1.0(동작은 지금처럼 뗄 때 바로) / 밖으로 빠지거나 스크롤 = 0.1초 조용히 돌아옴.
      꺼진 단추(disabled)는 눌리지 않고 ±3px 0.22초 떨림 + empty(모자람 ±6px보다 작게), data-why가 있으면 이유를 알림 글로.
@@ -143,7 +143,7 @@ const UI = {
     GODS.forEach(g => { urls.add(new URL(`assets/god/${g.id}/big_bare.webp`, location.href).href); urls.add(new URL(`assets/god/${g.id}/big_armed.webp`, location.href).href); });
     this._warm = [...urls].map(u => { const im = new Image(); im.decoding = 'async'; im.src = u; if (im.decode) im.decode().catch(() => {}); return im; });   // 붙잡아 두어야 풀린 그림이 버려지지 않는다
   },
-  go(tab) { this.tab = tab; [...$('nav').children].forEach(b => b.classList.toggle('on', b.dataset.tab === tab)); for (const s of $('screens').children) s.classList.toggle('on', s.id === 's_' + tab); this.render(); },
+  go(tab) { if (tab !== this.tab) this._qAllDone = null; this.tab = tab; [...$('nav').children].forEach(b => b.classList.toggle('on', b.dataset.tab === tab)); for (const s of $('screens').children) s.classList.toggle('on', s.id === 's_' + tab); this.render(); },
   render() { this['r_' + this.tab](); this.refreshTop(); },
   refreshTop() {
     const s = Meta.s, st = Meta.stats();
@@ -824,11 +824,49 @@ const UI = {
     if (Meta.begOn()) T.unshift(['begin', '새싹', Meta.begBadge()]);
     return `<div class="sub-tabs q${T.length}">${T.map(([k, n, b]) => `<button class="st oL ${on === k ? 'on' : ''}" data-qs="${k}">${n}${b ? '<i class="badge" style="top:8%;right:12%">!</i>' : ''}</button>`).join('')}</div>`;
   },
+  /* v81 M-25 임무 '모두 받기'(흐름서 M-25, 판 밖 호흡 봇 B: 접속마다 숙제 누름 16~31번). 오늘의 임무 · 업적 · 주간 · 새싹(열린 날 해낸 줄)만.
+     출석 · 이정표 상자 · 도전 주간 상자 · 우편 · 무료 상자는 빼고 각자 누른다. 보상 숫자는 그대로(줄마다 받는 함수를 차례로 부름) */
+  qAllList() {
+    const L = [];
+    Meta.quests().forEach(q => { if (q.cur >= q.need && !Meta.questClaimed(q)) L.push(['quest', q.id]); });
+    Meta.weekly().forEach(q => { if (q.cur >= q.need && !Meta.s.week.claimed[q.id]) L.push(['week', q.id]); });
+    if (Meta.begOn()) Meta.begList().flat().forEach(q => { if (q.open && q.done && !q.got) L.push(['begin', q.id]); });
+    return L;
+  },
+  qAllHtml() {
+    const L = this.qAllList(), n = L.length, nm = { begin: '새싹', quest: '임무', week: '주간' }, by = ['begin', 'quest', 'week'].map(k => [nm[k], L.filter(x => x[0] === k).length]).filter(x => x[1]);
+    if (n >= 2) return `<div class="qall"><span class="qall-n oL">${by.map(([a, c]) => `${a} ${c}`).join(' · ')}</span><button class="btn gold" id="qAll"><span class="oL">모두 받기</span><b class="cnt oL">${n}</b></button></div>`;
+    return this._qAllDone === this.qOn() ? `<div class="qall"><button class="btn gray" id="qAll" disabled><span class="oL">모두 받음</span></button></div>` : '';   // 검토 1점(목록이 위로 튐) → 받은 뒤에도 자리를 지키고 회색 '모두 받음'(칸을 옮기면 사라짐)
+  },
+  qAll() {
+    const on = this.qOn(), s = Meta.s, g0 = s.gold, m0 = s.gem, sc0 = Object.values(s.scrolls || {}).reduce((a, b) => a + b, 0), p0 = Meta.begOn() ? Meta.begGotN() : 0, got = { quest: [], week: [], begin: [] }, items = [];
+    for (let pass = 0; pass < 3; pass++) {   // 받으면서 새로 해낸 줄이 생길 수 있어 최대 3번 훑는다
+      const L = this.qAllList(); if (!L.length) break;
+      for (const [k, id] of L) {
+        if (k === 'quest') { if (Meta.questClaim(id)) got.quest.push(id); }
+        else if (k === 'week') { if (Meta.weekClaim(id)) got.week.push(id); }
+        else { const r = Meta.begClaim(id); if (r) { got.begin.push(id); if (r.item) items.push(r.item); } }
+      }
+    }
+    const N = got.quest.length + got.week.length + got.begin.length; if (!N) return;
+    this._qAllDone = on; sfx.reward(); this.render(); this.doneIn($('screens'), '#s_quest #qAll');   // 3차 채점: '모두 받음'도 뚝 바뀌지 않게 M-21 자리잡음
+    const el = $('s_quest'), attr = { quest: 'data-q', week: 'data-w', begin: 'data-bg' }[on], mine = got[on] || [], gap = mine.length > 10 ? 50 : 90;
+    mine.forEach((id, i) => { const b = el.querySelector(`[${attr}="${id}"]`); if (b) { b.classList.replace('gray', 'green'); b.textContent = '받기'; b.disabled = false; } setTimeout(() => { if (b && b.isConnected) { b.classList.replace('green', 'gray'); b.textContent = '완료'; b.disabled = true; } this.doneIn($('screens'), `[${attr}="${id}"]`); }, 80 + i * gap); });   // 2차 채점(0.0초에 모든 단추가 빈 칸) → 받은 줄은 '받기'로 남았다가 위에서부터 차례로 '완료'
+    const tEnd = 80 + mine.length * gap + 120;
+    Object.keys(got).filter(k => got[k].length).forEach((k, j) => setTimeout(() => { const t = el.querySelector(`.st[data-qs="${k}"]`); if (t && t.animate) t.animate([{ scale: '1' }, { scale: '1.16', offset: .45 }, { scale: '1' }], { duration: 320, easing: 'ease-out' }); }, tEnd + j * 90));   // 2차 채점 '결과 구분 1점' → 받은 칸 이름표가 차례로 톡(다른 칸에서 받은 것도 눈으로)   // 흐름서 M-25 ③ 위에서부터 0.07초 간격으로 '완료'
+    if (on === 'begin' && got.begin.length) {
+      const i = el.querySelector('.bg-bar > i'), tot = BEGIN.days.flat().length; if (i && i.animate) i.animate([{ width: p0 / tot * 100 + '%' }, { width: Meta.begGotN() / tot * 100 + '%' }], { duration: 300, easing: 'ease-out' });
+      [...new Set(got.begin.map(id => +id.split('-')[0]))].filter(d => Meta.begList()[d].every(q => q.got)).forEach((d, k) => setTimeout(() => { const c = el.querySelector(`[data-bd="${d}"]`); if (!c) return; c.classList.add('pop'); const u = c.querySelector('u'); if (u && u.animate) u.animate([{ scale: '.6', opacity: .1 }, { scale: '1.15', opacity: 1, offset: .6 }, { scale: '1' }], { duration: 340, easing: 'ease-out' }); }, k * 70));
+    }
+    const nm = { quest: '임무', week: '주간', begin: '새싹' }, other = Object.keys(got).filter(k => k !== on && got[k].length).map(k => `${nm[k]} ${got[k].length}`);
+    const gem = s.gem - m0, gold = s.gold - g0, sc = Object.values(s.scrolls || {}).reduce((a, b) => a + b, 0) - sc0;
+    setTimeout(() => this.toast(`임무 ${N}개 받음${gem > 0 ? ` · 보석 +${fmt(gem)}` : ''}${gold > 0 ? ` · 골드 +${fmt(gold)}` : ''}${sc > 0 ? ` · 두루마리 +${sc}` : ''}${other.length ? ` (${other.join(' · ')}${mine.length ? ' 포함' : ''})` : ''}${items.length ? ` · ${items.map(it => GRADES[it.g].name).join(' · ')} 장비 ${items.length}개` : ''}`, 2600), tEnd);   // 알림은 차례 '완료'가 끝난 뒤(첫 줄을 가리지 않게)
+  },
   questMore(el, on) {
     const rows = on === 'begin' ? this.begHtml() : on === 'week' ? `<div class="h2 oL">이번 주 임무<small class="q-left">${Meta.weekLeft() >= 864e5 ? Math.floor(Meta.weekLeft() / 864e5) + '일' : fmtLeft(Meta.weekLeft())} 남음</small></div>` + Meta.weekly().map(q => { const done = q.cur >= q.need, cl = !!Meta.s.week.claimed[q.id], c = Math.min(q.cur, q.need); return `<div class="qrow"><div><div class="nm">${q.name}</div><div class="bar"><i style="width:${c / q.need * 100}%"></i><span>${c} / ${q.need}</span></div><div class="rw"><span><img src="${uiIcon('cur_gem')}" alt=""> ${q.gem}</span><span><img src="${uiIcon('cur_gold')}" alt=""> ${fmt(q.gold)}</span></div></div><button class="btn ${cl ? 'gray' : 'green'}" data-w="${q.id}" ${done && !cl ? '' : 'disabled'}>${cl ? '완료' : '받기'}</button></div>`; }).join('')
       : on === 'attend' ? (st => `<div class="h2 oL">7일 출석</div><div class="at-g">${ATTEND.map((rw, i) => { const got = i < st.got, now = st.can && i === st.next, r = this.rwHtml(rw); return `<div class="at-c ${got ? 'got' : ''} ${now ? 'now' : ''} ${i === ATTEND.length - 1 ? 'last' : ''}"><b class="oL">${i + 1}일</b><span class="at-r">${r.map(([ic, t]) => `<i><img src="${uiIcon(ic)}" alt=""><em class="oL">${t}</em></i>`).join('')}</span>${got ? '<u class="oL">✓</u>' : ''}</div>`; }).join('')}</div><button class="btn gold at-go" id="atGo" ${st.can ? '' : 'disabled'}>${st.can ? `${st.next + 1}일째 받기` : '내일 또 받을 수 있어요'}</button><div class="note at-n">빠진 날이 있어도 이어서 받아요.</div>`)(Meta.attendState())
       : `<div class="h2 oL">우편함</div>` + (Meta.mails().slice().reverse().map(m => `<div class="qrow mailrow"><div><div class="nm">${m.title}</div><div class="ml-b">${m.body}</div>${m.rw ? `<div class="rw">${this.rwHtml(m.rw).map(([ic, t]) => `<span><img src="${uiIcon(ic)}" alt=""> ${t}</span>`).join('')}</div>` : ''}</div><button class="btn ${m.got ? 'gray' : 'green'}" data-m="${m.id}" ${m.got ? 'disabled' : ''}>${m.got ? '완료' : m.rw ? '받기' : '확인'}</button></div>`).join('') || '<div class="note">아직 우편이 없어요.</div>');
-    setHTML(el, this.questTabs() + `<div class="scroll"><div class="list">${rows}</div></div>`);
+    setHTML(el, this.questTabs() + this.qAllHtml() + `<div class="scroll"><div class="list">${rows}</div></div>`);
   },
   /* v80 N13 초보자 7일 임무 '새싹'(흐름서 M-22): 이정표 막대 · 날 칸 7개(출석 칸 부품) · 고른 날 임무 3줄(임무 줄 부품) */
   begHtml() {
@@ -845,9 +883,10 @@ const UI = {
   r_quest() {
     const el = $('s_quest'), Q = Meta.quests(), on = this.qOn(); el.className = 'screen on bg-dark bg-quest';
     const row = q => { const done = q.cur >= q.need, cl = Meta.questClaimed(q), c = Math.min(q.cur, q.need); return `<div class="qrow"><div><div class="nm">${q.name}</div><div class="bar"><i style="width:${c / q.need * 100}%"></i><span>${c} / ${q.need}</span></div><div class="rw"><span><img src="${uiIcon('cur_gem')}" alt=""> ${q.gem}</span><span><img src="${uiIcon('cur_gold')}" alt=""> ${fmt(q.gold)}</span></div></div><button class="btn ${cl ? 'gray' : 'green'}" data-q="${q.id}" ${done && !cl ? '' : 'disabled'}>${cl ? '완료' : '받기'}</button></div>`; };
-    if (on !== 'quest') this.questMore(el, on); else setHTML(el, this.questTabs() + `<div class="scroll"><div class="list"><div class="h2 oL">오늘의 임무</div>${Q.filter(q => q.daily).map(row).join('')}<div class="h2 oL">업적</div>${Q.filter(q => !q.daily).map(row).join('')}</div></div>`);
+    if (on !== 'quest') this.questMore(el, on); else setHTML(el, this.questTabs() + this.qAllHtml() + `<div class="scroll"><div class="list"><div class="h2 oL">오늘의 임무</div>${Q.filter(q => q.daily).map(row).join('')}<div class="h2 oL">업적</div>${Q.filter(q => !q.daily).map(row).join('')}</div></div>`);
     el.onclick = e => {
-      const st = e.target.closest('[data-qs]'); if (st) { sfx.tap(); this.qsub = st.dataset.qs; this.r_quest(); return; }
+      const st = e.target.closest('[data-qs]'); if (st) { sfx.tap(); this.qsub = st.dataset.qs; this._qAllDone = null; this.r_quest(); return; }
+      if (e.target.closest('#qAll')) { this.qAll(); return; }   // v81 M-25
       const bd = e.target.closest('[data-bd]'); if (bd) { sfx.tap(); this.begSel = +bd.dataset.bd; this.r_quest(); return; }   // v80 새싹: 날 칸(안 열린 날도 미리 보기)
       const bq = e.target.closest('[data-bg]'); if (bq && !bq.disabled) { const p0 = Meta.begGotN(), d = +bq.dataset.bg.split('-')[0], r = Meta.begClaim(bq.dataset.bg); if (!r) return; sfx.reward(); this.render(); this.doneIn($('screens'), `[data-bg="${bq.dataset.bg}"]`); this.begFill(p0, d); if (r.item) this.toast(`${GRADES[r.item.g].name} 장비를 받았습니다`); return; }
       const bm = e.target.closest('[data-bm]'); if (bm) { const i = +bm.dataset.bm; if (!Meta.begMsReady(i)) { if (Meta.s.beg.ms[i]) { sfx.tap(); return; } sfx.empty(); this.rwTip(bm, BEGIN.ms[i].rw, `임무 ${BEGIN.ms[i].n}개 받으면`, `${BEGIN.ms[i].n - Meta.begGotN()}개 남음`); return; } const r = Meta.begMsClaim(i); sfx.reward(); const end = !Meta.begOn(); this.render(); const x = el.querySelector(`[data-bm="${i}"]`); if (x) { x.classList.add('pop'); sparkBurst(x, '#ffd34d', 16, 1); } if (r && r.item) this.toast(`${GRADES[r.item.g].name} 장비를 받았습니다`); else if (end) this.toast('새싹 임무를 모두 마쳤어요!'); return; }
