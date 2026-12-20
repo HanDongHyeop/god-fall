@@ -6,7 +6,7 @@ const ROOM_TITLE = { shop: ['떠돌이 신의 좌판', '파편으로 사세요']
 /* v40 방마다 다른 배경(사용자: "안쪽이 디자인으로 구분이 안 돼 헷갈린다"). base = 그림에서 바닥 선이 놓일 높이(위에서부터의 비율), top = 그림 위쪽을 이어 칠할 색
    함정(중간 보스)은 가짜 방의 배경 · 미끼 물건으로 시작해서 경고 → 섬광과 함께 trap 배경으로 바뀌고 발판이 솟는다 */
 const ROOM_BG = { shop: { base: .826, top: '#130c0a' }, treasure: { base: .775, top: '#2a1c2a' }, altar: { base: .89, top: '#25211e' }, spring: { base: .855, top: '#142d30' }, trap: { base: .854, top: '#1a0e11' } };
-for (const k in ROOM_BG) loadImg('room_' + k, `assets/map/room/${k}.webp`);
+for (const k in ROOM_BG) loadImg('room_' + k, `assets/map/room/${k}.webp`, true);
 const MINI_T = { warn: .9, reveal: 2.0 };   // 방에 들어온 뒤 경고가 뜨는 때 · 배경과 구조가 바뀌는 때(초)
 function drawRoomBg() {
   const g = game, r = g.room, s = view.s; if (!r || !r.bg) return;

@@ -4,27 +4,39 @@
 
 /* ───── 그림 불러오기 ───── */
 const MON_FILES = []; for (const k in ENEMY) MON_FILES.push(...ENEMY[k].frames);
-for (const n of MON_FILES) { loadImg('m_' + n, `assets/mon/${n}.png`); loadImg('m_' + n + '_w', `assets/mon/${n}_w.png`); }
+const baseMonArt = MON_FILES.flatMap(n => [
+  loadImg('m_' + n, `assets/mon/${n}.png`, true),
+  loadImg('m_' + n + '_w', `assets/mon/${n}_w.png`, true),
+]);
 const OWN_SHAPE = ['b4', 'b5', 'b6'];   // 모양까지 다른 챕터. 흰 실루엣도 따로 있다
 function loadBiomeArt(b) {
-  for (const n of ['t_hard', 't_break', 't_break2', 't_wall', 't_wall_band', 'o_ledge_l', 'o_ledge_m', 'o_ledge_r', 'o_spike', 'o_jar', 'o_decor', 'o_decor2', 'o_door', 'bg_r1', 'bg_r2', 'bg_r3', 'bg_r4']) loadImg(`${b.id}_${n}`, `assets/map/${b.id}/${n}.png`);
-  loadImg(`${b.id}_bg_sky`, `assets/map/${b.id}/bg_sky.jpg`);
-  for (const n of BOSSES[b.boss].frames) { loadImg('m_' + n, `assets/mon/${n}.png`); loadImg('m_' + n + '_w', `assets/mon/${n}_w.png`); }
-  if (b.id !== 'b1') for (const n of MON_FILES) { loadImg(`m_${b.id}_${n}`, `assets/mon/${b.id}/${n}.png`); if (OWN_SHAPE.includes(b.id)) loadImg(`m_${b.id}_${n}_w`, `assets/mon/${b.id}/${n}_w.png`); }
+  const images = [];
+  const add = (key, src) => images.push(loadImg(key, src));
+  for (const n of ['t_hard', 't_break', 't_break2', 't_wall', 't_wall_band', 'o_ledge_l', 'o_ledge_m', 'o_ledge_r', 'o_spike', 'o_jar', 'o_decor', 'o_decor2', 'o_door', 'bg_r1', 'bg_r2', 'bg_r3', 'bg_r4']) add(`${b.id}_${n}`, `assets/map/${b.id}/${n}.png`);
+  add(`${b.id}_bg_sky`, `assets/map/${b.id}/bg_sky.jpg`);
+  for (const n of BOSSES[b.boss].frames) { add('m_' + n, `assets/mon/${n}.png`); add('m_' + n + '_w', `assets/mon/${n}_w.png`); }
+  if (b.id !== 'b1') for (const n of MON_FILES) {
+    add(`m_${b.id}_${n}`, `assets/mon/${b.id}/${n}.png`);
+    if (OWN_SHAPE.includes(b.id)) add(`m_${b.id}_${n}_w`, `assets/mon/${b.id}/${n}_w.png`);
+  }
+  return images;
 }
-BIOMES.slice(0, 3).forEach(loadBiomeArt);
-function loadChapterMon() { BIOMES.forEach(loadBiomeArt); }
 /* v62 수중 구역 괴물 그림(오너: 수중 몬스터로): 박쥐 자리 = 빛 미끼 물고기, 눈알 자리 = 해파리, v64 주머니 자리 = 복어 · 그림자 자리 = 유령 오징어, v65 거머리 자리 = 곰치 · 무덤 자리 = 게. 수중 구역 판에서만 쓴다(챕터 2 · 어려움 9 · 11) */
 const WATER_MON = ['bat_a', 'bat_b', 'eye_a', 'eye_b', 'sac_a', 'shade_a', 'shade_b', 'leech_a', 'leech_b', 'mound_a', 'mound_b', 'tick_a', 'spit_a', 'spit_b'];   // v65 거머리 자리 = 곰치, 무덤 자리 = 게. v70 진드기 자리 = 바다 소라, 침 뱉기 자리 = 심연 멍게
-for (const n of WATER_MON) { loadImg('m_water_' + n, `assets/mon/water/${n}.png`); loadImg('m_water_' + n + '_w', `assets/mon/water/${n}_w.png`); }
+for (const n of WATER_MON) { loadImg('m_water_' + n, `assets/mon/water/${n}.png`, true); loadImg('m_water_' + n + '_w', `assets/mon/water/${n}_w.png`, true); }
 const waterMon = (n, w) => { if (game.zone !== 'water' || game.room || !WATER_MON.includes(n)) return null; const v = IMG['m_water_' + n + (w ? '_w' : '')]; return v && ok(v) ? v : null; };
 const monImg = n => { const wv = waterMon(n); if (wv) return wv; const id = game.biome && game.biome.id, v = id && id !== 'b1' ? IMG[`m_${id}_${n}`] : null; return v && ok(v) ? v : IMG['m_' + n]; };
 const monWhite = n => { const wv = waterMon(n, true); if (wv) return wv; const id = game.biome && game.biome.id, v = id && OWN_SHAPE.includes(id) ? IMG[`m_${id}_${n}_w`] : null; return v && ok(v) ? v : IMG['m_' + n + '_w']; };
 loadImg('r_ruby', 'assets/ui/cur_shard.webp');
-for (const n of ['fx_letter_w', 'fx_letter', 'fx_feather1', 'fx_feather2', 'fx_scrap', 'fx_seal', 'o_gold', 'o_rose', 'o_portal_ring', 'o_portal_in']) loadImg(n, `assets/ui/${n}.png`);
+const runFxArt = ['fx_letter_w', 'fx_letter', 'fx_feather1', 'fx_feather2', 'fx_scrap', 'fx_seal', 'o_gold', 'o_rose', 'o_portal_ring', 'o_portal_in']
+  .map(n => loadImg(n, `assets/ui/${n}.png`, true));
 const HERO_FRAMES = ['idle', 'run_a', 'run_pass', 'run_b', 'jump', 'apex', 'tuck', 'fall_a', 'fall_b', 'throw_a', 'throw_b', 'land', 'hurt'];
-function loadGod(id) { for (const f of HERO_FRAMES) { loadImg(`h_${id}_${f}`, `assets/god/${id}/${f}.png`); loadImg(`h_${id}_${f}_w`, `assets/god/${id}/${f}_w.png`); } }
-loadGod(Meta.s.god);   // 출전 중인 신은 타이틀 로딩에 포함해 판 시작에 캐릭터가 비지 않게 한다
+function loadGod(id) {
+  return HERO_FRAMES.flatMap(f => [
+    loadImg(`h_${id}_${f}`, `assets/god/${id}/${f}.png`),
+    loadImg(`h_${id}_${f}_w`, `assets/god/${id}/${f}_w.png`),
+  ]);
+}
 const bimg = n => IMG[game.biome.id + '_' + n];
 
 /* ───── 런 상태 ───── */
@@ -59,10 +71,88 @@ function rollDamage(mul = 1) {
   return { dmg: Math.max(1, Math.round(d)), crit };
 }
 
-function startRun(opt = {}) {
-  sfx.init();
+function runArt(biome, god) {
+  const packs = [assetPacks.mon, assetPacks.white];
+  loadAssetPack('mon'); loadAssetPack('white');
+  const images = [...baseMonArt, ...loadBiomeArt(biome), ...loadGod(god)];
+  const loads = images.map(im => imageLoads.get(im));
+  loads.forEach(load => load.start());
+  return [...new Set([...packs, ...loads])];
+}
+
+/* M-20: 인트로부터 요청하고, 판에 필요한 그림 → 효과음 → 나머지 그림 순으로 받는다. */
+async function preloadGame(skipIntro) {
+  const intro = skipIntro ? null : Intro.preload();
+  const critical = runArt(BIOMES[Meta.s.chapter % BIOMES.length], Meta.s.god);
+  runFxArt.forEach(im => imageLoads.get(im).start());
+  await Promise.all(critical.map(load => load.ready));
+  await loadAssetPack('sfx');
+  if (sfx.ctx) sfx.loadPack();
+  BIOMES.forEach(loadBiomeArt);
+  GODS.forEach(g => { if (Meta.godLv(g.id)) loadGod(g.id); });
+  const rest = [...imageLoads.values()].filter(load => load.deferred);
+  rest.forEach(load => load.start());
+  await Promise.all([intro, UI.warm(), ...rest.map(load => load.ready)]);
+}
+
+// 옛 자동 시험은 인트로를 건너뛰고 같은 호출 안에서 판 상태를 검사한다.
+function noIntro() {
+  try { return !!window.__skipIntro || localStorage.getItem('gf_skipIntro') === '1'; }
+  catch (e) { return !!window.__skipIntro; }
+}
+
+const RUN_LOAD_TEXT = '출발 준비 중';   // M-20 판 앞 기다림 글(첫 로딩 '불러오는 중'과 구분)
+let runPending = false;
+function startRun(opt = {}, afterStart) {
+  if (runPending) return;
+  sfx.init();   // 터치나 클릭 안에서 오디오를 깨운다.
+  const chapter = opt.chapter ?? Meta.s.chapter, god = opt.god || Meta.s.god;
+  const assets = runArt(biomeOf(opt.wave || (1 + chapter * STAGES)), god);
+  const begin = () => { startRunNow({ ...opt, chapter, god }); if (afterStart) afterStart(); };
+  if (window.__manual || noIntro() || assets.every(load => load.done)) { begin(); return; }
+  runPending = true;
+  game.state = 'loading';
+  input.clearAll();
+  UI.cover(true);
+  let titleRestore, progress, reveal, ticker, cap, hold;
+  const finish = () => {
+    clearTimeout(reveal); clearTimeout(cap); clearTimeout(hold); clearInterval(ticker);
+    cap = null;
+    if (titleRestore) titleRestore();
+    runPending = false;
+    UI.cover();
+    begin();
+  };
+  cap = setTimeout(finish, 20000);
+  reveal = setTimeout(() => {
+    titleRestore = UI.showRunLoading();
+    let percent = 0;
+    progress = () => {
+      let loaded = 0, total = 0;
+      for (const asset of assets) {
+        total += asset.bytes;
+        loaded += asset.done ? asset.bytes : Math.min(asset.received || 0, asset.bytes);
+      }
+      percent = Math.max(percent, Math.min(99, Math.floor(loaded * 100 / total)));
+      UI.loadProgress($('tgo'), $('tbar'), percent, false, percent, undefined, RUN_LOAD_TEXT);
+    };
+    progress();
+    ticker = setInterval(progress, 100);
+  }, 300);
+  Promise.all(assets.map(load => load.ready)).then(() => {
+    if (cap === null) return;
+    clearTimeout(reveal); clearInterval(ticker);
+    if (titleRestore) {
+      UI.loadProgress($('tgo'), $('tbar'), 100, true, 100, '준비 완료');
+      hold = setTimeout(finish, 150);
+    } else finish();
+  });
+}
+
+function startRunNow(opt) {
+  if (opt.startSound) sfx.start();
   const g = game;
-  g.godId = opt.god || Meta.s.god; g.chapter = opt.chapter !== undefined ? opt.chapter : Meta.s.chapter;
+  g.godId = opt.god; g.chapter = opt.chapter;
   if (typeof GFLog === 'function') GFLog('판 시작', `챕터 ${g.chapter + 1}, 판 ${opt.wave || (1 + g.chapter * STAGES)}`);
   loadGod(g.godId);
   const st = runStats();

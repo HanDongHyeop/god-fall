@@ -38,15 +38,17 @@
   const inRun = () => !!game.p && ['play', 'descend', 'pause', 'intro', 'bossdead', 'guide'].includes(game.state);
   const say = t => UI.toast(t);
   /* 맵 바로 시작. 에너지를 쓰지 않는다 */
-  const startAt = (chapter, wave) => {
+  const startAt = (chapter, wave, afterStart) => {
     Meta.s.chapter = chapter; UI.chapterView = chapter; Meta.save();
     for (const id of ['mResult', 'mPause', 'mCont', 'mCard']) { const el = document.getElementById(id); if (el) el.classList.remove('on'); }
-    resume = null; panel.classList.remove('on'); sfx.init(); startRun({ chapter, wave });
+    resume = null; panel.classList.remove('on'); startRun({ chapter, wave }, afterStart);
   };
   /* 함정 문(중간 보스) 바로 들어가기 */
   const startMiniAt = chapter => {
-    startAt(chapter, 1 + chapter * STAGES); game.state = 'play'; game.cine = 0; document.getElementById('pause').style.visibility = '';
-    enterRoom({ x: TILE, y: game.p.y, side: 0, kind: 'mini', fake: 'shop', used: false });
+    startAt(chapter, 1 + chapter * STAGES, () => {
+      game.state = 'play'; game.cine = 0; document.getElementById('pause').style.visibility = '';
+      enterRoom({ x: TILE, y: game.p.y, side: 0, kind: 'mini', fake: 'shop', used: false });
+    });
   };
   const lockGod = id => {
     const s = Meta.s, others = GODS.filter(g => g.id !== id && Meta.godLv(g.id));
@@ -88,6 +90,7 @@
       <h5>초기화</h5><div class="dr">${b('wipe', again ? '한 번 더 누르면 지웁니다' : '저장 전체 초기화', 'no')}</div></div>`;
   }
   function act(a) {
+    if (runPending) return;
     const s = Meta.s, [k, x, y] = a.split(':');
     if (k === 'close') { close(); return; }
     if (k === 'go') { startAt(+x, +y); return; }

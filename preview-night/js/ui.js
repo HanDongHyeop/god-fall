@@ -30,7 +30,23 @@ function itemTile(it, extra = '', tag = 'button') {
 }
 /* 탭 전환 렉(2026-11-12 v30): 탭을 누를 때마다 화면 전체를 innerHTML로 다시 만들어 그림이 새로 풀리는 동안 비어 보였다.
    같은 내용이면 손대지 않고(그림·스크롤 그대로), 장비 탭의 캐릭터·장비 두 화면은 따로 들고 있다가 갈아 끼운다 */
-const setHTML = (el, h) => { if (el._h === h) return false; el._h = h; el.innerHTML = h; return true; };
+let warmExisting = null;
+const setHTML = (el, h) => {
+  if (el._h === h) return false;
+  el._h = h;
+  if (!warmExisting) {
+    el.innerHTML = h;
+    return true;
+  }
+  // 이미 받아 둔 그림은 숨은 탭을 미리 그릴 때 다시 요청하지 않는다.
+  const template = document.createElement('template');
+  template.innerHTML = h;
+  for (const im of template.content.querySelectorAll('img[src]')) {
+    if (warmExisting.has(new URL(im.getAttribute('src'), location.href).href)) im.loading = 'lazy';
+  }
+  el.replaceChildren(template.content);
+  return true;
+};
 const UI = {
   tab: 'battle', sub: 'gear', chapterView: 0, sort: 'grade',
   boot() {
@@ -39,7 +55,7 @@ const UI = {
     sfx.bgmVol = Meta.s.opt.bgmVol == null ? (Meta.s.opt.bgm === false ? 0 : .34) : Meta.s.opt.bgmVol;
     sfx.sfxVol = Meta.s.opt.sfxVol == null ? .5 : Meta.s.opt.sfxVol;
     this.chapterView = Meta.s.chapter;
-    this.buildNav(); this.warm(); this.go('battle');
+    this.buildNav(); this.go('battle');
     $('tver').textContent = verText();   // v38.1 타이틀 아래 빌드 표시(폰에 새 버전이 들어왔는지 눈으로 확인)
     $('tver').hidden = !!window.GF_RELEASE_MODE;
     document.body.classList.toggle('release-mode', !!window.GF_RELEASE_MODE);
@@ -49,21 +65,47 @@ const UI = {
     $('bLearned').onclick = () => this.popup(`<div class="card-pop" style="--c:#a2622a;--d:#5e3414"><div class="hd">얻은 능력</div><button class="x" data-close>✕</button>${learnedHTML()}</div>`);
     setInterval(() => { if ($('lobby').classList.contains('on')) { Meta.tick(); this.refreshTop(); } }, 5000);
     // 타이틀: 첫 터치에서 오디오를 깨우고 로비로
-    const enter = () => { UI.cover(); $('mTitle').classList.remove('on'); $('lobby').classList.add('on'); sfx.bgmFor && sfx.bgmFor('lobby'); GODS.forEach(g => { if (Meta.godLv(g.id)) loadGod(g.id); }); loadChapterMon(); };
+    const enter = () => { UI.cover(); $('mTitle').classList.remove('on'); $('lobby').classList.add('on'); };
+    const lobbyMusic = () => { if (!runPending && $('lobby').classList.contains('on')) sfx.bgmFor('lobby'); };
     // 타이틀(로고)을 누르면 매번 인트로(js/intro.js)부터 시작한다(핍의 젤리광산처럼, 건너뛰기 있음). 한 번도 판을 안 한 사람은 인트로의 다이브가 그대로 챕터 1 낙하로 이어진다
     // 자동 시험에서 로비로 바로 가려면 window.__skipIntro 또는 localStorage gf_skipIntro=1
-    const noIntro = () => { try { return !!window.__skipIntro || localStorage.getItem('gf_skipIntro') === '1'; } catch (e) { return !!window.__skipIntro; } };
     // v38 새 계정(저장 없음 · 판을 해 본 적 없음)은 타이틀을 누를 때 첫 플레이 흐름을 켠다: 튜토리얼 판 → 챕터 1 → 로비 안내. 자동 시험(인트로 건너뛰기)은 켜지 않는다
     const go = () => {
       sfx.init(); sfx.card(); $('mTitle').onclick = null;
       if (Meta.isNew && !Meta.s.seenTip && !noIntro() && !Meta.s.ftue) { Meta.s.ftue = { stage: 0, high: 0, tips: {} }; Meta.s.unl = { on: 1 }; Meta.begStart(); }   // v69 N13 새 계정만 기능을 하나씩 연다
-      if (typeof Intro !== 'undefined' && !noIntro()) { const fresh = !Meta.s.seenTip; Intro.play(() => { Meta.s.introSeen = true; Meta.save(); enter(); const f = Meta.s.ftue; if (f && f.stage === 0) startTutorial({ chapter: 0 }); else if (f && f.stage === 1) this.ftueLobby(); else if (fresh) { this.chapterView = 0; this.render(); this.start(); } else this.unlockFlow(); }); return; }
-      enter();
+      if (typeof Intro !== 'undefined' && !noIntro()) {
+        const fresh = !Meta.s.seenTip;
+        Intro.play(() => {
+          Meta.s.introSeen = true; Meta.save(); enter();
+          const f = Meta.s.ftue;
+          if (f && f.stage === 0) startTutorial({ chapter: 0 });
+          else if (f && f.stage === 1) this.ftueLobby();
+          else if (fresh) { this.chapterView = 0; this.render(); this.start(); }
+          else this.unlockFlow();
+          lobbyMusic();
+        });
+        return;
+      }
+      enter(); lobbyMusic();
     };
-    if (typeof Intro !== 'undefined' && !noIntro()) Intro.preload();
-    // 요청이 끝나지 않아도 15초 뒤에는 넘어갈 수 있다. 늦은 그림은 도착하는 대로 나타난다
-    const wait0 = performance.now(), wait = setInterval(() => { const keys = Object.keys(IMG), done = keys.filter(k => IMG[k].complete).length, ready = done >= keys.length * .85 || performance.now() - wait0 > 15000; $('tgo').textContent = ready ? '화면을 터치하세요' : `불러오는 중 ${Math.round(done / keys.length * 100)}%`; const tb = $('tbar'); if (tb) { tb.firstElementChild.style.width = (ready ? 100 : Math.round(done / keys.length / .85 * 100)) + '%'; if (ready) tb.classList.add('done'); }   /* v55 진행 막대: 받은 그림 수만큼 차고(85%면 준비 끝), 준비되면 사라진다 */
-      if (ready) { clearInterval(wait); $('mTitle').onclick = go; } }, 120);
+    const firstImages = [...imageLoads.entries()].filter(([, load]) => !load.deferred).map(([im]) => im);
+    firstImages.push(...document.querySelectorAll('#mTitle img, #s_battle img, #topbar img, #nav img'));
+    const titleImages = [...new Map(firstImages.map(im => [im.src, im])).values()];
+    let preloadDone = false;
+    const preload = preloadGame(noIntro()).then(() => { preloadDone = true; });
+    // 첫 화면은 1단 그림 85% 또는 15초. 기존 자동 시험만 2단도 기다린다.
+    const wait0 = performance.now(), wait = setInterval(() => {
+      const ratio = titleImages.filter(im => im.complete).length / titleImages.length;
+      const ready = (ratio >= .85 || performance.now() - wait0 > 15000) && (!noIntro() || preloadDone);
+      this.loadProgress($('tgo'), $('tbar'), Math.min(99, Math.round(ratio * 100)), ready, Math.min(100, Math.round(ratio / .85 * 100)));
+      if (ready) {
+        clearInterval(wait);
+        $('mTitle').onclick = () => {
+          if (noIntro() && !preloadDone) { sfx.init(); $('mTitle').onclick = null; preload.then(go); }
+          else go();
+        };
+      }
+    }, 120);
     addEventListener('beforeunload', () => Meta.save());
   },
   /* v77 흐름서 M-06 모자람(E7): 누른 단추가 좌우로 0.2초 떨리고(±6px · 0.32초), 모자란 재화 칸(energy · gold · gem)이 같은 박자로 떨리며 숫자가 0.5초 밝은 빨강. 소리 · 알림 글은 부르는 쪽 그대로 */
@@ -136,12 +178,39 @@ const UI = {
     $('screens').innerHTML = items.map(([k]) => `<div class="screen" id="s_${k}"></div>`).join('');
     this.refreshTop();
   },
-  /* 부팅 때 모든 탭을 한 번 만들어 두고 그림을 미리 풀어 둔다(처음 여는 탭도 바로 뜬다) */
+  /* 2단 뒤쪽에서 아직 열지 않은 탭과 신 그림을 미리 풀어 둔다. */
   warm() {
-    const sub = this.sub; for (const k of ['shop', 'quest', 'talent']) this['r_' + k](); this.sub = 'gods'; this.r_gear(); this.sub = 'gear'; this.r_gear(); this.sub = sub;
-    const urls = new Set([...document.querySelectorAll('#screens img, #topbar img, #nav img')].map(i => i.src));
-    GODS.forEach(g => { urls.add(new URL(`assets/god/${g.id}/big_bare.webp`, location.href).href); urls.add(new URL(`assets/god/${g.id}/big_armed.webp`, location.href).href); });
-    this._warm = [...urls].map(u => { const im = new Image(); im.decoding = 'async'; im.src = u; if (im.decode) im.decode().catch(() => {}); return im; });   // 붙잡아 두어야 풀린 그림이 버려지지 않는다
+    const selector = '#screens img, #topbar img, #nav img';
+    const firstArt = [...imageLoads].filter(([, load]) => !load.deferred).map(([im]) => im);
+    const images = new Map([...firstArt, ...document.querySelectorAll(selector)].filter(ok).map(im => [im.src, im]));
+    warmExisting = images;
+    try {
+      for (const k of ['shop', 'quest', 'talent']) if (k !== this.tab) this['r_' + k]();
+      if (this.tab !== 'gear') {
+        const sub = this.sub;
+        this.sub = 'gods'; this.r_gear();
+        this.sub = 'gear'; this.r_gear();
+        this.sub = sub;
+      }
+      for (const s of $('screens').children) s.classList.toggle('on', s.id === 's_' + this.tab);
+    } finally {
+      warmExisting = null;
+    }
+    for (const im of document.querySelectorAll(selector)) {
+      if (!images.has(im.src)) images.set(im.src, im);
+    }
+    for (const g of GODS) for (const pose of ['bare', 'armed']) {
+      // 다른 신의 무장 그림은 장비 화면에서 그 신을 고를 때 받는다.
+      if (pose === 'armed' && g.id !== Meta.s.god && g.id !== 'hephaestus') continue;
+      const url = new URL(`assets/god/${g.id}/big_${pose}.webp`, location.href).href;
+      if (images.has(url)) continue;
+      const im = new Image();
+      im.decoding = 'async';
+      im.src = url;
+      images.set(url, im);
+    }
+    this._warm = [...images.values()];   // 풀린 그림을 다시 쓸 수 있도록 붙잡아 둔다.
+    return Promise.all(this._warm.map(im => im.decode ? im.decode().catch(() => {}) : null));
   },
   go(tab) { if (tab !== this.tab) this._qAllDone = null; this.tab = tab; [...$('nav').children].forEach(b => b.classList.toggle('on', b.dataset.tab === tab)); for (const s of $('screens').children) s.classList.toggle('on', s.id === 's_' + tab); this.render(); },
   render() { this['r_' + this.tab](); this.refreshTop(); },
@@ -345,12 +414,13 @@ const UI = {
     wrap.onpointerup = end; wrap.onpointercancel = end;
   },
   start() {
+    if (runPending) return;
     const s = Meta.s; Meta.tick(); sfx.init();
     if (!Meta.chapterOpen(this.chapterView)) return;
     if (!s.equip.weapon) { this.toast('무기를 장착해야 출발할 수 있습니다'); this.sub = 'gear'; this.go('gear'); return; }
     if (s.energy < 5) { sfx.empty(); this.lack($('bStart') || document.querySelector('.startbtn'), 'energy'); this.toast('에너지가 모자랍니다. 상점에서 채울 수 있습니다'); return; }
-    Meta.spendEnergy(); s.chapter = this.chapterView; Meta.save(); sfx.start();
-    this.cover(); startRun({ chapter: this.chapterView });
+    Meta.spendEnergy(); s.chapter = this.chapterView; Meta.save();
+    this.cover(); startRun({ chapter: this.chapterView, startSound: true });
   },
   /* v38 새 계정 로비 안내(첫 판을 마치고 돌아왔을 때 한 번): 보상 → 상자 열기 → 일괄 장착 → 강화 → 전투력 → 다시 도전.
      궁수의 전설 2 초반처럼 한 걸음씩 '여기를 누르세요'(딤 · 포커스 · 강제 터치). 건너뛰어도 보상은 받는다 */
@@ -383,7 +453,7 @@ const UI = {
     ], end);
   },
   enterGame() { $('lobby').classList.remove('on'); $('pause').classList.add('on'); $('mResult').classList.remove('on'); },
-  backToLobby() { verCheck(); this.unlN = 0; this.cover(); game.state = 'title'; game.p = null; $('pause').classList.remove('on'); $('mResult').classList.remove('on'); $('mPause').classList.remove('on'); $('lobby').classList.add('on'); this.go('battle'); sfx.bgmFor && sfx.bgmFor('lobby'); ctx.clearRect(0, 0, view.W, view.H); if (Meta.s.ftue && Meta.s.ftue.stage === 1) setTimeout(() => this.ftueLobby(), 450); else setTimeout(() => this.unlockFlow(), 600); },
+  backToLobby() { if (runPending) return; verCheck(); this.unlN = 0; this.cover(); game.state = 'title'; game.p = null; $('pause').classList.remove('on'); $('mResult').classList.remove('on'); $('mPause').classList.remove('on'); $('lobby').classList.add('on'); this.go('battle'); sfx.bgmFor && sfx.bgmFor('lobby'); ctx.clearRect(0, 0, view.W, view.H); if (Meta.s.ftue && Meta.s.ftue.stage === 1) setTimeout(() => this.ftueLobby(), 450); else setTimeout(() => this.unlockFlow(), 600); },
   pause() {
     const g = game; if (g.state !== 'play') return;
     g.state = 'pause'; input.clearAll(); sfx.tap();
@@ -588,7 +658,35 @@ const UI = {
   /* v54 캐릭터 등장(Y06): 다음에 그릴 때 캐릭터가 위에서 떨어져 착지한다(0.55초). 착지 순간 발 소리, 출전 · 합류면 그 신의 발사음 한 번 */
   heroDrop(shot) { this._swap = 'drop'; const k = this._dropK = (this._dropK || 0) + 1; setTimeout(() => { if (this._dropK !== k || !$('lobby').classList.contains('on')) return; sfx.land(); if (shot) setTimeout(() => { if (this._dropK === k && $('lobby').classList.contains('on')) sfx.shotOf(shot); }, 160); }, 300); },
   /* v53 화면 전환 덮개(Y03): 화면이 바뀐 직후 어두운 안개가 0.42초에 걸쳐 걷힌다. 화면을 바꾸는 일 자체는 늦추지 않는다(조작 · 시험 흐름 그대로) */
-  cover() { let c = $('cover'); if (!c) { c = document.createElement('div'); c.id = 'cover'; $('stage').appendChild(c); } c.classList.remove('go'); void c.offsetWidth; c.classList.add('go'); },
+  loadProgress(label, bar, percent, ready = false, width = percent, readyText = '화면을 터치하세요', busyText = '불러오는 중') {
+    label.textContent = ready ? readyText : `${busyText} ${percent}%`;
+    bar.firstElementChild.style.width = (ready ? 100 : width) + '%';
+    if (ready) bar.classList.add('done');
+  },
+  /* M-20 판 앞 기다림은 첫 로딩 타이틀과 같은 화면이라 글로 구분한다(채점: '되돌아간 것처럼 보임') */
+  showRunLoading() {
+    const title = $('mTitle'), label = $('tgo'), bar = $('tbar'), fill = bar.firstElementChild;
+    const shown = title.classList.contains('on'), done = bar.classList.contains('done');
+    const text = label.textContent, width = fill.style.width;
+    bar.classList.remove('done');
+    this.loadProgress(label, bar, 0, false, 0, undefined, RUN_LOAD_TEXT);
+    title.classList.add('on', 'run-load');
+    return () => {
+      title.classList.remove('run-load');
+      title.classList.toggle('on', shown);
+      bar.classList.toggle('done', done);
+      label.textContent = text;
+      fill.style.width = width;
+    };
+  },
+  cover(wait = false) {
+    let c = $('cover');
+    if (!c) { c = document.createElement('div'); c.id = 'cover'; $('stage').appendChild(c); }
+    c.classList.remove('go');
+    c.classList.toggle('waiting', wait);
+    if (!wait) { void c.offsetWidth; c.classList.add('go'); }
+    return c;
+  },
   /* v53 팝업을 사람이 닫을 때(✕ · 바깥 누름)는 0.12초 줄어들며 사라진다. 코드가 닫는 closePop()은 예전처럼 바로 닫는다 */
   popup(html) { const el = $('pop'), k = el._k = (el._k || 0) + 1; el.innerHTML = html; el.classList.remove('out'); el.classList.add('on'); el.onclick = e => { if (e.target === el || e.target.closest('[data-close]')) { if (el.classList.contains('out')) return; sfx.tap(); el.classList.add('out'); setTimeout(() => { if (el._k === k && el.classList.contains('out')) el.classList.remove('on', 'out'); }, 120); } }; },
   closePop() { const el = $('pop'); el._k = (el._k || 0) + 1; el.classList.remove('on', 'out'); },

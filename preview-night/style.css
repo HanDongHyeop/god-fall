@@ -54,6 +54,13 @@ img { display: block; -webkit-user-drag: none; }
    팝업: 사람이 닫으면 0.12초 줄어들며 사라진다(열림은 예전 popIn 0.22초 그대로) */
 #cover { position: absolute; inset: 0; z-index: 90; pointer-events: none; opacity: 0; }
 #cover.go { animation: coverGo .42s ease-out both; }
+#cover.waiting { z-index: 97; opacity: 1; pointer-events: auto; }
+#mTitle.run-load { z-index: 98; pointer-events: none; animation: waitingTitleIn .15s ease-out both; }
+#mTitle.run-load .logo { animation: none; }
+#mTitle.run-load .tbar.done { opacity: 1; }
+#mTitle.run-load .tbar.done i { transition: none; }
+@keyframes waitingTitleIn { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { #mTitle.run-load { animation-duration: .01s; } }
 @keyframes coverGo { from { opacity: 1; } 18% { opacity: 1; } to { opacity: 0; } }
 #pop.out { animation: popBg .12s ease-in forwards; } #pop.out > * { animation: popOut .12s ease-in forwards; }
 @keyframes popOut { to { scale: .9; opacity: 0; } } @keyframes popBg { to { background-color: rgba(4, 4, 14, 0); } }

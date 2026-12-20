@@ -58,8 +58,95 @@ const stage = $('stage'), cv = $('c'), ctx = cv.getContext('2d');
 const PX = 3;
 const IMG = {};
 const ok = im => im && im.complete && im.naturalWidth > 0;
-/* 모바일 네트워크 실패 대비: 그림은 두 번 더 받아 보고, 끝내 깨진 그림은 그리지 않고 건너뛴다 */
-const loadImg = (key, src) => { if (IMG[key]) return IMG[key]; const packed = window.GF_PACK && window.GF_PACK[src]; if (packed) src = packed; const im = new Image(); let tries = 0; im.onerror = () => { if (tries++ < 2) setTimeout(() => { im.src = packed ? src : `${src}?r=${tries}`; }, 700 * tries); }; im.src = src; IMG[key] = im; return im; };
+/* 첫 화면에 쓰지 않는 그림도 IMG에는 먼저 넣는다. 묶음 경로는 빌드 도구의 분류와 같다. */
+const imageLoads = new Map();
+// 응답에 크기가 없으면 현재 빌드의 묶음 크기를 쓴다.
+const imageLoadBytes = 16 * 1024;
+const assetPacks = Object.fromEntries(Object.entries({ mon: 1909627, white: 438075, sfx: 431966 }).map(([name, bytes]) => {
+  const pack = { done: false, bytes, received: 0 };
+  pack.ready = new Promise(resolve => { pack.finish = resolve; });
+  return [name, pack];
+}));
+function runPackScript(src, priority) {
+  return new Promise(resolve => {
+    const script = document.createElement('script');
+    script.fetchPriority = priority;
+    script.src = src;
+    script.onload = () => resolve(true);
+    script.onerror = () => { script.remove(); resolve(false); };
+    document.head.append(script);
+  });
+}
+async function streamAssetPack(pack, src, priority) {
+  if (typeof fetch !== 'function' || typeof ReadableStream === 'undefined' || !URL.createObjectURL) return false;
+  try {
+    const response = await fetch(src, { priority });
+    if (!response.ok || !response.body?.getReader) return false;
+    const encoding = response.headers.get('Content-Encoding');
+    const length = Number(response.headers.get('Content-Length'));
+    if ((!encoding || encoding === 'identity') && length > 0) pack.bytes = length;
+    const chunks = [], reader = response.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      pack.received += value.byteLength;
+    }
+    const url = URL.createObjectURL(new Blob(chunks, { type: 'text/javascript' }));
+    try { return await runPackScript(url, priority); }
+    finally { URL.revokeObjectURL(url); }
+  } catch (_) { return false; }
+}
+function loadAssetPack(name) {
+  const pack = assetPacks[name];
+  if (!pack.started) {
+    pack.started = true;
+    const src = `assets/${name}_pack.js`, priority = name === 'sfx' ? 'auto' : 'high';
+    streamAssetPack(pack, src, priority).then(async loaded => {
+      if (!loaded) await runPackScript(src, priority);
+      pack.done = true;
+      pack.finish();
+    });
+  }
+  return pack.ready;
+}
+function imagePack(src) {
+  if (/^assets\/.*_w\.png$/.test(src)) return assetPacks.white;
+  if (/^assets\/mon\/.*\.png$/.test(src)) return assetPacks.mon;
+}
+function loadImg(key, src, deferred = false) {
+  if (IMG[key]) {
+    if (!deferred) imageLoads.get(IMG[key]).start();
+    return IMG[key];
+  }
+  const im = IMG[key] = new Image(), pack = imagePack(src);
+  const load = { deferred: deferred || !!pack, started: false, done: false, bytes: pack ? 0 : imageLoadBytes };
+  let resolve;
+  load.ready = new Promise(r => { resolve = r; });
+  load.start = () => {
+    if (load.started) return;
+    load.started = true;
+    const apply = () => {
+      const packed = window.GF_PACK && window.GF_PACK[src];
+      if (!packed) load.bytes = imageLoadBytes;
+      let tries = 0;
+      const finish = () => { load.done = true; resolve(); };
+      im.onload = finish;
+      // 연결이 끊기면 이전과 같이 두 번 더 시도한다.
+      im.onerror = () => {
+        if (tries >= 2) { finish(); return; }
+        tries++;
+        setTimeout(() => { im.src = packed || `${src}?r=${tries}`; }, 700 * tries);
+      };
+      im.src = packed || src;
+    };
+    if (pack && !pack.done) pack.ready.then(apply);
+    else apply();
+  };
+  imageLoads.set(im, load);
+  if (!deferred) load.start();
+  return im;
+}
 const rawDrawImage = ctx.drawImage.bind(ctx);
 ctx.drawImage = (im, ...a) => { if (im && im.tagName === 'IMG' && !(im.complete && im.naturalWidth > 0)) return; rawDrawImage(im, ...a); };
 const FONT = '"Jua","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-ui,sans-serif';
@@ -75,14 +162,14 @@ const sfx = {
     } catch (e) { this.ctx = null; }
   },
   tone(type, f0, f1, dur, vol = .3, delay = 0) {
-    if (!this.ctx || this.muted || !this.sfxVol) return;
+    if (!assetPacks.sfx.done || !this.ctx || this.muted || !this.sfxVol) return;
     const t = this.ctx.currentTime + delay, o = this.ctx.createOscillator(), g = this.ctx.createGain();
     o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
     o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + .02);
   },
   noise(dur, vol = .3, cut = 2000, delay = 0) {
-    if (!this.ctx || this.muted || !this.sfxVol) return;
+    if (!assetPacks.sfx.done || !this.ctx || this.muted || !this.sfxVol) return;
     const c = this.ctx, n = Math.floor(c.sampleRate * dur), b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0);
     for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
     const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime + delay;
@@ -114,9 +201,9 @@ const sfx = {
   roar() { this.tone('sawtooth', 110, 46, .8, .46); this.tone('square', 74, 40, .9, .3); this.noise(.7, .22, 700); },
   rumble() { this.tone('sine', 56, 34, .8, .56); this.noise(.8, .16, 300); },
   // v46 어려움: 시작 경고(낮게 세 번 울리는 경보) · 함정 턱이 딸깍 · 가시가 솟는 쇳소리
-  alarm() { for (let i = 0; i < 3; i++) { this.tone('sine', 392, 262, .34, .34, i * .42); this.tone('triangle', 196, 131, .34, .2, i * .42); } this.noise(1.2, .1, 420); },
-  trapArm() { this.noise(.05, .22, 3200); this.tone('triangle', 520, 380, .08, .16); this.tone('triangle', 520, 380, .08, .14, .3); this.tone('triangle', 620, 420, .08, .16, .6); },
-  trapUp() { this.noise(.12, .3, 6500); this.tone('triangle', 1400, 2400, .09, .18); },
+  alarm() { if (!assetPacks.sfx.done) return; for (let i = 0; i < 3; i++) { this.tone('sine', 392, 262, .34, .34, i * .42); this.tone('triangle', 196, 131, .34, .2, i * .42); } this.noise(1.2, .1, 420); },
+  trapArm() { if (!assetPacks.sfx.done) return; this.noise(.05, .22, 3200); this.tone('triangle', 520, 380, .08, .16); this.tone('triangle', 520, 380, .08, .14, .3); this.tone('triangle', 620, 420, .08, .16, .6); },
+  trapUp() { if (!assetPacks.sfx.done) return; this.noise(.12, .3, 6500); this.tone('triangle', 1400, 2400, .09, .18); },
   spit() { if (this.limit('sp', 70)) { this.tone('sine', 240, 520, .08, .2); this.noise(.05, .1, 2000); } },
   zap() { if (this.limit('z', 50)) { this.noise(.08, .2, 8000); this.tone('sawtooth', 1200, 200, .08, .12); } },
   door() { this.tone('sine', 300, 900, .18, .2); this.tone('triangle', 600, 1500, .2, .1, .04); },
@@ -146,6 +233,7 @@ const sfx = {
   /* 배경음: 앞뒤를 겹쳐 만든 파일을 버퍼로 반복한다(인코더 공백을 건너뛴다). 곡이 바뀌면 교차로 줄인다 */
   bgmCache: {}, bgmNow: null, bgmSrc: null, bgmGain: null, bgmWant: null,
   async bgmFor(kind, biome) {
+    if (runPending) return;
     const name = kind === 'lobby' ? 'lobby' : kind === 'boss' ? 'boss' : biome;
     this.bgmWant = name;
     if (!this.ctx || this.bgmNow === name) return;
@@ -192,19 +280,22 @@ const sfx = {
 };
 
 /* ───── v37 효과음 = 녹음 질감 소리 파일(assets/sfx_pack.js). 2026-11-18 '오락실 같다 · 신경이 날카롭다' 피드백으로 합성음을 바꿨다.
-   파일이 아직 안 풀렸거나 없는 환경이면 예전 합성음으로 낸다. 같은 소리 반복이 귀에 박히지 않게 재생 속도를 ±3% 흔든다.
+   묶음을 받거나 소리를 푸는 동안에는 조용히 지나가고 실패하면 예전 합성음으로 낸다. 같은 소리 반복이 귀에 박히지 않게 재생 속도를 ±3% 흔든다.
    한꺼번에 울리는 소리는 10개까지(넘치면 새 소리를 버린다) — 겹쳐서 시끄러워지는 것을 막는다. ───── */
 Object.assign(sfx, {
-  buf: {}, voices: 0,
+  buf: {}, decoding: new Set(), voices: 0,
   loadPack() {
     const P = window.GF_SFX; if (!P || !this.ctx) return;
     for (const [k, url] of Object.entries(P)) {
+      if (this.buf[k] || this.decoding.has(k)) continue;
+      this.decoding.add(k);
+      const ng = () => { this.decoding.delete(k); };
       try {
         const bin = atob(url.slice(url.indexOf(',') + 1)), u = new Uint8Array(bin.length);
         for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-        const ok = b => { this.buf[k] = b; }, ng = () => {};
+        const ok = b => { this.buf[k] = b; ng(); };
         const pr = this.ctx.decodeAudioData(u.buffer, ok, ng); if (pr && pr.catch) pr.catch(ng);   // 옛 사파리는 콜백 방식
-      } catch (e) {}
+      } catch (e) { ng(); }
     }
   },
   play(k, vol = 1, rate = 1, delay = 0) {
@@ -238,6 +329,7 @@ const SFX_FILE = {
 for (const [name, [file, vol, rf, gap]] of Object.entries(SFX_FILE)) {
   const old = sfx[name];
   sfx[name] = function (...a) {
+    if (!assetPacks.sfx.done || this.decoding.has(file)) return;
     if (!this.buf[file]) return old.apply(this, a);
     if (gap && !this.limit('f_' + name, gap)) return;
     this.play(file, vol, rf ? rf(...a) : 1);
@@ -246,7 +338,9 @@ for (const [name, [file, vol, rf, gap]] of Object.entries(SFX_FILE)) {
 { const old = sfx.shotOf;
   // 아폴론 음표: 다섯 음을 차례로(낮은 음역 안에서). 새 신 6종 포함 12명 모두 자기 소리 파일
   sfx.shotOf = function (k) {
-    const f = 'shot_' + k; if (!this.buf[f]) return old.call(this, k);
+    const f = 'shot_' + k;
+    if (!assetPacks.sfx.done || this.decoding.has(f)) return;
+    if (!this.buf[f]) return old.call(this, k);
     let r = 1; if (k === 'note') { this._ni = ((this._ni || 0) + 1) % 5; r = [1, 1.06, 1.12, 1.19, 1.26][this._ni] * .9; }
     this.play(f, .75, r);
   };

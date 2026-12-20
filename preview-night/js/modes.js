@@ -16,7 +16,7 @@ const EEL = {
   stab: { w: (WORLD_W - 2 * TILE) / 3 - 6, h: .64, warn: .6, up: .12, hold: .26, down: .32 },   // v50 벽이 없어져 화면이 넓어졌다: 띠 폭 = 화면의 1/3(틈 3px씩)
   bite: 30, spit: 3.2, laser: 4.6, summon: 6, imgW: 1.3, extend: 110, shift: 200,
 };
-for (const k of ['eel_open', 'eel_bite']) loadImg(k, `assets/mon/${k}.webp`);
+for (const k of ['eel_open', 'eel_bite']) loadImg(k, `assets/mon/${k}.webp`, true);
 const modeToday = () => new Date().toISOString().slice(0, 10);
 const modeWeekId = (now = Date.now()) => Math.floor((Math.floor(now / 864e5) + 3) / 7);
 function modeState(id) { const s = Meta.s; s.modes = s.modes || {}; const m = s.modes[id] || (s.modes[id] = { day: '', n: 0, best: 0 }); if (m.day !== modeToday()) { m.day = modeToday(); m.n = 0; } if (!m.wk || m.wk.id !== modeWeekId()) m.wk = { id: modeWeekId(), pts: 0, got: {} }; m.wk.got = m.wk.got || {}; return m; }
@@ -29,11 +29,12 @@ const modeOpen = id => Meta.clearedN() >= MODES[id].open || !!window.__modesOpen
 const modeLeft = id => modeDbg(id) ? MODES[id].tries : Math.max(0, MODES[id].tries - modeState(id).n);
 const modeChapter = () => clamp(Meta.clearedN() - 1, 0, CHAPTERS - 1);   // 가장 최근에 깬 챕터의 세기로 한다
 function startMode(id) {
+  if (runPending) return true;
   if (!modeOpen(id)) return false;
   if (modeLeft(id) <= 0 && !window.__modesOpen) return false;
-  const c = modeChapter(); if (!modeDbg(id)) modeState(id).n++; Meta.save(); sfx.init(); sfx.start(); UI.cover();
-  if (id === 'seal') startRun({ chapter: c, wave: c * STAGES + STAGES, mode: 'seal', noIntro: true });   // 가장 최근에 깬 챕터의 보스(첫 실행에서 주마다 바뀌는 보스는 내 공격력에 비해 너무 약했다)
-  else startRun({ chapter: c, wave: c * STAGES + 1, mode: 'eel', noIntro: true });
+  const c = modeChapter(); if (!modeDbg(id)) modeState(id).n++; Meta.save(); sfx.init(); UI.cover();
+  if (id === 'seal') startRun({ chapter: c, wave: c * STAGES + STAGES, mode: 'seal', noIntro: true, startSound: true });   // 가장 최근에 깬 챕터의 보스(첫 실행에서 주마다 바뀌는 보스는 내 공격력에 비해 너무 약했다)
+  else startRun({ chapter: c, wave: c * STAGES + 1, mode: 'eel', noIntro: true, startSound: true });
   return true;
 }
 /* 판을 지은 뒤(beginWave) 모드에 맞게 고친다 */

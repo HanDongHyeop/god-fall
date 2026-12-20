@@ -87,7 +87,7 @@ const CARDS = [
   { id: 'kronos', name: '크로노스의 모래시계', tier: '전설', desc: '적과 적의 탄이 40% 느려집니다.' },
 ];
 const CARD_BY = Object.fromEntries(CARDS.map(c => [c.id, c]));
-for (const c of CARDS) loadImg('c_' + c.id, `assets/card/${c.id}.webp`);
+for (const c of CARDS) loadImg('c_' + c.id, `assets/card/${c.id}.webp`, true);
 /* v73(묶음 2) 카드마다 주 계열 하나(강화 계산용, 31번 문서 3-1 표) + 원소. 묶음 창용 CARD_GROUP과는 다르다(한 카드 = 한 계열).
    새 카드는 여기 이름 하나만 더하면 강화가 붙는다. 구역 전용(z_*)과 여기 없는 카드는 '생존'(qa_v73_line이 빠진 카드를 잡는다) */
 const CARD_LINE = {
