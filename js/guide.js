@@ -36,10 +36,11 @@ const Guide = (() => {
     set(hole, r.x, r.y, r.w, r.h); hole.style.borderRadius = rad + 'px';
     set(ring, r.x, r.y, r.w, r.h); ring.style.borderRadius = rad + 'px'; ring.style.display = r0 ? '' : 'none';
     set(B.t, 0, 0, W, r.y); set(B.b, 0, r.y + r.h, W, H - r.y - r.h); set(B.l, 0, r.y, r.x, r.h); set(B.r, r.x + r.w, r.y, W - r.x - r.w, r.h);
-    // 손가락: 대상 아래쪽 가운데를 가리킨다(아래 공간이 없으면 위에서)
-    const hs = 11 * u, below = r.y + r.h + hs * .9 < H;
+    /* v86(2026-12-21 오너 '손가락이 실제 누를 곳과 어긋난다'): 예전에는 밝힌 곳 아래 끝(여백 포함)을 가리켜 손가락 끝이 단추 밖(시작 단추 1px 아래 · 탭 위 끝 · 강화 단추 아래)에 있었다.
+       이제 손가락 끝(그림 속 검지 끝 = 가로 37.5% · 세로 9.4%)이 단추 가운데(조금 아래)에 닿고, 손은 아래로 늘어진다. 아래에 손 둘 자리가 없으면 위에서 거꾸로(끝 = 26.5% · 90.6%) */
+    const hs = 11 * u, tx = r0 ? r0.x + r0.w / 2 : 0, ty = r0 ? r0.y + r0.h / 2 + Math.min(r0.h * .12, 1.5 * u) : 0, below = ty + hs * .92 < H - 1 * u;
     hand.style.display = r0 && cur.hand !== false ? '' : 'none'; hand.style.width = hand.style.height = hs + 'px';
-    hand.style.left = (r.x + r.w / 2 - hs * .32) + 'px'; hand.style.top = (below ? r.y + r.h - hs * .18 : r.y - hs * .82) + 'px'; hand.classList.toggle('flip', !below);
+    hand.style.left = (tx - hs * (below ? .375 : .265)) + 'px'; hand.style.top = (ty - hs * (below ? .094 : .906)) + 'px'; hand.classList.toggle('flip', !below);
     // 말풍선: 밝은 곳이 화면 아래쪽이면 위에, 아니면 아래에
     box.style.display = cur.text ? '' : 'none';
     if (cur.text) {
@@ -95,11 +96,28 @@ const Guide = (() => {
         const ready = (!st.wait || st.wait()) && (!st.sel || rectOf(st));
         if (ready) {
           if (st.sel) { const el = document.querySelector(st.sel); if (el && el.scrollIntoView && st.scroll !== false) try { el.scrollIntoView({ block: 'center' }); } catch (e) {} }
-          setTimeout(() => { if (seq !== S) return; if (st.call) { st.call(next); return; } open(Object.assign({}, st, { onDone: () => { if (st.after) st.after(); setTimeout(next, st.gap || 260); } }), st.mode || 'force'); }, st.sel ? 120 : 0);
+          setTimeout(() => { if (seq !== S) return; if (st.call) { st.call(next); return; } open(Object.assign({}, st, { onDone: () => { if (st.after) st.after(); setTimeout(next, st.gap || 260); } }), st.mode || 'force'); watch(S, st); }, st.sel ? 120 : 0);
         } else if (performance.now() - t0 > limit) next();   // 대상이 끝내 없으면 건너뛴다
         else setTimeout(poll, 100);
       };
       poll();
+    };
+    /* v84(2026-12-18) 강제 터치 걸음에서 누를 곳이 0.6초 넘게 사라지면(톡톡 두 번 눌러 창이 닫힘 등) st.recover()로 되살리고(두 번까지),
+       없거나 안 되면 다음 걸음으로. 전에는 사라진 단추를 기다리며 화면을 막아 '건너뛰기'만 눌렸다(12/17 판 밖 호흡 봇 · 첫 로비 '한 번에 강화') */
+    const watch = (S, st) => {
+      if ((st.mode || 'force') !== 'force') return;
+      const o = cur; let lost = 0, tries = 0;
+      const chk = () => {
+        if (seq !== S || cur !== o) return;
+        if (rectOf(o)) lost = 0;
+        else if ((lost += 150) >= 600) {
+          lost = 0;
+          if (st.recover && tries++ < 2) st.recover();
+          else { close(); next(); return; }
+        }
+        setTimeout(chk, 150);
+      };
+      setTimeout(chk, 150);
     };
     next();
   }

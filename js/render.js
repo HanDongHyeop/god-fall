@@ -91,15 +91,33 @@ function drawDoors() {
 }
 const BIOME_DOOR = () => game.biome.door;
 function drawPortal() {
-  const po = game.portal; if (!po) return;
+  const g = game;
+  if (g.portal) drawPortalAt(g.portal);
+  if (g.forks) for (const f of g.forks) { if (f.gone) f.k = Math.max(0, f.k - 1 / 60 / .25); drawPortalAt(f, FORK.img[f.kind]); if (!f.gone && !g.room) drawForkLabel(f); }   // v81 N10 갈림 포탈(흐름서 M-24)
+}
+function drawPortalAt(po, roomImg) {
   const s = view.s, x = wx(po.x), y = wy(po.y), r = po.r * s * 1.12 * (po.k === undefined ? 1 : po.k);
   if (y < -100 || y > view.H + 100 || r <= 0) return;
-  const inn = IMG.o_portal_in, ring = IMG.o_portal_ring;
+  const inn = IMG.o_portal_in, ring = IMG.o_portal_ring, rim = roomImg && IMG['room_' + roomImg];
   const glow = ctx.createRadialGradient(x, y, r * .5, x, y, r * 1.5);
   glow.addColorStop(0, `rgba(190,240,255,${.5 + Math.sin(game.t * 4) * .12})`); glow.addColorStop(1, 'rgba(190,240,255,0)');
   ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(x, y, r * 1.5, 0, 7); ctx.fill();
-  if (ok(inn)) { ctx.save(); ctx.translate(x, y); ctx.rotate(game.t * 1.6); ctx.drawImage(inn, -r, -r, r * 2, r * 2); ctx.restore(); }
+  if (ok(rim)) {   // v81 N10 포탈 안에 다음 판에서 만날 방 그림(샛길 방 배경 — 바닥 근처 물건이 보이게 아래쪽을 잘라 원 안에)
+    const sd = rim.naturalWidth * .8, sx = (rim.naturalWidth - sd) / 2, sy = Math.min(rim.naturalHeight - sd, rim.naturalHeight * .62 - sd / 2);   // 방 그림의 가운데 물건(좌판 · 수정 · 여신상 · 샘 · 함정 입)이 원 안에 차게
+    ctx.save(); ctx.beginPath(); ctx.arc(x, y, r * .96, 0, 7); ctx.clip(); ctx.drawImage(rim, sx, sy, sd, sd, x - r, y - r, r * 2, r * 2); ctx.restore();
+    if (ok(inn)) { ctx.save(); ctx.globalAlpha = .18; ctx.translate(x, y); ctx.rotate(game.t * 1.6); ctx.drawImage(inn, -r, -r, r * 2, r * 2); ctx.restore(); }
+  } else if (ok(inn)) { ctx.save(); ctx.translate(x, y); ctx.rotate(game.t * 1.6); ctx.drawImage(inn, -r, -r, r * 2, r * 2); ctx.restore(); }
   if (ok(ring)) { const k = r * 2 / ring.naturalHeight, rw = ring.naturalWidth * k; ctx.drawImage(ring, x - rw / 2, y - r, rw, r * 2); }
+}
+/* v81 N10 갈림 포탈 이름 말풍선: 샛길 문 말풍선(drawDoors)과 같은 부품 · 같은 크기 */
+function drawForkLabel(f) {
+  const s = view.s, g = game, x = wx(f.x), bob = Math.sin(g.t * 4 + f.x) * 2 * s, by = wy(f.y) - f.r * s * 1.12 - 24 * s + bob, lab = forkLabel(f.kind), sub = forkSub(f.kind);
+  if (by < -40 || by > view.H + 40) return;
+  ctx.font = `${13 * s}px ${FONT}`; const w1 = ctx.measureText(lab).width; ctx.font = `${11 * s}px ${FONT}`; const tw = Math.max(w1, ctx.measureText(sub).width) + 16 * s;
+  ctx.fillStyle = 'rgba(12,12,26,.88)'; rr(x - tw / 2, by - 15 * s, tw, 32 * s, 7 * s); ctx.fill();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = `${13 * s}px ${FONT}`; ctx.fillStyle = f.kind === 'elite' ? '#ffb4a6' : BIOME_DOOR(); ctx.fillText(lab, x, by - 5 * s);
+  ctx.font = `${11 * s}px ${FONT}`; ctx.fillStyle = '#ffe27a'; ctx.fillText(sub, x, by + 9 * s);
 }
 function drawJar(j) {
   const s = view.s, im = bimg('o_jar'), y = wy(j.y); if (!ok(im) || y < -60 || y > view.H + 60) return;
@@ -338,6 +356,7 @@ function drawHero() {
   const cy = -24 * s; ctx.translate(0, cy);
   ctx.rotate(p.tilt + (p.spin > 0 && !p.onGround ? (1 - p.spin) * Math.PI * 2 * (p.face > 0 ? 1 : -1) : 0));
   ctx.translate(0, -cy);
+  if (p.suck) { ctx.translate(0, cy); ctx.rotate(p.suck * 2.4); ctx.scale(1 - p.suck * .8, 1 - p.suck * .8); ctx.translate(0, -cy); ctx.globalAlpha = 1 - p.suck * .55; }   // v81 N10 갈림 포탈로 빨려 들어감(흐름서 M-24 ②)
   const breath = name === 'idle' ? Math.sin(p.breath * 3) * .014 : 0, fx = Math.abs(p.flip) < .4 ? .4 * (p.flip < 0 ? -1 : 1) : p.flip;
   ctx.scale((1 + p.squash * .6) * fx, (1 - p.squash * .6) * (1 + breath));
   const gy = p.onGround && name !== 'idle' ? M.pivy - fr.bottom : 0, dx = -M.pivx * k, dy = (-M.pivy + gy) * k, dw = M.cw * k, dh = M.ch * k;
@@ -414,7 +433,7 @@ function drawFx2() {
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
   for (const m of g.popups) {
     if (!m.dmg) continue;
-    const k = m.t / .6, pop = k < .22 ? 1 + (1 - k / .22) * .9 : 1, fs = (m.crit ? 17 : 12.5) * s * pop;
+    const k = m.t / .6, pop = k < .22 ? 1 + (1 - k / .22) * .9 : 1, fs = (m.crit ? 17 : 14) * s * pop;   /* v86 흐름서 M-01(오너 2026-12-21): 몬스터 피해 숫자 12.5 → 14px(치명 17 그대로) */
     ctx.font = `${fs}px ${FONT}`; ctx.lineWidth = 3.2 * s; ctx.strokeStyle = '#1a0a1e';
     const x = clamp(wx(m.x + m.vx * m.t), 30 * s, view.W - 30 * s), y = wy(m.y) - (1 - Math.pow(1 - k, 2)) * 26 * s;
     ctx.globalAlpha = k > .7 ? (1 - k) / .3 : 1;
@@ -467,8 +486,11 @@ function drawHUD() {
   if (!g.boss && !g.mode) { ctx.fillStyle = TH.bg; ctx.fillRect(pipX - pw / 2, pipY + 11 * s, pw, 4 * s); ctx.fillStyle = TH.gold; ctx.fillRect(pipX - pw / 2, pipY + 11 * s, pw * prog, 4 * s); }
   // 파편
   const gx = W - 28 * s; ctx.font = `${15 * s}px ${FONT}`; ctx.textAlign = 'right';
-  textOut(p.shards, gx, top + 9 * s, '#fff');
-  const im = IMG.o_rose; if (ok(im)) { const h = 15 * s, w = h * im.naturalWidth / im.naturalHeight; ctx.drawImage(im, gx + 5 * s, top + 1.5 * s, w, h); }
+  const hb = 1 + (g.hudBump || 0) * .45, im = IMG.o_rose;   // v79 F09(흐름서 M-04 ⑥): 숫자 + 파편 그림을 한 덩어리로 키움(하나마다 1.27 · 마지막 1.45), 튀는 동안 숫자 금색
+  ctx.save(); if (hb > 1.001) { const cx = gx + 2.5 * s, cy = top + 9 * s; ctx.translate(cx, cy); ctx.scale(hb, hb); ctx.translate(-cx, -cy); }
+  textOut(p.shards, gx, top + 9 * s, (g.hudBump || 0) > .15 ? '#ffe27a' : '#fff');
+  if (ok(im)) { const h = 15 * s, w = h * im.naturalWidth / im.naturalHeight; ctx.drawImage(im, gx + 5 * s, top + 1.5 * s, w, h); }
+  ctx.restore();
   // 보스 체력
   if (g.boss && g.boss.barK > 0) {
     const b = g.boss, by = top + 26 * s, bw2 = W - 28 * s, x0 = 14 * s, F = (g.minis ? clamp(g.minis.reduce((a, m) => a + Math.max(0, m.hp), 0) / g.minis.reduce((a, m) => a + m.maxHp, 0), 0, 1) : clamp(b.hp / b.maxHp, 0, 1)) * b.barK;
@@ -484,13 +506,14 @@ function drawHUD() {
   // v33: 콤보·신성 폭주는 위쪽 막대·숫자 대신 주인공 둘레 글자와 아우라로만 보여 준다(skills.js drawComboFx·drawAura)
 }
 function drawBanner() {
-  const g = game, b = g.banner; if (!b || (g.state !== 'play' && g.state !== 'descend')) return;
+  const g = game, b = g.banner; if (!b || (g.state !== 'play' && g.state !== 'descend' && !(g.state === 'intro' && g.midStage))) return;   // v77 흐름서 M-04: 중간 보스 이름 띠가 등장(1.6초) 동안 안 그려져 끝에 0.4초만 보이던 것 → 등장 중에도 그린다
   const s = view.s, W = view.W, y = view.H * .26, k = b.t, inA = clamp(k / .22, 0, 1), outA = clamp((b.life - k) / .25, 0, 1), ease = 1 - Math.pow(1 - inA, 3), h = 58 * s;
   ctx.globalAlpha = outA;
   ctx.fillStyle = b.gold ? 'rgba(70,40,0,.86)' : b.hard ? 'rgba(64,6,16,.88)' : 'rgba(28,18,10,.84)'; ctx.fillRect(W * (1 - ease), y - h / 2, W, h);
   ctx.fillStyle = b.hard ? '#ff5a6a' : '#f2bb4e'; ctx.fillRect(W * (1 - ease), y - h / 2, W, 2 * s); ctx.fillRect(W * (ease - 1), y + h / 2 - 2 * s, W, 2 * s);
   // v60 양피지 UI: 띠 안쪽에 점선 바늘땀
   ctx.strokeStyle = b.hard ? 'rgba(255,90,106,.45)' : 'rgba(242,187,78,.45)'; ctx.lineWidth = 1.2 * s; ctx.setLineDash([5 * s, 4 * s]); ctx.beginPath(); ctx.moveTo(W * (1 - ease), y - h / 2 + 6 * s); ctx.lineTo(W * (2 - ease), y - h / 2 + 6 * s); ctx.moveTo(W * (ease - 1), y + h / 2 - 6 * s); ctx.lineTo(W * ease, y + h / 2 - 6 * s); ctx.stroke(); ctx.setLineDash([]);
+  ctx.globalAlpha = outA * clamp(inA * 1.6, 0, 1);   // v77 흐름서 M-04 검토: 띠 바탕이 들어오기 전 첫 프레임에 글자만 허공에 떠 보이던 것
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `${13 * s}px ${FONT}`; textOut(b.a, W / 2 + (1 - ease) * 80 * s, y - 13 * s, '#ffe9b0', 2.6);
   ctx.font = `${22 * s}px ${FONT}`; textOut(b.b, W / 2 - (1 - ease) * 80 * s, y + 10 * s, '#fff', 3.4);
   ctx.globalAlpha = 1;

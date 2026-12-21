@@ -6,7 +6,7 @@ const ROOM_TITLE = { shop: ['떠돌이 신의 좌판', '파편으로 사세요']
 /* v40 방마다 다른 배경(사용자: "안쪽이 디자인으로 구분이 안 돼 헷갈린다"). base = 그림에서 바닥 선이 놓일 높이(위에서부터의 비율), top = 그림 위쪽을 이어 칠할 색
    함정(중간 보스)은 가짜 방의 배경 · 미끼 물건으로 시작해서 경고 → 섬광과 함께 trap 배경으로 바뀌고 발판이 솟는다 */
 const ROOM_BG = { shop: { base: .826, top: '#130c0a' }, treasure: { base: .775, top: '#2a1c2a' }, altar: { base: .89, top: '#25211e' }, spring: { base: .855, top: '#142d30' }, trap: { base: .854, top: '#1a0e11' } };
-for (const k in ROOM_BG) loadImg('room_' + k, `assets/map/room/${k}.webp`);
+for (const k in ROOM_BG) loadImg('room_' + k, `assets/map/room/${k}.webp`, true);
 const MINI_T = { warn: .9, reveal: 2.0 };   // 방에 들어온 뒤 경고가 뜨는 때 · 배경과 구조가 바뀌는 때(초)
 function drawRoomBg() {
   const g = game, r = g.room, s = view.s; if (!r || !r.bg) return;
@@ -21,14 +21,14 @@ function drawRoomBg() {
 }
 function enterRoom(d) {
   const g = game, p = g.p; d.used = true; sfx.door();
-  g.saved = { haz: g.haz, grid: lvl.grid, hp: lvl.hp, rows: lvl.rows, enemies: g.enemies, jars: g.jars, shards: g.shards, decor: g.decor, portal: g.portal, levelH: g.levelH, cam: g.cam, px: p.x, py: p.y, doors: g.doors, ebul: g.ebul, decals: g.decals, door: d, arenaTop: g.arenaTop, isBossWave: g.isBossWave, floorRow: g.floorRow, hearts: g.hearts };
+  g.saved = { haz: g.haz, grid: lvl.grid, hp: lvl.hp, rows: lvl.rows, enemies: g.enemies, jars: g.jars, shards: g.shards, decor: g.decor, portal: g.portal, forks: g.forks, levelH: g.levelH, cam: g.cam, px: p.x, py: p.y, doors: g.doors, ebul: g.ebul, decals: g.decals, door: d, arenaTop: g.arenaTop, isBossWave: g.isBossWave, floorRow: g.floorRow, hearts: g.hearts };
   g.hearts = [];
   g.isBossWave = false;
   const rows = Math.max(Math.ceil(view.worldH / TILE) + 1, 14), F = rows - 4; lvl.rows = rows; g.floorRow = F; lvl.grid = new Uint8Array(rows * COLS); lvl.hp = new Float32Array(rows * COLS);
   // v31: 위를 깰 수 없는 벽으로 막지 않는다(화면 밖 맨 윗줄만). 보이지 않는 천장은 화면 위 끝(playerCeil)
   for (let r = 0; r < rows; r++) for (let c = 0; c < COLS; c++) { if (r < 1 || r >= F || c === 0 || c === COLS - 1) lvl.set(c, r, HARD); }
   g.arenaTop = 1;
-  g.levelH = (rows - 1) * TILE; g.enemies = []; g.jars = []; g.shards = []; g.decor = []; g.portal = null; g.doors = []; g.ebul = []; g.decals = []; g.bullets = []; g.haz = []; g.later = [];
+  g.levelH = (rows - 1) * TILE; g.enemies = []; g.jars = []; g.shards = []; g.decor = []; g.portal = null; g.forks = null; g.doors = []; g.ebul = []; g.decals = []; g.bullets = []; g.haz = []; g.later = [];
   const side = d.side, floorY = F * TILE;
   p.x = side ? WORLD_W - TILE - 40 : TILE + 40; p.y = floorY - p.h / 2 - 1; p.vx = 0; p.vy = 0; p.onGround = true; p.inv = 0;
   refill(p);
@@ -196,7 +196,7 @@ function startMini(room) {
 /* 6번째 판: 샛길과 같은 무리를 독립된 닫힌 싸움터에 소환한다.
    함정 방의 카드/회복 보너스와 출구 복원은 쓰지 않고, 전멸해야 다음 판 포탈이 열린다. */
 function startMidStage() {
-  const g = game; g.midStage = { floorY: g.floorRow * TILE, side: 0, t: 0 };
+  const g = game; g.midStage = { floorY: g.floorRow * TILE, side: 0, t: 0 }; g.midHit = false;   // v81 N10 무피격 보너스
   makeMiniGroup(g.midStage); g.state = 'intro'; g.camLock = true;
   g.bossCam = Math.max(0, g.levelH + TILE - view.worldH); g.portal = null;
   g.enemies = []; g.ebul = []; g.bullets = []; input.clearAll(); g.p.inv = 2;
@@ -292,7 +292,7 @@ function miniWin() {
 function tickFade(dt) { const g = game; g.fade = clamp(g.fade + g.fadeOut * dt * 3.4, 0, 1); if (g.fade === 0 || g.fade === 1) g.fadeOut = 0; }
 function exitRoom() {
   const g = game, p = g.p, s = g.saved, d = s.door; sfx.door(); g.floorRow = s.floorRow;
-  lvl.grid = s.grid; lvl.hp = s.hp; lvl.rows = s.rows; g.enemies = s.enemies; g.jars = s.jars; g.shards = g.shards.length ? s.shards.concat(g.shards.map(q => (q.y = s.py - 30, q.x = s.px, q))) : s.shards; g.decor = s.decor; g.portal = s.portal; g.levelH = s.levelH; g.doors = s.doors; g.ebul = s.ebul; g.decals = s.decals; g.haz = s.haz || []; g.later = []; g.arenaTop = s.arenaTop; g.isBossWave = s.isBossWave;
+  lvl.grid = s.grid; lvl.hp = s.hp; lvl.rows = s.rows; g.enemies = s.enemies; g.jars = s.jars; g.shards = g.shards.length ? s.shards.concat(g.shards.map(q => (q.y = s.py - 30, q.x = s.px, q))) : s.shards; g.decor = s.decor; g.portal = s.portal; g.forks = s.forks || null; g.levelH = s.levelH; g.doors = s.doors; g.ebul = s.ebul; g.decals = s.decals; g.haz = s.haz || []; g.later = []; g.arenaTop = s.arenaTop; g.isBossWave = s.isBossWave;
   if (g.room.kind === 'mini') { g.boss = null; g.minis = null; waveBgm(); }
   g.room = null; g.saved = null; g.bullets = [];
   p.x = s.px; p.y = s.py; p.x = d.side ? WORLD_W - TILE - 34 : TILE + 34; p.vx = 0; p.vy = 0; p.inv = 1.2; g.cam = s.cam;

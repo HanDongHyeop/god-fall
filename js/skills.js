@@ -368,8 +368,9 @@ function drawComboFx() {
       // 톡 튀어나와 살짝 떠오르며 사라진다. 8에 가까울수록 금빛
       const pop = f.t < .1 ? .55 + f.t / .1 * .75 : 1.3 - Math.min(1, (f.t - .1) / .12) * .3, q = clamp(f.n / HIGH.combo, 0, 1);
       const col = `rgb(255,${Math.round(255 - q * 40)},${Math.round(255 - q * 150)})`;
-      ctx.globalAlpha = out; ctx.font = `${Math.round(17 * s * pop)}px ${FONT}`;
-      textOut(f.text, X + 24 * s, Y - 56 * s - k * 16 * s, col, 3.4);
+      const lad = 1 + clamp((f.n - 1) / (HIGH.combo - 2), 0, 1) * .35;   // v77 흐름서 M-01 E5: 콤보 1→4 글자 1.0 · 1.12 · 1.23 · 1.35배 — 다음 밟기가 신성 폭주라는 예고
+      ctx.globalAlpha = out; ctx.font = `${Math.round(17 * s * pop * lad)}px ${FONT}`;
+      textOut(f.text, X + 24 * s, Y - 56 * s - k * 16 * s, col, 3.4 * lad);
     } else if (f.kind === 'max') {
       // 크게 쾅 찍혔다가 자리를 잡고, 위로 빠지며 사라진다
       const slam = f.t < .13 ? 2.1 - f.t / .13 * 1.1 : 1 + Math.sin(Math.min(1, (f.t - .13) / .25) * Math.PI) * .08;

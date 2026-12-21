@@ -23,16 +23,54 @@ const Intro = (() => {
 
   const CAP_Y = 150;   // 자막 가운데 = 화면 아래에서 150
   let el = null, cv = null, cx = null, W = 360, H = 780, S = 1, DPR = 1, raf = 0, last = 0, onDone = null, st = null;
-  const IM = {}, R = Math.random;
+  const IM = {}, pendingImages = new Map(), R = Math.random;
   let logo = null;
   function loadAll() {
-    fetchBgm(); const need = [...new Set(cuts.map(c => c.img))];
-    return Promise.all(need.map(n => IM[n] ? Promise.resolve() : new Promise(r => { const im = new Image(); im.onload = () => { IM[n] = im; r(); }; im.onerror = () => r(); im.src = `assets/intro/${n}.jpg`; })));
+    const need = [...new Set(cuts.map(c => c.img))];
+    return Promise.all(need.map(n => {
+      if (IM[n]) return null;
+      if (pendingImages.has(n)) return pendingImages.get(n).ready;
+      const im = new Image(), request = {};
+      const ready = new Promise(resolve => {
+        const finish = () => { pendingImages.delete(n); resolve(); };
+        request.cancel = () => {
+          im.onload = im.onerror = null;
+          im.removeAttribute('src');
+          finish();
+        };
+        im.onload = () => { IM[n] = im; finish(); };
+        im.onerror = finish;
+      });
+      request.ready = ready;
+      pendingImages.set(n, request);
+      im.fetchPriority = 'low';
+      im.src = `assets/intro/${n}.jpg`;
+      return ready;
+    }));
   }
   /* 배경음(효과음은 쓰지 않는다): 1장 잔치는 평온한 곡 intro1, 2장에서 곡이 늘어지며 꺼지고 사악한 곡 intro2가 올라온다(6장까지).
      게임 배경음과 같은 자리(sfx.bgmSrc)를 써서, 인트로가 끝나면 게임 곡이 평소처럼 교차로 넘겨받는다. 음소거는 sfx.bgmGain을 따른다 */
-  const RAWB = {}, BUF = {};
-  function fetchBgm() { ['intro1', 'intro2'].forEach(n => { if (!RAWB[n]) RAWB[n] = fetch(`assets/bgm/${n}.mp3`).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null); }); }
+  const RAWB = {}, BUF = {}, pendingBgm = new Map();
+  function fetchBgm() {
+    return Promise.all(['intro1', 'intro2'].map(n => {
+      if (RAWB[n]) return RAWB[n];
+      const controller = new AbortController();
+      pendingBgm.set(n, controller);
+      return RAWB[n] = fetch(`assets/bgm/${n}.mp3`, { signal: controller.signal })
+        .then(r => r.ok ? r.arrayBuffer() : null)
+        .catch(() => null)
+        .finally(() => { if (pendingBgm.get(n) === controller) pendingBgm.delete(n); });
+    }));
+  }
+  function cancelPreload() {
+    for (const request of pendingImages.values()) request.cancel();
+    for (const [name, controller] of pendingBgm) {
+      pendingBgm.delete(name);
+      delete RAWB[name];
+      delete BUF[name];
+      controller.abort();
+    }
+  }
   function bufOf(n) { const a = sfx.ctx; if (!a) return Promise.resolve(null); fetchBgm(); if (!BUF[n]) BUF[n] = RAWB[n].then(ab => ab ? a.decodeAudioData(ab.slice(0)) : null).catch(() => null); return BUF[n]; }
   function bgm(n, flip) {
     const a = sfx.ctx; if (!a || !st) return; const s0 = st; s0.bgm = n;
@@ -157,8 +195,9 @@ const Intro = (() => {
   }
   function fit() { const r = stage.getBoundingClientRect(); DPR = Math.min(devicePixelRatio || 1, 2.5); W = 360; S = r.width / W; H = r.height / S; cv.width = Math.round(r.width * DPR); cv.height = Math.round(r.height * DPR); }
   function loop(now) { if (!st || st.done) return; raf = requestAnimationFrame(loop); const dt = Math.min(.05, (now - last) / 1000); last = now; st.clock += dt; if (st.ready) draw(dt); }
-  function finish() {
+  function finish(skipped = false) {
     if (!st || st.done) return; st.done = true; cancelAnimationFrame(raf); removeEventListener('resize', fit);
+    if (skipped) cancelPreload();
     el.classList.remove('on'); const f = onDone; onDone = null; f && f(); bgmAfter(st.prevBgm);
   }
   function play(done) {
@@ -167,14 +206,15 @@ const Intro = (() => {
       el.innerHTML = '<canvas></canvas><button id="introSkip">건너뛰기</button>'; stage.appendChild(el);
       cv = el.querySelector('canvas'); cx = cv.getContext('2d');
       el.addEventListener('pointerdown', e => { if (e.target.id === 'introSkip') return; next(); });
-      el.querySelector('#introSkip').onclick = e => { e.stopPropagation(); finish(); };
+      el.querySelector('#introSkip').onclick = e => { e.stopPropagation(); finish(true); };
     }
-    if (!logo) { logo = new Image(); logo.src = 'assets/ui/logo.webp'; }
+    if (!logo) logo = document.querySelector('#mTitle .logo img');
     onDone = done; st = { i: 0, t: 0, clock: 0, prev: null, fired: new Set(), shake: [], flash: [], glow: [], punch: [], parts: [], end: null, done: false, ready: false, xf: null, bgm: null, prevBgm: sfx.bgmWant && !sfx.bgmWant.startsWith('intro') ? sfx.bgmWant : sfx.bgmNow };   // v38.2 '지금 나오는 곡'이 아니라 '틀려던 곡'으로 돌아간다: 로비 곡을 아직 푸는 중(bgmNow = null)에 다시 보기를 누르면 끝난 뒤 로비가 조용해졌다
     el.classList.add('on'); fit(); addEventListener('resize', fit);
     cx.setTransform(1, 0, 0, 1, 0, 0); cx.fillStyle = '#0c0818'; cx.fillRect(0, 0, cv.width, cv.height);
-    const s0 = st; Promise.race([loadAll(), new Promise(r => setTimeout(r, 6000))]).then(() => { if (st === s0) { s0.ready = true; s0.t = 0; if (cuts[0].music) bgm(cuts[0].music); cuts.forEach(c => c.music && bufOf(c.music)); } });   // 2장 곡도 미리 풀어 둬야 탭하는 순간 바로 바뀐다
+    fetchBgm();
+    const s0 = st; Promise.race([loadAll(), new Promise(r => setTimeout(r, 6000))]).then(() => { if (st === s0 && !s0.done) { s0.ready = true; s0.t = 0; if (cuts[0].music) bgm(cuts[0].music); cuts.forEach(c => c.music && bufOf(c.music)); } });   // 2장 곡도 미리 풀어 둬야 탭하는 순간 바로 바뀐다
     last = performance.now(); raf = requestAnimationFrame(loop);
   }
-  return { play, next, skip: () => finish(), preload: loadAll, get state() { return st; }, cuts, INTRO_VER };
+  return { play, next, skip: () => finish(true), preload: () => Promise.all([loadAll(), fetchBgm()]), get state() { return st; }, cuts, INTRO_VER };
 })();
