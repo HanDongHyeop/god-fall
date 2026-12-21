@@ -102,6 +102,8 @@ function noIntro() {
 }
 
 const RUN_LOAD_TEXT = '출발 준비 중';   // M-20 판 앞 기다림 글(첫 로딩 '불러오는 중'과 구분)
+/* v86 판 앞 로딩 화면 팁(3.5초마다 하나씩, 첫 판은 맨 앞 것부터). 규칙 설명만 — 숫자 · 구현 이야기 금지 */
+const RUN_TIPS = ['공중에서 버튼을 누르면 아래로 공격해요. 탄은 땅에 닿으면 다시 차요.', '어두운 괴물은 위에서 밟으면 통 튀어 올라요.', '땅에 닿지 않고 5번 연달아 밟으면 신성 폭주!', '붉은 가시 괴물은 밟지 말고 쏴서 잡아요.', '판을 깰 때마다 능력 카드를 하나 골라요.', '괴물을 많이 잡아 선물 막대를 채우면 카드가 두 장!', '막히면 장비를 강화하고 다시 도전해요.', '신마다 잘 나오는 카드 계열이 달라요.'];
 let runPending = false;
 function startRun(opt = {}, afterStart) {
   if (runPending) return;
@@ -125,7 +127,7 @@ function startRun(opt = {}, afterStart) {
   };
   cap = setTimeout(finish, 20000);
   reveal = setTimeout(() => {
-    titleRestore = UI.showRunLoading();
+    titleRestore = UI.showRunLoading(chapter);
     let percent = 0;
     progress = () => {
       let loaded = 0, total = 0;

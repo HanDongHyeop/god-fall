@@ -109,8 +109,11 @@ const UI = {
     addEventListener('beforeunload', () => Meta.save());
   },
   /* v77 흐름서 M-06 모자람(E7): 누른 단추가 좌우로 0.2초 떨리고(±6px · 0.32초), 모자란 재화 칸(energy · gold · gem)이 같은 박자로 떨리며 숫자가 0.5초 밝은 빨강. 소리 · 알림 글은 부르는 쪽 그대로 */
+  /* v86(2026-12-21 오너 '잠긴 단추 떨림이 가운데가 아니라 왼쪽으로 치우친다 · 만들다 만 것 같다', 흐름서 M-21): 자리 잡기를 transform: translate(-50%, -50%)로 하는 부품(잠긴 챕터 이유 글 등)에
+     크기(scale)를 키우면 크기 기준점이 '자리 잡기 전' 상자 가운데라 부품이 왼쪽 · 위로 밀렸다(이유 글 폭 225px × 1.1배 → 왼쪽 11px). 크기 기준점을 지금 보이는 가운데로 옮긴다 */
+  ctrO(el) { try { const t = el && getComputedStyle(el).transform; if (!t || t === 'none') return; const m = new DOMMatrix(t); if (Math.abs(m.a - 1) > .001 || Math.abs(m.b) > .001 || Math.abs(m.d - 1) > .001 || (!m.e && !m.f)) return; el.style.transformOrigin = (el.offsetWidth / 2 + m.e) + 'px ' + (el.offsetHeight / 2 + m.f) + 'px'; } catch (_) {} },
   lack(btn, key) {
-    const sh = el => { if (el && el.animate) el.animate([0, -9, 9, -9, 9, -7, 7, -3, 0].map(x => ({ transform: `translateX(${x}px)` })), { duration: 600, easing: 'ease-out' }); };   /* F11(2026-12-16 밤) 검토 '0.1초 캡처에 거의 안 잡힘 1점' → ±9px(흐름서 M-21 F11) */   // F10(2026-12-16) 최종 채점 '폰에서 흔들림이 1~2프레임뿐' → ±6px 2번 반 0.32초 → ±7px 3번 0.45초(흐름서 M-21)
+    const sh = el => { if (el && el.animate) el.animate([0, -9, 9, -9, 9, -7, 7, -3, 0].map(x => ({ translate: `${x}px 0` })), { duration: 600, easing: 'ease-out' }); };   /* v86 transform → translate 속성: 부품의 원래 자리 잡기(transform)를 덮어쓰지 않는다 */   /* F11(2026-12-16 밤) 검토 '0.1초 캡처에 거의 안 잡힘 1점' → ±9px(흐름서 M-21 F11) */   // F10(2026-12-16) 최종 채점 '폰에서 흔들림이 1~2프레임뿐' → ±6px 2번 반 0.32초 → ±7px 3번 0.45초(흐름서 M-21)
     sh(btn); if (btn && btn.classList) { btn.classList.remove('lack'); void btn.offsetWidth; btn.classList.add('lack'); clearTimeout(btn._lk); btn._lk = setTimeout(() => btn.classList.remove('lack'), 520); }   // 단추의 값(가격)도 0.5초 빨강
     const i = { energy: 0, gold: 1, gem: 2 }[key], chip = i === undefined ? null : ($('topbar') || document).querySelectorAll('.cur')[i];
     if (chip) { sh(chip); chip.classList.remove('lack', 'bump'); void chip.offsetWidth; chip.classList.add('lack'); clearTimeout(chip._lk); chip._lk = setTimeout(() => chip.classList.remove('lack'), 520); }
@@ -121,7 +124,7 @@ const UI = {
   /* v78 F04(흐름서 M-06 모자람 뒤 다음 할 일): 0.35초 뒤 얻는 곳 아래 탭 아이콘이 두 번 숨 쉼(1.0 → 1.18배 × 2, 1.0초). 보석 = 임무, 에너지 · 골드 · 주문서 = 상점. 지금 탭 · 잠긴 탭이면 안 함 */
   /* v78b: 아래 탭 아이콘 숨 쉼(n번, 지연 ms) — nextHint(F04) · 상자 확인 뒤 장비 탭(F07) 공통. 지금 탭 · 잠긴 탭이면 안 함 */
   tabPing(tab, n = 1, delay = 0) { if (!tab || tab === this.tab) return; const b = document.querySelector(`#nav .nb[data-tab="${tab}"]`); if (!b || b.classList.contains('lock')) return; const im = b.querySelector('img'); if (!im || !im.animate) return; const up = { scale: '1.28', translate: '0 -5px', filter: 'brightness(1.45)' }, dn = { scale: '1', translate: '0 0', filter: 'brightness(1)' }, kf = [dn]; for (let i = 0; i < n; i++) kf.push(up, dn); try { im.animate(kf, { duration: 550 * n, delay, easing: 'ease-in-out' }); } catch (_) {} },
-  nextHint(key) { const tab = { gem: 'quest', energy: 'shop', gold: 'shop', scroll: 'shop' }[key]; if (!tab || tab === this.tab) return; const b = document.querySelector(`#nav .nb[data-tab="${tab}"]`); if (!b || b.classList.contains('lock')) return; const im = b.querySelector('img'); if (im && im.animate) try { im.animate([{ scale: '1', translate: '0 0', filter: 'brightness(1)' }, { scale: '1.28', translate: '0 -5px', filter: 'brightness(1.45)' }, { scale: '1', translate: '0 0', filter: 'brightness(1)' }, { scale: '1.28', translate: '0 -5px', filter: 'brightness(1.45)' }, { scale: '1', translate: '0 0', filter: 'brightness(1)' }], { duration: 1100, delay: 350, easing: 'ease-in-out' }); /* 검토(2026-12-14): 1.18배는 '!' 다섯 개 사이에서 안 도드라짐 → 1.28배 + 5px 들림 + 밝게 */  } catch (_) {} },
+  nextHint(key) { const tab = { gem: 'quest', energy: 'shop', gold: 'shop', scroll: 'shop' }[key]; if (!tab || tab === this.tab) return; const b = document.querySelector(`#nav .nb[data-tab="${tab}"]`); if (!b || b.classList.contains('lock')) return; const im = b.querySelector('img'); if (im && im.animate) try { this.ctrO(im); im.animate([{ scale: '1', translate: '0 0', filter: 'brightness(1)' }, { scale: '1.28', translate: '0 -5px', filter: 'brightness(1.45)' }, { scale: '1', translate: '0 0', filter: 'brightness(1)' }, { scale: '1.28', translate: '0 -5px', filter: 'brightness(1.45)' }, { scale: '1', translate: '0 0', filter: 'brightness(1)' }], { duration: 1100, delay: 350, easing: 'ease-in-out' }); /* 검토(2026-12-14): 1.18배는 '!' 다섯 개 사이에서 안 도드라짐 → 1.28배 + 5px 들림 + 밝게 */  } catch (_) {} },
   /* v80 F12(흐름서 M-22 · M-23): 아직 못 받는 상자를 누르면 그 상자 위에 든 보상을 작은 말풍선으로(알림 판 부품, 하나만 · 1.8초) */
   rwTip(el, rw, head, left) {
     const S = $('stage'); if (!S || !el) return; if (this._tip) this._tip.remove(); clearTimeout(this._tipT);
@@ -140,7 +143,7 @@ const UI = {
     const SEL = 'button, .slot, .gc, .pcard', st = $('stage'); let cur = null;
     const ok = el => el && st.contains(el) && !el.closest('#tools, #gear') && el.id !== 'gear';
     const amt = el => { const r = el.getBoundingClientRect(), d = Math.sqrt(Math.max(1, r.width * r.height)); return d <= 50 ? .9 : d <= 90 ? .93 : d <= 140 ? .95 : .97; };
-    const anim = (el, kf, o) => { try { if (el._pa) el._pa.cancel(); el._pa = el.animate(kf, o); return el._pa; } catch (_) { return null; } };
+    const anim = (el, kf, o) => { try { if (el._pa) el._pa.cancel(); this.ctrO(el); el._pa = el.animate(kf, o); return el._pa; } catch (_) { return null; } };   /* v86 눌림 크기도 보이는 가운데 기준 */
     const back = (bounce) => { const c = cur; cur = null; if (!c) return; const a = anim(c.el, bounce ? [{ scale: String(c.s) }, { scale: '1.04', offset: .45 }, { scale: '1' }] : [{ scale: String(c.s) }, { scale: '1' }], { duration: bounce ? 160 : 100, easing: 'ease-out' }); if (a) a.onfinish = () => { if (c.el._pa === a) { a.cancel(); c.el._pa = null; } }; };
     document.addEventListener('pointerdown', e => {
       if (window.__noPress || (e.pointerType === 'mouse' && e.button)) return;
@@ -149,7 +152,7 @@ const UI = {
       if (el.disabled) {   // 꺼진 단추: 눌리는 척 대신 짧은 떨림 + 이유
         { const f0 = getComputedStyle(el).filter, b0 = f0 && f0 !== 'none' ? f0 + ' ' : '', fb = k => ({ filter: b0 + 'brightness(' + k + ')' }); anim(el, [fb(1), { ...fb(.38), offset: .25 }, { ...fb(1), offset: .5 }, { ...fb(.5), offset: .75 }, fb(1)], { duration: 460, easing: 'ease-in-out' }); }   /* v79e 재검토: 0.55 · 0.7 · 0.36초는 얕고 한 번만 보임 → 0.38 · 0.5 · 0.46초 */   // v79 F09(흐름서 M-21 '세 가지 안 됨'): 꺼진 단추 = 움직이지 않고 어두워짐 두 번(모자람 = 좌우 흔듦, 잠긴 기능 = 자물쇠 덜컥과 몸짓으로 갈림)
         const nd = el.dataset.nudge && document.querySelector(el.dataset.nudge);   // 이유가 화면에 이미 쓰여 있으면 알림을 또 띄우지 않고 그 글을 흔들어 가리킨다(E14 알림 한 곳)
-        if (nd && nd.animate) try { nd.animate([{ scale: '1', translate: '0 0' }, { scale: '1.1', translate: '-4px 0' }, { scale: '1.1', translate: '4px 0' }, { scale: '1.05', translate: '-2px 0' }, { scale: '1', translate: '0 0' }], { duration: 420, easing: 'ease-out' }); } catch (_) {}
+        if (nd && nd.animate) try { this.ctrO(nd); nd.animate([{ scale: '1', translate: '0 0' }, { scale: '1.08', translate: '-5px 0', offset: .15 }, { scale: '1.08', translate: '5px 0', offset: .35 }, { scale: '1.06', translate: '-4px 0', offset: .55 }, { scale: '1.04', translate: '4px 0', offset: .75 }, { scale: '1', translate: '0 0' }], { duration: 460, easing: 'ease-in-out' }); } catch (_) {}   /* v86 제자리 좌우 대칭(±5 · ±4px) + 보이는 가운데 기준 크기 — 예전엔 크기 1.1배가 왼쪽으로 11px 밀어 '왼쪽으로만' 떨렸다 */
         sfx.init(); sfx.empty(); if (el.dataset.why && !nd) this.toast(el.dataset.why); if (el.dataset.next) this.nextHint(el.dataset.next); return;
       }
       const s = amt(el); cur = { el, s, x: e.clientX, y: e.clientY, id: e.pointerId };
@@ -170,7 +173,7 @@ const UI = {
     try { const an = c.animate([{ translate: '0 0', scale: '1' }, { translate: '0 -12px', scale: '1.08', offset: .18, easing: 'cubic-bezier(.5, 0, .9, .5)' }, { translate: `${dx}px ${dy}px`, scale: String(k) }], { duration: 450, fill: 'forwards' }); an.onfinish = an.oncancel = () => c.remove(); } catch (_) { c.remove(); return 120; }
     setTimeout(() => c.remove(), 900); return 430;
   },
-  doneIn(root, sel) { const b = root && root.querySelector(sel); if (b && b.animate) try { b.animate([{ opacity: .1, scale: '.6' }, { opacity: 1, scale: '1.15', offset: .55 }, { opacity: 1, scale: '1' }], { duration: 340, easing: 'ease-out' }); /* 검토(2026-12-14) 1점: 0.18초 · 0.85배는 안 읽힘 → 0.34초 · 0.6 → 1.15 → 1.0 */  } catch (_) {} },
+  doneIn(root, sel) { const b = root && root.querySelector(sel); if (b && b.animate) try { this.ctrO(b); b.animate([{ opacity: .1, scale: '.6' }, { opacity: 1, scale: '1.15', offset: .55 }, { opacity: 1, scale: '1' }], { duration: 340, easing: 'ease-out' }); /* 검토(2026-12-14) 1점: 0.18초 · 0.85배는 안 읽힘 → 0.34초 · 0.6 → 1.15 → 1.0 */  } catch (_) {} },
   buildNav() {
     const items = [['shop', 'nav_shop', '상점'], ['gear', 'nav_gear', '장비'], ['battle', 'nav_battle', '전투'], ['quest', 'nav_quest', '임무'], ['talent', 'nav_talent', '재능']];
     $('nav').innerHTML = items.map(([k, ic, nm]) => `<button class="nb" data-tab="${k}"><img src="${uiIcon(ic)}" alt=""><span class="oL">${nm}</span><i class="nbadge" data-b="${k}"></i></button>`).join('');
@@ -213,7 +216,7 @@ const UI = {
     return Promise.all(this._warm.map(im => im.decode ? im.decode().catch(() => {}) : null));
   },
   go(tab) { if (tab !== this.tab) this._qAllDone = null; this.tab = tab; [...$('nav').children].forEach(b => b.classList.toggle('on', b.dataset.tab === tab)); for (const s of $('screens').children) s.classList.toggle('on', s.id === 's_' + tab); this.render(); },
-  render() { this['r_' + this.tab](); this.refreshTop(); },
+  render() { $('lobby').classList.toggle('early', Meta.early()); this['r_' + this.tab](); this.refreshTop(); },   /* v86 N25 챕터 1 전 새 계정: 잠긴 기능 자리 숨김(style.css #lobby.early) */
   refreshTop() {
     const s = Meta.s, st = Meta.stats();
     setHTML($('topbar'), `<button class="ava" data-go="gods"><img src="assets/god/${s.god}/big_bare.webp" alt=""></button><div class="tb-r"><div class="tb-1"><div class="cur oL"><img src="${uiIcon('cur_energy')}" alt="">${s.energy}/30</div><div class="cur oL"><img src="${uiIcon('cur_gold')}" alt="">${fmt(s.gold)}</div><div class="cur oL"><img src="${uiIcon('cur_gem')}" alt="">${fmt(s.gem)}</div></div><div class="tb-2"><span class="oL">${s.name}</span><span class="pw oL"><img src="${uiIcon('cur_power')}" alt="">${st.power}</span><button class="set" data-go="set">⚙</button></div></div>`);
@@ -233,7 +236,7 @@ const UI = {
       if (lk && !o) { o = document.createElement('i'); o.className = 'nlock'; o.innerHTML = `<img src="${uiIcon('ico_lock')}" alt=""><b class="oL">챕터 ${UNLOCK[id].need + 1}</b>`; b.appendChild(o); } else if (!lk && o) o.remove();
     }
   },
-  lockNudge(el, id) { sfx.empty(); const lk = el.querySelector('.nlock > img'); if (lk && lk.animate) { try { const up = -Math.round(el.getBoundingClientRect().height * .35) + 'px'; lk.animate([{ rotate: '0deg', translate: '0 0', scale: '1' }, { rotate: '0deg', translate: `0 ${up}`, scale: '1.35', offset: .16 }, { rotate: '-22deg', translate: `0 ${up}`, scale: '1.35', offset: .3 }, { rotate: '18deg', translate: `0 ${up}`, scale: '1.35', offset: .45 }, { rotate: '-10deg', translate: `0 ${up}`, scale: '1.3', offset: .6 }, { rotate: '0deg', translate: `0 ${up}`, scale: '1.25', offset: .72, easing: 'cubic-bezier(.55, 0, .9, .45)' }, { rotate: '0deg', translate: '0 3px', scale: '1', offset: .86, easing: 'ease-out' }, { rotate: '0deg', translate: '0 0', scale: '1' }], { duration: 560 });   /* F11(2026-12-16 밤) 검토 '떠서 아래 그림이 드러나는 모습이 해금 연출과 같다(잠김 1점)' → 0.35배 · 1.35배 · 0.42초 떠 있다가 3px 아래로 '쿵' 걸리고 제자리(다시 잠김, 흐름서 M-21 F11) */   /* F10(2026-12-16) 최종 채점 '폰에서 자물쇠가 손가락에 가림' → 탭 높이의 0.6배 위로 떠올라(1.5배) 덜컥 뒤 내려앉음(흐름서 M-21) */   /* v79e 재검토: ±14°는 25px 자물쇠에서 확대해야 보임 → 1.35배로 커지며 ±22° */ } catch (_) {} } else { el.classList.remove('nudge'); void el.offsetWidth; el.classList.add('nudge'); } this.toast(Meta.featLockMsg(id)); },   /* v79 F09(흐름서 M-21): 잠긴 기능 = 자물쇠 그림만 위 고리를 축으로 덜컥(탭 · 단추는 제자리) */
+  lockNudge(el, id) { sfx.empty(); const lk = el.querySelector('.nlock > img'); if (lk && lk.animate) { try { const up = -Math.round(el.getBoundingClientRect().height * .35) + 'px'; lk.animate([{ rotate: '0deg', translate: '0 0', scale: '1' }, { rotate: '0deg', translate: `0 ${up}`, scale: '1.35', offset: .16 }, { rotate: '-20deg', translate: `0 ${up}`, scale: '1.35', offset: .3 }, { rotate: '20deg', translate: `0 ${up}`, scale: '1.35', offset: .45 }, { rotate: '-12deg', translate: `0 ${up}`, scale: '1.3', offset: .56 }, { rotate: '12deg', translate: `0 ${up}`, scale: '1.28', offset: .65 }, { rotate: '0deg', translate: `0 ${up}`, scale: '1.25', offset: .72, easing: 'cubic-bezier(.55, 0, .9, .45)' }, { rotate: '0deg', translate: '0 3px', scale: '1', offset: .86, easing: 'ease-out' }, { rotate: '0deg', translate: '0 0', scale: '1' }], { duration: 560 });   /* F11(2026-12-16 밤) 검토 '떠서 아래 그림이 드러나는 모습이 해금 연출과 같다(잠김 1점)' → 0.35배 · 1.35배 · 0.42초 떠 있다가 3px 아래로 '쿵' 걸리고 제자리(다시 잠김, 흐름서 M-21 F11) */   /* F10(2026-12-16) 최종 채점 '폰에서 자물쇠가 손가락에 가림' → 탭 높이의 0.6배 위로 떠올라(1.5배) 덜컥 뒤 내려앉음(흐름서 M-21) */   /* v79e 재검토: ±14°는 25px 자물쇠에서 확대해야 보임 → 1.35배로 커지며 ±22° */ } catch (_) {} } else { el.classList.remove('nudge'); void el.offsetWidth; el.classList.add('nudge'); } this.toast(Meta.featLockMsg(id)); },   /* v79 F09(흐름서 M-21): 잠긴 기능 = 자물쇠 그림만 위 고리를 축으로 덜컥(탭 · 단추는 제자리) */
   /* v69 N13 자물쇠 깨기(0.75초): 흔들림 0.3초 → 두 조각으로 갈라져 날아감 + 금빛 고리 · 불꽃 → 그림이 색을 되찾으며 튄다. 끝나면 잠금 표시를 지운다 */
   breakLock(el, done) {
     const o = el.querySelector('.nlock'); if (!o) { if (done) done(); return; }
@@ -453,7 +456,7 @@ const UI = {
     ], end);
   },
   enterGame() { $('lobby').classList.remove('on'); $('pause').classList.add('on'); $('mResult').classList.remove('on'); },
-  backToLobby() { if (runPending) return; verCheck(); this.unlN = 0; this.cover(); game.state = 'title'; game.p = null; $('pause').classList.remove('on'); $('mResult').classList.remove('on'); $('mPause').classList.remove('on'); $('lobby').classList.add('on'); this.go('battle'); sfx.bgmFor && sfx.bgmFor('lobby'); ctx.clearRect(0, 0, view.W, view.H); if (Meta.s.ftue && Meta.s.ftue.stage === 1) setTimeout(() => this.ftueLobby(), 450); else setTimeout(() => this.unlockFlow(), 600); },
+  backToLobby() { if (runPending) return; verCheck(); this.unlN = 0; this.cover(); game.state = 'title'; game.p = null; { const nq = Meta.qsStep(); if (nq) setTimeout(() => { if (!Guide.running && !Guide.active) this.toast(`임무 탭에 [${{ begin: '새싹', attend: '출석', week: '주간', mail: '우편' }[nq]}] 칸이 생겼어요`); }, 1400); }   /* v86 N25 챕터 1 첫 클리어 뒤 돌아올 때마다 임무 탭 칸 하나씩 */ $('pause').classList.remove('on'); $('mResult').classList.remove('on'); $('mPause').classList.remove('on'); $('lobby').classList.add('on'); this.go('battle'); sfx.bgmFor && sfx.bgmFor('lobby'); ctx.clearRect(0, 0, view.W, view.H); if (Meta.s.ftue && Meta.s.ftue.stage === 1) setTimeout(() => this.ftueLobby(), 450); else setTimeout(() => this.unlockFlow(), 600); },
   pause() {
     const g = game; if (g.state !== 'play') return;
     g.state = 'pause'; input.clearAll(); sfx.tap();
@@ -485,10 +488,10 @@ const UI = {
     const sc = Object.keys(rw.scrolls).map(k => `<div class="cu"><img src="${uiIcon('cur_scroll')}" alt=""><img class="mini" style="inset:auto;left:-6%;top:-6%;width:44%;height:44%" src="${uiIcon(k === 'weapon' ? 'w_' + Meta.s.god : k + '_a')}" alt=""><b class="oL">${rw.scrolls[k]}</b></div>`).join('');
     const el = $('mResult'); el.classList.add('on'); el.classList.remove('skip'); el.classList.toggle('win', !!r.clear);
     // v51 결과 화면 연출: 제목(0초) → 숫자 칸(0.35초부터 0.1초 간격, 0.5초 동안 올라감) → 새 기록 도장 → 보상 칸(0.12초 간격) → 확인 단추
-    const nTile = (rw.gold ? 1 : 0) + (rw.gem ? 1 : 0) + (rw.abyss ? 1 : 0) + rw.drops.length + Object.keys(rw.scrolls).length, tRw = rw.newBest ? 1.35 : 1.1, tT = tRw + .15 + Math.min(nTile, 12) * .12;
+    const nTile = (rw.gold ? 1 : 0) + (rw.gem ? 1 : 0) + (rw.abyss ? 1 : 0) + rw.drops.length + Object.keys(rw.scrolls).length, tRw = rw.newBest ? 1.35 : 1.1, gap = nTile > 8 ? .07 : .12, tT = tRw + .15 + Math.min(nTile, 12) * gap;   /* v86 흐름서 M-05(오너 2026-12-21 '8개 넘으면 더 빨리'): 칸이 8개 넘으면 0.12 → 0.07초 간격 — 12칸 확인 단추 3.2 → 2.3초 */
     /* v79 F08(흐름서 M-05 'F08 박자표'): 첫 클리어 · 새 신 합류 줄은 보상 칸이 다 나온 뒤 0.15초에 도장처럼 찍힘(첫 클리어 → 0.3초 뒤 새 신). 확인 단추는 마지막 도장이 닿은 뒤(찍힘 시작 + 0.2초) 0.35초. F10(2026-12-16): 예전 식은 도장 길이 0.36초를 더해 닿은 뒤 0.51초(찍힘 시작 + 0.71초)였음 → 검토 '도장 + 0.7초, 흐름서 0.35초' */
     const tA = tT + .15, tB = rw.first ? tA + .3 : tA, tLast = rw.newGod ? tB : rw.first ? tA : 0, tOk = tLast ? tLast + .2 + .35 : tT + .25;
-    el.style.setProperty('--rw', tRw + 's'); el.style.setProperty('--ok', tOk + 's');
+    el.style.setProperty('--rw', tRw + 's'); el.style.setProperty('--ok', tOk + 's'); el.style.setProperty('--gap', gap + 's');
     el.innerHTML = `${r.clear ? '<div class="rs-rays"></div>' : ''}<div class="rs-t oL" style="color:${r.clear ? '#ffd24a' : '#ff6a78'}">${r.clear ? (isHard(r.chapter) ? `어려움 ${chapterInfo(r.chapter).no} 클리어!` : `챕터 ${r.chapter + 1} 클리어!`) : '심연에 떨어졌다'}</div>
       <div class="rs-g"><div><b class="oL" data-n="${Math.min(STAGES, rw.cleared)}" data-suf="/${STAGES}">${Math.min(STAGES, rw.cleared)}/${STAGES}</b>${rw.newBest ? '<i class="rs-new oL">새 기록!</i>' : ''}통과한 판</div><div><b class="oL" data-n="${r.kills}">${r.kills}</b>처치</div><div><b class="oL" data-n="${r.high || 0}" data-suf="번">${r.high || 0}번</b>신성 폭주</div></div>
       ${this.masteryRes(rw.mastery)}<div class="rs-r"><h4>획득 보상</h4>${rw.first ? `<div class="rs-note first st oL" style="--sd:${tA}s">첫 클리어 보너스 · 보석 +${rw.firstGem || REWARD.gemFirstClear}</div>` : ''}${rw.newGod ? `<div class="rs-note first st god oL" style="--sd:${tB}s"><img src="assets/god/${rw.newGod}/idle.png" alt="">새 신 ${GOD_BY[rw.newGod].name} 합류!</div>` : ''}<div class="rs-items">${rw.gold ? `<div class="cu"><img src="${uiIcon('cur_gold')}" alt=""><b class="oL">${fmt(rw.gold)}</b></div>` : '<div class="rs-note">받은 보상이 없습니다</div>'}${rw.gem ? `<div class="cu"><img src="${uiIcon('cur_gem')}" alt=""><b class="oL">${rw.gem}</b></div>` : ''}${rw.abyss ? `<div class="cu ab"><img src="${uiIcon('cur_abyss')}" alt=""><b class="oL">${rw.abyss}</b></div>` : ''}${items}${sc}</div>${!rw.cleared && !r.bosses ? '<div class="rs-note">웨이브를 통과해야 스크롤과 장비를 받습니다</div>' : ''}</div>
@@ -664,14 +667,21 @@ const UI = {
     if (ready) bar.classList.add('done');
   },
   /* M-20 판 앞 기다림은 첫 로딩 타이틀과 같은 화면이라 글로 구분한다(채점: '되돌아간 것처럼 보임') */
-  showRunLoading() {
+  /* v86 흐름서 M-20(오너 2026-12-21 '판 앞 기다림을 다른 게임들처럼'): 예전엔 타이틀 화면을 그대로 다시 띄워 '타이틀로 돌아간 것'처럼 보였다(채점 3번 같은 지적).
+     이제 모바일 게임 로딩 화면 = 들어갈 챕터 섬 그림(로비에서 쓰던 그림) + 챕터 이름 + 진행 막대와 % + 아래 팁 한 줄(3.5초마다 바뀜). 로고 · 부제 · 빌드 글은 숨긴다 */
+  showRunLoading(ch) {
     const title = $('mTitle'), label = $('tgo'), bar = $('tbar'), fill = bar.firstElementChild;
+    const c = ch ?? Meta.s.chapter ?? 0, I = chapterInfo(c), tips = RUN_TIPS.slice(); let ti = Meta.s.total && Meta.s.total.runs ? Math.floor(Math.random() * tips.length) : 0, tipT = 0;
+    let rl = title.querySelector('.rl'); if (!rl) { rl = document.createElement('div'); rl.className = 'rl'; title.appendChild(rl); }
+    rl.innerHTML = `<img class="rl-art" src="assets/ui/isle${c % BIOMES.length + 1}.webp" alt=""><div class="rl-ch oL">${I.deep ? '어려움 ' + I.no : '챕터 ' + I.no}</div><div class="rl-nm oL">${I.B.name}</div><div class="rl-tip oL"><b>TIP</b><span>${tips[ti]}</span></div>`;
+    const sp = rl.querySelector('.rl-tip span'); tipT = setInterval(() => { ti = (ti + 1) % tips.length; sp.classList.remove('in'); void sp.offsetWidth; sp.textContent = tips[ti]; sp.classList.add('in'); }, 3500);
     const shown = title.classList.contains('on'), done = bar.classList.contains('done');
     const text = label.textContent, width = fill.style.width;
     bar.classList.remove('done');
     this.loadProgress(label, bar, 0, false, 0, undefined, RUN_LOAD_TEXT);
     title.classList.add('on', 'run-load');
     return () => {
+      clearInterval(tipT); rl.remove();
       title.classList.remove('run-load');
       title.classList.toggle('on', shown);
       bar.classList.toggle('done', done);
@@ -918,10 +928,10 @@ const UI = {
   /* ───── 임무 ───── */
   /* v70 N05 임무 탭 = [임무 | 주간 | 출석 | 우편]. 받을 것이 있는 칸에 빨간 점 */
   rwHtml(rw) { return [rw.gold && ['cur_gold', fmt(rw.gold)], rw.gem && ['cur_gem', rw.gem], rw.scroll && ['cur_scroll', rw.scroll], rw.gear !== undefined && ['chest_silver', GRADES[rw.gear].name + ' 장비']].filter(Boolean); },
-  qOn() { const q = this.qsub; return q === 'begin' && !Meta.begOn() ? 'quest' : q || (Meta.begOn() ? 'begin' : 'quest'); },   // v80 새싹 기간에는 [새싹]이 먼저, 다 끝나면 [임무]
+  qOn() { const q = this.qsub && Meta.qsOpen(this.qsub) ? this.qsub : '', bo = Meta.begOn() && Meta.qsOpen('begin'); return q === 'begin' && !bo ? 'quest' : q || (bo ? 'begin' : 'quest'); },   /* v86 N25 아직 안 생긴 칸이면 [임무] */   // v80 새싹 기간에는 [새싹]이 먼저, 다 끝나면 [임무]
   questTabs() {
-    const qb = Meta.quests().some(q => q.cur >= q.need && !Meta.questClaimed(q)), T = [['quest', '임무', qb], ['week', '주간', Meta.weekBadge()], ['attend', '출석', Meta.attendReady()], ['mail', '우편', Meta.mailBadge()]], on = this.qOn();
-    if (Meta.begOn()) T.unshift(['begin', '새싹', Meta.begBadge()]);
+    const qb = Meta.quests().some(q => q.cur >= q.need && !Meta.questClaimed(q)), T = [['quest', '임무', qb], ['week', '주간', Meta.weekBadge()], ['attend', '출석', Meta.attendReady()], ['mail', '우편', Meta.mailBadge()]].filter(x => Meta.qsOpen(x[0])), on = this.qOn();   /* v86 N25 새 계정은 칸이 하나씩 */
+    if (Meta.begOn() && Meta.qsOpen('begin')) T.unshift(['begin', '새싹', Meta.begBadge()]);
     return `<div class="sub-tabs q${T.length}">${T.map(([k, n, b]) => `<button class="st oL ${on === k ? 'on' : ''}" data-qs="${k}">${n}${b ? '<i class="badge" style="top:8%;right:12%">!</i>' : ''}</button>`).join('')}</div>`;
   },
   /* v81 M-25 임무 '모두 받기'(흐름서 M-25, 판 밖 호흡 봇 B: 접속마다 숙제 누름 16~31번). 오늘의 임무 · 업적 · 주간 · 새싹(열린 날 해낸 줄)만.
@@ -929,8 +939,8 @@ const UI = {
   qAllList() {
     const L = [];
     Meta.quests().forEach(q => { if (q.cur >= q.need && !Meta.questClaimed(q)) L.push(['quest', q.id]); });
-    Meta.weekly().forEach(q => { if (q.cur >= q.need && !Meta.s.week.claimed[q.id]) L.push(['week', q.id]); });
-    if (Meta.begOn()) Meta.begList().flat().forEach(q => { if (q.open && q.done && !q.got) L.push(['begin', q.id]); });
+    if (Meta.qsOpen('week')) Meta.weekly().forEach(q => { if (q.cur >= q.need && !Meta.s.week.claimed[q.id]) L.push(['week', q.id]); });
+    if (Meta.begOn() && Meta.qsOpen('begin')) Meta.begList().flat().forEach(q => { if (q.open && q.done && !q.got) L.push(['begin', q.id]); });
     return L;
   },
   qAllHtml() {

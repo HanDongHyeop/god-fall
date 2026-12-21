@@ -28,8 +28,8 @@ const Meta = {
     const valid = t => { try { const o = JSON.parse(t); return o && o.v === 1 ? o : null; } catch (e) { return null; } };
     let o = null; try { o = valid(localStorage.getItem(SAVE_KEY)); } catch (e) {}
     if (!o) { try { o = valid(localStorage.getItem(SAVE_BACKUP_KEY)); } catch (e) {} }
-    if (o) { const old = !o.weapons, oldG = o.gradeV !== 2; this.s = Object.assign(this.fresh(), o, { bestV: o.bestV || 0 }); this.migrate(old, oldG); this.tick(); return; }
-    this.s = this.fresh(); this.isNew = true;   // v38 저장이 없던 새 계정(첫 플레이 흐름을 켤지 ui.js가 정한다)
+    if (o) { const old = !o.weapons, oldG = o.gradeV !== 2; this.s = Object.assign(this.fresh(), o, { bestV: o.bestV || 0 }); this.migrate(old, oldG); this.masteryFill(); this.tick(); return; }   /* v86 masteryFill = 예전 저장 숙련 채우기(한 번) */
+    this.s = this.fresh(); this.s.mpFill = 1; this.isNew = true;   /* v86 새 계정은 채울 기록 없음 */   // v38 저장이 없던 새 계정(첫 플레이 흐름을 켤지 ui.js가 정한다)
   },
   /* 예전 저장(별 0~8)을 레벨 1~4로 옮긴다. 참고 영상의 2·5·8성 = 능력 Lv.2·3·4 */
   migrate(oldWeapons, oldGrades) {
@@ -50,7 +50,7 @@ const Meta = {
     for (const k of Object.keys(s.slotLv)) s.slotLv[k] = Math.min(LV_MAX, s.slotLv[k]);
   },
   save() { try { const next = JSON.stringify(this.s), prev = localStorage.getItem(SAVE_KEY); if (prev) { try { const p = JSON.parse(prev); if (p && p.v === 1) localStorage.setItem(SAVE_BACKUP_KEY, prev); } catch (e) {} } localStorage.setItem(SAVE_KEY, next); } catch (e) {} },
-  reset() { this.s = this.fresh(); this.save(); },
+  reset() { this.s = this.fresh(); this.s.mpFill = 1; this.save(); },
   /* 시간 흐름: 에너지 회복, 하루 초기화 */
   tick() {
     const s = this.s, now = Date.now(), ev = ENERGY.regenMin * 60 * 1000;
@@ -320,6 +320,19 @@ const Meta = {
     return { lv, pts, cur: max ? over % MASTERY_STAR : over, need: max ? MASTERY_STAR : MASTERY_NEED[lv - 1], star, max };
   },
   mastery(id) { return this.masteryOf(this.godInfo(id).mp || 0); },
+  /* v86(2026-12-21 오너 답): 숙련(v76)이 생기기 전에 쌓은 기록으로 숙련 점수를 한 번 채워 준다(s.mpFill 없을 때 한 번).
+     신별 기록이 저장에 없으므로 지금 출전한 신이 받는다. 깬 챕터마다 '그 챕터를 처음 깬 판' 점수(9판 통과 + 보스 + 첫 클리어, 어려움 ×1.5)를 주고 그 챕터 첫 클리어 표시(mc)를 켠다
+     = 나중에 같은 챕터를 깨도 두 번 받지 않는다. 숙련 점수가 하나도 없는 저장(= 숙련 전에 놀던 저장)이면 그 밖의 보스 처치 · 신성 폭주(판당 5번까지)도 더한다 */
+  masteryFill() {
+    const s = this.s; if (s.mpFill) return 0; s.mpFill = 1;
+    const id = s.god, g = s.gods[id]; if (!g || !g.own) return 0;
+    const P = MASTERY_PTS, none = Object.values(s.gods).every(x => !x.mp && !x.mc); let pts = 0, n = 0;
+    for (let c = 0; c < CHAPTERS; c++) if (s.cleared[c]) { n++; if (!((g.mc || 0) & (1 << c))) { pts += Math.round((STAGES * P.stage + P.boss + P.firstClear) * (isHard(c) ? P.hardMul : 1)); g.mc = (g.mc || 0) | (1 << c); } }
+    if (none) { const t = s.total || {}; pts += Math.max(0, (t.bosses || 0) - n) * P.boss + Math.min(t.highN || 0, (t.runs || 0) * P.highMax) * P.high; }
+    g.mp = (g.mp || 0) + pts; this.save(); return pts;
+  },
+  masteryReset() { const s = this.s; for (const g of Object.values(s.gods)) { delete g.mp; delete g.mc; delete g.sub; } s.mpFill = 1; this.save(); },   // v86 디버그: 숙련을 처음부터(채우기도 다시 안 함)
+
   /* 숙련 11 부 계열 고르기(언제든 바꿀 수 있음). 그 신의 후보 두 개 중 하나만 */
   masterySubLv() { const T = MASTERY_TRACK.find(x => x.kind === 'subPick'); return T ? T.lv : 99; },
   setSub(id, k) { const g = this.s.gods[id], M = GOD_MASTERY[id]; if (!g || !g.own || !M || !M.sub.includes(k) || this.mastery(id).lv < this.masterySubLv()) return false; g.sub = k; this.save(); return true; },
@@ -416,7 +429,7 @@ const Meta = {
     const q = this.quests().find(x => x.id === id); if (!q || q.cur < q.need || this.questClaimed(q)) return false;
     (q.daily ? this.s.quest : this.s.total).claimed[id] = true; this.s.gem += q.gem; this.s.gold += q.gold; this.save(); return true;
   },
-  questBadge() { return this.quests().some(q => q.cur >= q.need && !this.questClaimed(q)) || this.attendReady() || this.weekBadge() || this.mailBadge() || this.begBadge(); },
+  questBadge() { return this.quests().some(q => q.cur >= q.need && !this.questClaimed(q)) || (this.qsOpen('attend') && this.attendReady()) || (this.qsOpen('week') && this.weekBadge()) || (this.qsOpen('mail') && this.mailBadge()) || (this.qsOpen('begin') && this.begBadge()); },   /* v86 N25 아직 안 보이는 칸은 점도 안 켬 */
   /* v70 N05 주간 임무: s.week = { id(주 번호), days, lastDay, stages, kills, bosses, high, claimed }. 월요일에 새로 센다 */
   weekTick(now = Date.now()) {
     const s = this.s, d = Math.floor(now / 864e5), id = Math.floor((d + 3) / 7);
@@ -526,9 +539,9 @@ const Meta = {
   /* v69 N12 로비 '오늘 할 일': 오늘 남은 것(받을 임무 보상 · 남은 하루 임무 · 무료 상자 · 도전 횟수 · 공물). n = 지금 할 수 있는 것 수 */
   todayList(now = Date.now()) {
     const s = this.s, L = [], qs = this.quests(), daily = qs.filter(q => q.daily), claim = qs.filter(q => q.cur >= q.need && !this.questClaimed(q)).length, doneD = daily.filter(q => q.cur >= q.need).length;
-    if (this.begOn()) { const bb = this.begBadge(now), all = this.begList(now).flat(), op = all.filter(q => q.open && !q.got); L.push({ id: 'begin', icon: 'nav_quest', name: '새싹 임무', act: bb, txt: bb ? '받을 보상이 있어요' : op.length ? `${this.begOpen(now)}일째 · 남은 임무 ${op.length}개` : '내일 새 임무가 열려요', go: 'begin', done: !bb && !op.length }); }   // v80 N13
+    if (this.begOn() && this.qsOpen('begin')) { const bb = this.begBadge(now), all = this.begList(now).flat(), op = all.filter(q => q.open && !q.got); L.push({ id: 'begin', icon: 'nav_quest', name: '새싹 임무', act: bb, txt: bb ? '받을 보상이 있어요' : op.length ? `${this.begOpen(now)}일째 · 남은 임무 ${op.length}개` : '내일 새 임무가 열려요', go: 'begin', done: !bb && !op.length }); }   // v80 N13
     L.push({ id: 'quest', icon: 'nav_quest', name: '임무', act: claim > 0, txt: claim > 0 ? `받을 보상 ${claim}개` : doneD < daily.length ? `하루 임무 ${doneD} / ${daily.length}` : '오늘 하루 임무 끝!', go: 'quest', done: !claim && doneD >= daily.length });
-    const at = this.attendState(now); L.push({ id: 'attend', icon: 'cur_gem', name: '출석', act: at.can, txt: at.can ? `${at.next + 1}일째 보상 받기` : `오늘 받음 · ${at.got} / ${ATTEND.length}일`, go: 'attend', done: !at.can });
+    const at = this.attendState(now); if (this.qsOpen('attend')) L.push({ id: 'attend', icon: 'cur_gem', name: '출석', act: at.can, txt: at.can ? `${at.next + 1}일째 보상 받기` : `오늘 받음 · ${at.got} / ${ATTEND.length}일`, go: 'attend', done: !at.can });
     const free = CHESTS.filter(C => C.free), ready = free.filter(C => ((s.chest[C.id] || {}).freeAt || 0) <= now), nextAt = Math.min(...free.map(C => (s.chest[C.id] || {}).freeAt || 0));
     L.push({ id: 'chest', icon: 'chest_obsidian', name: '무료 상자', act: ready.length > 0, txt: ready.length ? `지금 열 수 있음 ${ready.length}개` : `다음 무료까지 ${fmtLeft(nextAt - now)}`, go: 'shop' });
     if (typeof modeOpen === 'function' && (modeOpen('seal') || modeOpen('eel'))) { const left = (modeOpen('seal') ? modeLeft('seal') : 0) + (modeOpen('eel') ? modeLeft('eel') : 0), boxes = (modeOpen('seal') ? modeWeekReady('seal') : 0) + (modeOpen('eel') ? modeWeekReady('eel') : 0); L.push({ id: 'modes', icon: 'ico_skull', name: '도전', act: left > 0 || boxes > 0, txt: boxes ? `받을 상자 ${boxes}개` : left ? `오늘 남은 횟수 ${left}번` : '오늘 횟수를 다 썼어요', go: 'modes', done: !left && !boxes }); }
@@ -536,6 +549,10 @@ const Meta = {
     return { list: L, n: L.filter(x => x.act).length };
   },
   // v69 N13 기능 열림: s.unl = { on: 1, talent: 1(열림 장면을 봄) … }. on이 없으면(예전 저장 · 시험 계정) 전부 열림
+  /* v86 N25: 새 계정 첫 로비 줄이기. QS_STEP = 임무 탭 칸이 하나씩 열리는 순서(s.unl.qs = 지금까지 연 수). 예전 저장(unl 없음)은 전부 true */
+  qsOpen(k) { const u = this.s.unl; if (!u || !u.on || k === 'quest') return true; const i = QS_STEP.indexOf(k); return i < 0 || i < (u.qs || 0); },
+  qsStep() { const u = this.s.unl; if (!u || !u.on || !this.s.cleared[0] || (u.qs || 0) >= QS_STEP.length) return null; u.qs = (u.qs || 0) + 1; this.save(); return QS_STEP[u.qs - 1]; },
+  early() { const u = this.s.unl; return !!(u && u.on && !this.s.cleared[0]); },   // 챕터 1을 깨기 전 새 계정 = 잠긴 기능 자리 숨김
   featOpen(id) { const u = this.s.unl, U = UNLOCK[id]; if (U && U.scene) return true; return !u || !u.on || !U || !!u[id] || !!this.s.cleared[U.need]; },
   featNew() { const u = this.s.unl; if (!u || !u.on) return null; if (u.gods && u.gods.length) return 'god'; return Object.keys(UNLOCK).find(k => !u[k] && this.s.cleared[UNLOCK[k].need]) || (this.hardNew() ? 'hard' : null); },   // v70 새 신 합류가 먼저(챕터 보상), 어려움은 맨 뒤
   hardNew() { const s = this.s; return this.chapterOpen(BIOMES.length) && !s.hardSeen && !s.cleared[BIOMES.length] && !(s.unl && s.unl.hard); },

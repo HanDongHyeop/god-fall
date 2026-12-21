@@ -85,6 +85,7 @@
       <h5>캐릭터</h5>${gods}
       <h5>장비 레벨 (칸마다)</h5>${slots}<div class="dr">${b('slAll', '전부 Lv.1로', 'no')}</div>
       <h5>장비 지급</h5><div class="dr">${GRADES.map((G, i) => b('give:' + i, G.name + ' 6칸')).join('')}</div>
+      <h5>신 숙련(v86 예전 저장 채우기)</h5><div class="dr">${b('mpReset', '숙련 초기화', 'no')}${b('mpFill', '지난 기록으로 다시 채우기')}</div>
       <h5>새싹 7일 임무(v80, 새 계정만 자동)</h5><div class="dr">${b('begOn', '지금 저장에서 시작')}${b('begDay', '하루 앞으로')}${b('begOff', '끄기', 'no')}</div>
       <h5>튜토리얼</h5><div class="dr">${b('tut', '튜토리얼 처음부터')}${b('tutLobby', '로비 안내부터')}${b('tutOff', '안내 끄기', 'no')}${b('unlDemo', '기능 열림 장면 보기')}</div>
       <h5>초기화</h5><div class="dr">${b('wipe', again ? '한 번 더 누르면 지웁니다' : '저장 전체 초기화', 'no')}</div></div>`;
@@ -97,6 +98,8 @@
     if (k === 'mini') { startMiniAt(+x); return; }
     // v38 첫 플레이 흐름 다시 보기
     if (k === 'tut') { s.ftue = { stage: 0, high: 0, tips: {} }; Meta.save(); for (const id of ['mResult', 'mPause', 'mCont', 'mCard']) { const el = document.getElementById(id); if (el) el.classList.remove('on'); } resume = null; panel.classList.remove('on'); document.getElementById('lobby').classList.remove('on'); sfx.init(); if (s.god !== 'hermes') Meta.selectGod('hermes'); startTutorial({ chapter: 0 }); return; }
+    if (k === 'mpReset') { Meta.masteryReset(); close(); UI.sub = 'gods'; UI.go('gear'); UI.toast('숙련을 처음부터 시작합니다(모든 신 0)'); return; }   // v86 오너가 숙련을 처음부터 시험
+    if (k === 'mpFill') { Meta.masteryReset(); s.mpFill = 0; const n = Meta.masteryFill(); close(); UI.sub = 'gods'; UI.go('gear'); UI.toast(`지난 기록으로 숙련 +${n}점 (${GOD_BY[s.god].name})`); return; }
     if (k === 'begOn') { Meta.begStart(); close(); UI.qsub = 'begin'; UI.go('quest'); return; }   // v80 N13 새싹 7일 임무 미리 보기
     if (k === 'begDay') { if (!s.beg) Meta.begStart(); s.beg.start--; s.beg.days = (s.beg.days || 0) + 1; Meta.save(); close(); UI.qsub = 'begin'; UI.go('quest'); return; }
     if (k === 'begOff') { delete s.beg; Meta.save(); close(); UI.qsub = 'quest'; UI.render(); return; }

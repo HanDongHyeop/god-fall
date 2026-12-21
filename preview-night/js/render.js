@@ -433,7 +433,7 @@ function drawFx2() {
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
   for (const m of g.popups) {
     if (!m.dmg) continue;
-    const k = m.t / .6, pop = k < .22 ? 1 + (1 - k / .22) * .9 : 1, fs = (m.crit ? 17 : 12.5) * s * pop;
+    const k = m.t / .6, pop = k < .22 ? 1 + (1 - k / .22) * .9 : 1, fs = (m.crit ? 17 : 14) * s * pop;   /* v86 흐름서 M-01(오너 2026-12-21): 몬스터 피해 숫자 12.5 → 14px(치명 17 그대로) */
     ctx.font = `${fs}px ${FONT}`; ctx.lineWidth = 3.2 * s; ctx.strokeStyle = '#1a0a1e';
     const x = clamp(wx(m.x + m.vx * m.t), 30 * s, view.W - 30 * s), y = wy(m.y) - (1 - Math.pow(1 - k, 2)) * 26 * s;
     ctx.globalAlpha = k > .7 ? (1 - k) / .3 : 1;

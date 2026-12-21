@@ -36,10 +36,11 @@ const Guide = (() => {
     set(hole, r.x, r.y, r.w, r.h); hole.style.borderRadius = rad + 'px';
     set(ring, r.x, r.y, r.w, r.h); ring.style.borderRadius = rad + 'px'; ring.style.display = r0 ? '' : 'none';
     set(B.t, 0, 0, W, r.y); set(B.b, 0, r.y + r.h, W, H - r.y - r.h); set(B.l, 0, r.y, r.x, r.h); set(B.r, r.x + r.w, r.y, W - r.x - r.w, r.h);
-    // 손가락: 대상 아래쪽 가운데를 가리킨다(아래 공간이 없으면 위에서)
-    const hs = 11 * u, below = r.y + r.h + hs * .9 < H;
+    /* v86(2026-12-21 오너 '손가락이 실제 누를 곳과 어긋난다'): 예전에는 밝힌 곳 아래 끝(여백 포함)을 가리켜 손가락 끝이 단추 밖(시작 단추 1px 아래 · 탭 위 끝 · 강화 단추 아래)에 있었다.
+       이제 손가락 끝(그림 속 검지 끝 = 가로 37.5% · 세로 9.4%)이 단추 가운데(조금 아래)에 닿고, 손은 아래로 늘어진다. 아래에 손 둘 자리가 없으면 위에서 거꾸로(끝 = 26.5% · 90.6%) */
+    const hs = 11 * u, tx = r0 ? r0.x + r0.w / 2 : 0, ty = r0 ? r0.y + r0.h / 2 + Math.min(r0.h * .12, 1.5 * u) : 0, below = ty + hs * .92 < H - 1 * u;
     hand.style.display = r0 && cur.hand !== false ? '' : 'none'; hand.style.width = hand.style.height = hs + 'px';
-    hand.style.left = (r.x + r.w / 2 - hs * .32) + 'px'; hand.style.top = (below ? r.y + r.h - hs * .18 : r.y - hs * .82) + 'px'; hand.classList.toggle('flip', !below);
+    hand.style.left = (tx - hs * (below ? .375 : .265)) + 'px'; hand.style.top = (ty - hs * (below ? .094 : .906)) + 'px'; hand.classList.toggle('flip', !below);
     // 말풍선: 밝은 곳이 화면 아래쪽이면 위에, 아니면 아래에
     box.style.display = cur.text ? '' : 'none';
     if (cur.text) {
