@@ -342,6 +342,8 @@ const Meta = {
   masterySum(id, kind) { return this.masteryOn(id, kind).reduce((a, T) => a + (T.v || 0), 0); },
   masteryTitle(id) { const M = GOD_MASTERY[id], on = this.masteryOn(id); if (!M) return ''; if (on.some(T => T.kind === 'name')) return M.name; const t = on.filter(T => T.kind === 'title').pop(); return t ? M.titles[t.i] : ''; },
   masteryFrame(id) { const f = this.masteryOn(id, 'frame').pop(); return f ? f.v : 0; },
+  /* v87-night M-26: 로비 프로필 초상이 새 테두리로 한 번 톡 — 이번에 처음 보는 단계면 true를 돌려주고 본 것으로 적는다(저장 gods[id].mfs, 없던 칸이라 예전 저장도 안전) */
+  masteryFrameSeen(id) { const g = this.s.gods[id], f = this.masteryFrame(id); if (!g || !f || (g.mfs || 0) >= f) return false; g.mfs = f; this.save(); return true; },
   masteryText(id, T) {
     const M = GOD_MASTERY[id] || {}, L = LINES[GOD_LINE[id]], pc = x => Math.round(x * 100), sub = this.godInfo(id).sub, SL = sub && LINES[sub];
     const lt = e => Meta.lineText(GOD_LINE[id], e);

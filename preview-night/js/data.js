@@ -179,8 +179,10 @@ const MASTERY_TRACK = [
   { lv: 18, kind: 'subD', v: .03 }, { lv: 19, kind: 'frame', v: 3 }, { lv: 20, kind: 'name', big: true },
 ];
 const MASTERY_FRAME = ['', '동', '은', '금'];
+/* v87-night(흐름서 M-26) 초상 테두리 그림의 안쪽 창 위치(그림 폭 · 높이 비율 [왼, 위, 오른, 아래], _기획/GOD FALL/숙련테두리_2026-12-21/frames.json) */
+const MFRAME_WIN = [null, [.1062, .1641, .8938, .8816], [.1231, .1677, .8769, .8755], [.1251, .1727, .8749, .8645]];
 /* 지금 판에서 실제로 작동하는 보상 종류. 여기 없는 종류는 '숙련 길' · 결과 화면에 '곧 열림'으로 보인다(조각을 하나씩 열 때 여기에 더한다) */
-const MASTERY_LIVE = ['mainW', 'mainD', 'title', 'name', 'reroll', 'startCard', 'subPick', 'subW', 'subD'];   // 아직: sig · sig2(비기 카드, 묶음 3+) · frame(초상 테두리 — 그림 에셋이 필요해 다음에)
+const MASTERY_LIVE = ['mainW', 'mainD', 'title', 'name', 'reroll', 'startCard', 'subPick', 'subW', 'subD', 'frame'];   // v87-night frame(초상 테두리) 열림 — 그림 3장(assets/ui/mframe_1~3.webp)   // 아직: sig · sig2(비기 카드, 묶음 3+) · frame(초상 테두리 — 그림 에셋이 필요해 다음에)
 /* 신마다 다른 내용: 부 계열 후보 두 개(숙련 11에서 고름, 31번 문서 3-5 표) · 칭호 두 개(숙련 3 · 13) · 신의 이름(숙련 20) */
 const GOD_MASTERY = {
   hermes: { sub: ['stat', 'body'], titles: ['길을 외운 전령', '바람보다 빠른 배달'], name: '올림포스의 첫 전령' },

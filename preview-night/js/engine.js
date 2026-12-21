@@ -430,7 +430,6 @@ for (const [t, fn] of [['pointerdown', 'down'], ['pointermove', 'move'], ['point
 for (const t of ['touchstart', 'touchmove', 'touchend', 'gesturestart', 'dblclick', 'contextmenu']) cv.addEventListener(t, e => e.preventDefault(), { passive: false });
 addEventListener('blur', () => input.clearAll());
 document.addEventListener('visibilitychange', () => { if (document.hidden) { input.clearAll(); if (sfx.ctx) sfx.ctx.suspend(); if (game.state === 'play' && typeof UI !== 'undefined') UI.pause(); } else if (sfx.ctx) sfx.ctx.resume(); });
-addEventListener('resize', () => layout()); addEventListener('orientationchange', () => layout());
 addEventListener('keydown', e => {
   sfx.init();
   const k = KEYMAP[e.code];
