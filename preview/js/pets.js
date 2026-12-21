@@ -68,7 +68,7 @@ function petTick(dt) {
     if (st.t[id] < every) continue;
     const o = petTarget(x, y, P.el === 'laser' ? PET_RANGE + 80 : PET_RANGE); if (!o) continue;
     st.t[id] = 0;
-    const { dmg, crit } = rollDamage(P.mul * k), T = foePt(o);
+    const { dmg, crit } = rollDamage(P.mul * k * famMul('pet', P.el)), T = foePt(o);   // v73 계열 강화(동료)
     petKick(i, T.x, T.y, P.el === 'psn' ? 'rgba(190,120,255,.95)' : P.el === 'fire' ? 'rgba(255,170,90,.95)' : P.el === 'ice' ? 'rgba(160,230,255,.95)' : 'rgba(255,240,150,.95)');
     if (P.el === 'bolt') { g.fx.push({ type: 'arc', x, y, x2: T.x, y2: T.y, t: 0, life: .22 }); g.fx.push({ type: 'ring', x: T.x, y: T.y, r: 26, col: 'rgba(255,240,150,.95)', t: 0, life: .22 }); petHit(o, P, 'bolt', dmg, crit, T.x, T.y); sparks(T.x, T.y, 9, P.col[0], 220, .3); sfx.zap(); }
     else if (P.el === 'laser') { const a = Math.atan2(T.y - y, T.x - x); st.beams.push({ i, a, len: 460, t: 0, life: .42, n: 0, dmg, crit, col: P.col }); sfx.zap(); }

@@ -10,7 +10,9 @@ const TUT = { respawn: 1.2 };
 /* 판 생김새(가로 9칸 중 1~7칸이 길). 줄 번호 = 위에서부터 */
 const TUT_MAP = { rows: 46, start: 7, brk: [15, 16], p1: 24, p2: 33, floor: 41 };
 function startTutorial(opt = {}) {
-  startRun(Object.assign({}, opt, { chapter: 0, noIntro: true }));
+  startRun({ ...opt, chapter: 0, noIntro: true }, () => setupTutorial(opt));
+}
+function setupTutorial(opt) {
   const g = game, p = g.p, M = TUT_MAP, rows = M.rows;
   lvl.rows = rows; g.floorRow = M.floor; lvl.grid = new Uint8Array(rows * COLS); lvl.hp = new Float32Array(rows * COLS);
   for (let r = 0; r < rows; r++) for (let c = 0; c < COLS; c++) if (r < 1 || r >= M.floor || c === 0 || c === COLS - 1) lvl.set(c, r, HARD);

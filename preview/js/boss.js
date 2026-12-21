@@ -83,7 +83,8 @@ function bossDie() {
   sfx.roar(); g.whiteout = .6; g.shake = 18; vibrate(120);
 }
 function bossWarn(b, x0, x1, y0, y1, life) { b.path = { x0, x1, y0, y1 }; game.fx.push({ type: 'warn', x0, x1, y0, y1, x: 0, y: 0, t: 0, life }); }
-function bossSet(st) { const b = game.boss; if (!b) return;   // v36: 중간 보스가 공격 중에 죽어 game.boss가 비는 드문 순간(qa_v16에서 한 번 멈춤)
+function bossSet(st) { const b = game.boss; if (!b || b.state === 'dead') return;   // v75 쓰러진 보스는 다른 상태로 못 돌아간다: 머리 밟기 · 들이받기로 마지막 한 방을 치면 bossTick 안에서 죽고, 같은 틱 끝의 기본 bossSet('idle')이 'dead'를 덮어써 처치 연출 · 포탈이 영영 안 나와 판이 멈췄다(시뮬레이터 챕터 3 보통 seed 7002 30분 정체로 발견, stuck_probe.py · qa_v75_bossdead)
+    // v36: 중간 보스가 공격 중에 죽어 game.boss가 비는 드문 순간(qa_v16에서 한 번 멈춤)
   if (st === 'idle' && b.pendRage) { st = 'rage'; b.pendRage = false; } b.state = st; b.t = 0; b.step = 0; }
 function pickAttack(b) {
   const w = Object.assign({}, b.def.weights), pool = [];
@@ -121,11 +122,12 @@ function bossTick(dt) {
     if (Math.floor(b.t * 14) !== Math.floor((b.t - dt) * 14)) { const x = b.x + (Math.random() - .5) * b.w, y = b.y - Math.random() * hh; inkBurst(x, y, 16 + Math.random() * 12, [b.def.col[0], b.def.col[1]], true); sfx.boom(); g.shake = Math.max(g.shake, 8); b.flash = .05; }
     b.sy = 1 - Math.min(.5, b.t * .55); b.sx = 1 + Math.min(.3, b.t * .3);
     if (b.t > .55 && !b.done) {
-      b.done = true; b.alive = false; g.whiteout = .95; g.shake = 22; sfx.bigBoom(); g.timeScale = 1;
+      b.done = true; b.alive = false; g.whiteout = .95; g.shake = 22; sfx.bigBoom(); g.timeScale = 1; if (!g.mode) { g.hitStop = Math.max(g.hitStop, .3); }   /* v86 흐름서 M-04(오너 2026-12-21): 챕터 보스만 흰 번쩍 뒤 0.3초 멈춤(중간 보스 = rooms.js miniDie, 도전 모드는 그대로) */
       inkBurst(b.x, b.y - hh * .5, 60, [b.def.col[0], b.def.col[1]], true);
-      for (let i = 0; i < 26; i++) spawnShards(b.x + (Math.random() - .5) * b.w, b.y - Math.random() * hh, 10);
-      healBy(p.maxHp * .25); popup(WORLD_W / 2, g.cam + view.worldH * .36, '보스 처치! 체력 25% 회복', '#ffe27a', true);
-      g.portal = { x: WORLD_W / 2, y: floorY - 34, r: 34, k: 1 }; later(.9, () => { if (g.portal) sfx.door(); });   // v69 Y07 보스 처치 뒤 조용하던 포탈: 폭발이 잦아들 무렵 열리는 소리
+      const n0 = g.shards.length; for (let i = 0; i < 26; i++) spawnShards(b.x + (Math.random() - .5) * b.w, b.y - Math.random() * hh, 10, 0, i * .03);   // v77 흐름서 M-04 ⑤: 한 프레임에 다 빨려 오던 것 → 0.03초 간격으로 차례로(약 0.8초, gem 음이 이어 오름)
+      for (let i = n0; i < g.shards.length; i++) g.shards[i].bl = 1; g.bossLoot = { n: g.shards.length - n0, v: 0 };   // v78 흐름서 M-04 ⑥ 여운(F05): 보스 파편을 세어 마지막이 닿을 때 받은 양을 보여 준다
+      const full = p.hp >= p.maxHp; healBy(p.maxHp * .25); popup(WORLD_W / 2, g.cam + view.worldH * .36, full ? '보스 처치!' : '보스 처치! 체력 25% 회복', '#ffe27a', 3); /* v78 E11 크기 사다리(검토 2026-12-14): 처치 글(26px)이 뒤에 오는 '+받은 양'(21px)보다 커야 함 */   // v77 흐름서 M-04 검토: 체력이 가득일 때 '회복' 글이 닿는 곳 없이 뜨던 것
+      g.portal = { x: WORLD_W / 2, y: floorY - 34, r: 34, k: 1 }; later(.35, () => { if (g.portal) sfx.door(); });   // v77 흐름서 M-04 검토: 포탈이 보이고 0.6초 뒤에야 나던 소리 → 0.35초(파편 소리가 시작되기 전)   // v69 Y07 보스 처치 뒤 조용하던 포탈: 폭발이 잦아들 무렵 열리는 소리
       g.boss = null; g.state = 'play'; p.inv = 1.5; g.camLock = true;
     }
     return;
@@ -418,6 +420,6 @@ function tickWaves(dt) {
       f.x += f.vx * dt; if (f.x < TILE || f.x > WORLD_W - TILE) { f.t = f.life; continue; }
       if (p.onGround && Math.abs(p.x - f.x) < 18 && Math.abs(p.y + p.h / 2 - f.y) < 8 && p.inv <= 0) { refill(p); hurt(f.x, Math.round(20 * DIFF.dmg(g.wave))); p.vy = -380; if (g.state === 'dying') return; }
     }
-    if (f.type === 'delay' && !f.done && f.t >= f.life - .02) { f.done = true; explode(f.x, f.y, f.boom, { tiles: false, dmg: Math.round(atkNow() * CARD_K.corpse), ink: '#6a2a9a', cols: ['#b070e0', '#3a1a5a', '#fff'] }); }
+    if (f.type === 'delay' && !f.done && f.t >= f.life - .02) { f.done = true; explode(f.x, f.y, f.boom, { tiles: false, dmg: Math.round(atkNow() * CARD_K.corpse * famMul('elem')), ink: '#6a2a9a', cols: ['#b070e0', '#3a1a5a', '#fff'] }); }
   }
 }

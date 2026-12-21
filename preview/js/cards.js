@@ -87,7 +87,26 @@ const CARDS = [
   { id: 'kronos', name: '크로노스의 모래시계', tier: '전설', desc: '적과 적의 탄이 40% 느려집니다.' },
 ];
 const CARD_BY = Object.fromEntries(CARDS.map(c => [c.id, c]));
-for (const c of CARDS) loadImg('c_' + c.id, `assets/card/${c.id}.webp`);
+for (const c of CARDS) loadImg('c_' + c.id, `assets/card/${c.id}.webp`, true);
+/* v73(묶음 2) 카드마다 주 계열 하나(강화 계산용, 31번 문서 3-1 표) + 원소. 묶음 창용 CARD_GROUP과는 다르다(한 카드 = 한 계열).
+   새 카드는 여기 이름 하나만 더하면 강화가 붙는다. 구역 전용(z_*)과 여기 없는 카드는 '생존'(qa_v73_line이 빠진 카드를 잡는다) */
+const CARD_LINE = {
+  shot: ['twin', 'triple', 'fan5', 'echo', 'bounce', 'hydra', 'pierce', 'apollo'],
+  seek: ['seek1', 'seek2', 'hawk', 'seek3'],
+  pet: ['pet_fire', 'pet_snake', 'pet_bolt', 'pet_ice', 'pet_laser', 'owl', 'pet_up', 'pet_rage'],
+  orb: ['orbit', 'orbit2', 'orbit3'],
+  bolt: ['chain', 'strike', 'storm'],
+  elem: ['burn', 'corpse'],
+  stomp: ['titan', 'titan2', 'titan3', 'horn', 'bull', 'wings'],
+  ammo: ['rapid1', 'rapid', 'mag', 'atlas', 'cell'],
+  stat: ['might', 'keen', 'heavy', 'ares'],
+  high: ['overload', 'avatar'],
+  body: ['ambrosia', 'hebe', 'aegis', 'hide', 'giant', 'nike', 'olive', 'feast', 'snack', 'thanatos', 'magnet', 'swift', 'purse', 'interest', 'member', 'kronos'],
+};
+const CARD_EL = { pet_fire: 'fire', burn: 'fire', pet_snake: 'psn', pet_ice: 'ice', pet_bolt: 'bolt', chain: 'bolt', strike: 'bolt', storm: 'bolt' };
+for (const c of CARDS) { c.line = Object.keys(CARD_LINE).find(k => CARD_LINE[k].includes(c.id)) || 'body'; c.el = CARD_EL[c.id] || null; }
+/* v73 그 계열(+원소)이 만든 피해에 곱하는 값. 계열과 원소 이름이 같으면(번개) 한 번만 센다 */
+function famMul(line, el) { const fd = (game.st && game.st.fd) || {}; return 1 + (fd[line] || 0) + (el && el !== line ? fd[el] || 0 : 0); }
 /* v40 카드 묶음(묶음 창에 쓰는 계열). 한 카드가 두 묶음에 들어가도 된다 */
 const CARD_GROUP = {
   pet: { name: '동료', ids: ['owl', 'pet_fire', 'pet_snake', 'pet_bolt', 'pet_ice', 'pet_laser', 'pet_up', 'pet_rage'] },
@@ -120,7 +139,7 @@ function rollTier(boost, from = 0, pity) { const up = cardUpNow(boost), cap = ga
 /* pool에서 t등급 카드를 하나 뽑아 뺀다. 그 등급이 비었으면 한 칸씩 내려가며 찾고, 그래도 없으면 위로 찾는다.
    v32: 같은 등급 안에서는 무게(CARD_W, 카드의 w)대로 뽑는다. 유도탄 묶음(seek)은 다른 카드보다 잘 나온다(일반·희귀·영웅 1.2, 전설 1.08) */
 const CARD_W = { seek: 1.08 };
-const cardW = c => c.w || (c.fam && CARD_W[c.fam]) || 1;   // v33: 바람 길잡이·사냥꾼의 눈·사냥매의 눈은 카드마다 1.2(사용자 의견)
+const cardW = c => (c.w || (c.fam && CARD_W[c.fam]) || 1) * (1 + (((game.st && game.st.fw) || {})[c.line] || 0));   // v33: 바람 길잡이·사냥꾼의 눈·사냥매의 눈은 카드마다 1.2(사용자 의견). v73 계열 강화 무게(fw)를 곱한다
 function takeOfTier(pool, t) {
   for (const k of [t, t - 1, t - 2, t - 3, t + 1, t + 2, t + 3]) {
     if (k < 0 || k > 3) continue;
@@ -168,12 +187,19 @@ function paintTile(cv, id) {
   x.drawImage(im, (cv.width - w) / 2, (cv.height - h) / 2, w, h); cv._id = id;
 }
 function clearCardTimers() { modal.timers.forEach(t => clearTimeout(t)); modal.timers.forEach(t => clearInterval(t)); modal.timers = []; }
+/* v73 카드 창 계열 띠: 지금 신이 키운 계열 카드면 '번개 +16%'(피해) 또는 '번개 축복'(무게만). 강화가 없으면 아무것도 안 붙는다(새 계정은 예전 그대로) */
+function lineBadge(c) {
+  const st = game.st || {}, w = (st.fw || {})[c.line] || 0, d = (st.fd || {})[c.line] || 0, L = LINES[c.line]; if (!L || (!w && !d)) return '';
+  return `<div class="lnb" style="--lc:${L.col}">${L.s} ${d ? `+${Math.round(d * 100)}%` : '축복'}</div>`;
+}
 /* opt.after가 있으면 고른 뒤 다음 웨이브로 넘어가지 않고 그 함수를 부른다 */
 function openCards(boost, opt) {
   const g = game; g.state = 'card'; g.shake = 0; g.kick = 0; input.clearAll(); sfx.cardOpen(); modal.after = opt && opt.after || null;
   const box = $('cards'), root = $('mCard'); box.innerHTML = ''; clearCardTimers();
   root.className = 'modal on'; box.className = 'pcards';
-  modal.list = pickCards(boost, opt && opt.filter);
+  const pity0 = { ...g.pity }, th0 = g.themeLast;   // v76 다시 고르기: 뽑기 전 상태로 되돌려 다시 뽑는다(보장 · 묶음 창 횟수가 두 번 세지지 않게)
+  modal.list = pickCards(boost, opt && opt.filter); modal.re = { boost, opt, pity: pity0, themeLast: th0 };
+  const rb = $('bReroll'); if (rb) { rb.hidden = !(g.reroll > 0) || !!(opt && opt.start); rb.textContent = `다시 고르기 ${g.reroll || 0}`; rb.onclick = rerollCards; }
   $('cardTitle').textContent = opt && opt.title || (boost ? '보스의 전리품' : '신의 선물');
   $('cardSub').textContent = g.themeNow ? `${CARD_GROUP[g.themeNow].name} 능력 중에서 고르세요!` : opt && opt.sub || '새로운 능력을 선택하세요!';   // v40 묶음 창이면 계열 이름을 알린다
  ; modal.sel = 0; modal.openedAt = performance.now(); modal.ready = false;
@@ -185,7 +211,7 @@ function openCards(boost, opt) {
     const Tr = TIER[c.tier], b = document.createElement('button');
     b.className = 'pcard'; b.dataset.card = c.id; b._tier = 0;
     b.style.setProperty('--c', TIER['일반'].col); b.style.setProperty('--d', Tr.dark); b.style.setProperty('--h', Tr.hi); b.style.setProperty('--fin', Tr.col);
-    b.innerHTML = `<div class="rays"></div><div class="beam"></div><div class="flag"><div class="wing"></div><div class="tag">${c.tier}</div><div class="nm">${c.name}</div><div class="sp"></div><div class="ds">${c.desc}${c.note ? `<div class="nt">${c.note}</div>` : ''}</div></div><div class="tile"><canvas class="ti" width="160" height="160"></canvas></div><div class="uring"></div><div class="white"></div>`;
+    b.innerHTML = `<div class="rays"></div><div class="beam"></div><div class="flag"><div class="wing"></div><div class="tag">${c.tier}</div><div class="nm">${c.name}</div><div class="sp"></div><div class="ds">${c.desc}${c.note ? `<div class="nt">${c.note}</div>` : ''}</div></div><div class="tile"><canvas class="ti" width="160" height="160"></canvas></div>${lineBadge(c)}<div class="uring"></div><div class="white"></div>`;
     b.onclick = () => chooseCard(i);
     box.appendChild(b);
     // 슬롯 회전: 멈출 때까지 지금 등급의 아이콘이 빠르게 바뀐다
@@ -206,6 +232,25 @@ function openCards(boost, opt) {
     if (upN) cardStageFx(s);
   }, STEP0 + (s - 1) * STEPN));
   modal.timers.push(setTimeout(() => { modal.ready = true; root.classList.add('ready'); }, STEP0 + top * STEPN + 700));
+}
+/* v76 숙련 8 · 17 '다시 고르기': 연출이 끝난 카드 창을 한 번 새로 뽑는다(판마다 g.reroll번). 시작 카드 창에서는 쓰지 않는다 */
+function rerollCards() {
+  const g = game, R = modal.re; if (!(g.reroll > 0) || !R || !modal.ready || modal.picked || g.state !== 'card') return;
+  g.reroll--; g.pity = { ...R.pity }; g.themeLast = R.themeLast; $('mCard').classList.remove('ready'); vibrate(15);
+  openCards(R.boost, R.opt);
+}
+/* v76 숙련 10 '시작 카드': 판 시작 때 일반 · 희귀 카드 하나를 고르고 출발(보장 횟수는 건드리지 않는다).
+   이 신의 주 계열(같은 원소 카드 포함)이 먼저. 번개 · 구슬처럼 주 계열의 낮은 등급이 3장이 안 되면 그 신의 부 계열 후보(GOD_MASTERY.sub)에서 채운다.
+   영웅 · 전설은 넣지 않는다. ★카드 수는 늘리지 않는다: 이것은 '첫 신의 선물(판 끝 카드 창)을 판 시작에 미리 받는 것'이라 g.giftOwed = 1,
+   다음 보통 판 끝 선물 한 번을 건너뛴다(2026-12-11 밤 측정: 한 장을 더 주면 숙련 10 클리어 +9.6%p — 계열을 다 키운 것에 맞먹어 오너 원칙 '숫자 강화 아님'과 어긋남) */
+function startCardPick() {
+  const g = game, L = GOD_LINE[g.godId], st0 = g.state, low = c => c.tier === '일반' || c.tier === '희귀', sub = (GOD_MASTERY[g.godId] || { sub: [] }).sub;
+  let ok = c => low(c) && (c.line === L || c.el === L);
+  if (cardPool().filter(ok).length < 3) ok = c => low(c) && (c.line === L || c.el === L || sub.includes(c.line));
+  if (!LINES[L] || cardPool().filter(ok).length < 2) return;
+  const pt = { ...g.pity }, th = g.themeLast;
+  openCards(false, { title: '숙련 · 시작 카드', sub: `첫 선물을 미리! ${LINES[L].name} 계열 카드 하나를 고르고 출발`, filter: ok, start: true, after: () => { g.giftOwed = 1; g.state = st0; input.clearAll(); input.blockUntil = performance.now() + 150; } });
+  g.pity = pt; g.themeLast = th;
 }
 /* 한 등급 승급: 칸이 튀고 흰 섬광, 고리가 퍼지고 불꽃이 튄다. 전설은 뒤에서 금빛 햇살이 돈다 */
 function cardUp(b, s) {
@@ -236,6 +281,7 @@ function chooseCard(i) {
   const c = modal.list[i]; sfx.card();
   [...$('cards').children].forEach((b, k) => b.classList.add(k === i ? 'picked' : 'drop'));
   sparkBurst($('cards').children[i], TIER[c.tier].hi, 16 + TIER_RANK[c.tier] * 4, 1.2 + TIER_RANK[c.tier] * .2);
+  cardToHero($('cards').children[i]);   /* v78b F07 흐름서 M-02 ⑤: 고른 카드가 캐릭터 몸으로 날아 들어감 */
   $('mCard').classList.add('leaving');
   setTimeout(() => {
     modal.picked = false; clearCardTimers(); $('mCard').className = 'modal';
@@ -243,8 +289,20 @@ function chooseCard(i) {
     applyCard(c);
     const after = modal.after; modal.after = null;
     if (after) after(c); else nextWave();
-    const p = game.p; popup(p.x, p.y - 44, c.name, TIER[c.tier].hi, true); cardFx(c); if (c.tier === '전설') legendFx(c);
+    const p = game.p; popup(p.x, p.y - 44, c.name, TIER[c.tier].hi, 2, null, 44);   /* v79d 검토(2026-12-15) 또렷함 1: 17px · 얇은 테 → 21px · 굵은 테 */ cardFx(c); if (c.tier === '전설') legendFx(c);
   }, 620);
+}
+/* v78b F07(흐름서 M-02 ⑤ 연결): 0~0.25초는 지금처럼 위로 뜨며 1.1배(.picked), 0.25~0.62초 캐릭터 몸 쪽으로 날아가며 0.18배 · 투명도 0.85 → 0.62초 닿는 순간 cardFx 빛기둥.
+   CSS 'scale' · 'translate' 속성만 움직인다(.picked의 transform과 겹치지 않음). 캐릭터가 없으면 지금처럼 위로 사라짐 */
+function cardToHero(el) {
+  const p = game.p, cv = $('c'); if (!el || !el.animate || !p || !cv) return;
+  const R = el.getBoundingClientRect(), C = cv.getBoundingClientRect(), dx = C.left + wx(p.x) - (R.left + R.width / 2), dy = C.top + wy(p.y - 6) - (R.top + R.height / 2);
+  el.classList.add('fly');
+  try {
+    const a = el.animate([{ translate: '0 0', scale: '1', opacity: 1 }, { translate: '0 0', scale: '1', opacity: 1, offset: .4, easing: 'cubic-bezier(.45, 0, .8, .6)' }, { translate: `${dx}px ${dy}px`, scale: '.18', opacity: .85 }], { duration: 620, fill: 'forwards' });
+    /* v79 2026-12-15: 브라우저가 바쁘면 애니메이션이 한두 프레임 늦게 시작해, 0.62초 타이머로 창이 닫힐 때 카드가 몸까지 약 20% 남기고 사라졌다 → 시작 시각을 지금으로 맞춰 닿는 순간과 빛기둥을 맞춘다 */
+    if (document.timeline && document.timeline.currentTime != null) a.startTime = document.timeline.currentTime;
+  } catch (_) {}
 }
 /* 카드를 얻은 순간: 몸에서 빛기둥과 고리. 등급이 높을수록 조금씩 크다(더 높은 등급을 위해 여유를 남긴다) */
 const TIER_RANK = { '일반': 0, '희귀': 1, '영웅': 2, '전설': 3 };

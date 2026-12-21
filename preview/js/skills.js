@@ -20,9 +20,9 @@ function fireVolley(x, y, hand, mul, big) {
   // v36 아폴론: 다섯 번째 음은 태양 음표(크고 피해 1.5 + sun5배)
   if (g.st.sun5) { g.p.noteN = (g.p.noteN || 0) + 1; g.p.sunNote = g.p.noteN % 5 === 0; if (g.p.sunNote) { mul *= 1.5 + g.st.sun5; big = true; } }
   if (lv === 0) { godShot(x, y, 0, 1150, hand, { mul, big }); return; }
-  if (lv === 1) { for (const d of [-7, 7]) godShot(x + d, y, 0, 1150, hand, { mul: mul * .62, big }); return; }
-  if (lv === 2) { godShot(x, y, 0, 1150, hand, { mul, big }); for (const s of [-1, 1]) godShot(x, y, s * 330, 1100, hand, { mul: mul * CARD_K.side, big }); return; }
-  for (const [vx, ratio] of [[-600, CARD_K.fanOut], [-300, CARD_K.fanIn], [0, 1], [300, CARD_K.fanIn], [600, CARD_K.fanOut]]) godShot(x, y, vx, 1100 - Math.abs(vx) * .12, hand, { mul: mul * ratio, big, fan: true });
+  if (lv === 1) { for (const d of [-7, 7]) godShot(x + d, y, 0, 1150, hand, { mul: mul * .62 * (1 + (famMul('shot') - 1) / 2), big }); return; }
+  if (lv === 2) { godShot(x, y, 0, 1150, hand, { mul, big }); for (const s of [-1, 1]) godShot(x, y, s * 330, 1100, hand, { mul: mul * CARD_K.side * famMul('shot'), big }); return; }
+  for (const [vx, ratio] of [[-600, CARD_K.fanOut], [-300, CARD_K.fanIn], [0, 1], [300, CARD_K.fanIn], [600, CARD_K.fanOut]]) godShot(x, y, vx, 1100 - Math.abs(vx) * .12, hand, { mul: mul * (ratio === 1 ? 1 : ratio * famMul('shot')), big, fan: true });
 }
 /* v36 신마다 한 번 쏠 때 나가는 모양: 헤라는 깃털 2개(양옆으로 갈라짐), 아프로디테는 꽃잎 3장(부채꼴), 나머지는 1발 */
 const GOD_SPREAD = { feather: [[-150, 0], [150, 0]], rose: [[-95, -6], [0, 0], [95, -6]] };   // v36 밸런스: 꽃잎은 가까이서 3장이 모두 맞는 산탄
@@ -84,18 +84,18 @@ function orbTick(dt) {
     for (const e of g.enemies) {
       if (!e.alive || e.hidden || Math.hypot(e.x - ox, e.y - oy) >= e.r + O.size + 2) continue;
       const key = 'orb' + i; if ((e[key] || 0) > g.t) continue; e[key] = g.t + .35;
-      hitEnemy(e, Math.max(1, Math.round(atkNow() * O.dmg)), false, ox, oy);
+      hitEnemy(e, Math.max(1, Math.round(atkNow() * O.dmg * famMul('orb', el))), false, ox, oy);
       if (el === 'fire') e.burn = Math.max(e.burn || 0, 2.5);
       else if (el === 'ice') { e.frz = .7; g.fx.push({ type: 'ring', x: e.x, y: e.y, r: e.r + 10, col: 'rgba(160,230,255,.95)', t: 0, life: .25 }); }
-      else if (el === 'bolt' && e.alive) chainFrom(e, 1, Math.round(atkNow() * .8));
+      else if (el === 'bolt' && e.alive) chainFrom(e, 1, Math.round(atkNow() * .8 * famMul('orb', 'bolt')));
       else if (el === 'wind' && e.alive) { const k = Math.sign(e.x - g.p.x) || 1; if (e.baseX !== undefined) e.baseX = clamp(e.baseX + k * 30, TILE + 12, WORLD_W - TILE - 12); e.x = clamp(e.x + k * 30, TILE + 12, WORLD_W - TILE - 12); }
       if (lv >= 3) sparks(ox, oy, 4, ORB_COL[el][0], 160, .25);
     }
     for (const b of bigFoes()) {
       if (!overBig(b, ox, oy, O.size)) continue;
       const key = 'orb' + i; if ((b[key] || 0) > g.t) continue; b[key] = g.t + .35;
-      hitFoe(b, Math.max(1, Math.round(atkNow() * O.dmg)), false, ox, oy);
-      if (el === 'bolt') chainFrom(b, 1, Math.round(atkNow() * .8), ox, oy);
+      hitFoe(b, Math.max(1, Math.round(atkNow() * O.dmg * famMul('orb', el))), false, ox, oy);
+      if (el === 'bolt') chainFrom(b, 1, Math.round(atkNow() * .8 * famMul('orb', 'bolt')), ox, oy);
       if (lv >= 3) sparks(ox, oy, 4, ORB_COL[el][0], 160, .25);
       if (!g.minis && !g.boss) break;
     }
@@ -116,8 +116,9 @@ function stormTick(dt) {
   g.fx.push({ type: 'bolt', x: P.x, y: P.y, t: 0, life: .22, seed: Math.random() * 100 });
   g.fx.push({ type: 'ring', x: P.x, y: P.y, r: 46, col: 'rgba(255,240,140,.95)', t: 0, life: .25 });
   sparks(P.x, P.y, 10, '#fff6a8', 260, .3); g.shake = Math.max(g.shake, 4); g.whiteout = Math.max(g.whiteout, .06); sfx.zap(); sfx.boom();
-  hitFoe(e, Math.round(atkNow()), false, P.x, P.y);
-  chainFrom(e, 1, Math.round(atkNow()));
+  const sm = famMul('bolt', 'bolt');   // v73 계열 강화(번개)
+  hitFoe(e, Math.round(atkNow() * sm), false, P.x, P.y);
+  chainFrom(e, 1, Math.round(atkNow() * sm));
 }
 /* ───── 그림 ───── */
 /* 유도탄 꼬리: 일반 = 옅은 민트 실, 희귀 = 파란 줄, 영웅 = 빛나는 하늘색 띠, 전설 = 보라·금 소용돌이. 전설은 노린 적에 표식 */
@@ -367,8 +368,9 @@ function drawComboFx() {
       // 톡 튀어나와 살짝 떠오르며 사라진다. 8에 가까울수록 금빛
       const pop = f.t < .1 ? .55 + f.t / .1 * .75 : 1.3 - Math.min(1, (f.t - .1) / .12) * .3, q = clamp(f.n / HIGH.combo, 0, 1);
       const col = `rgb(255,${Math.round(255 - q * 40)},${Math.round(255 - q * 150)})`;
-      ctx.globalAlpha = out; ctx.font = `${Math.round(17 * s * pop)}px ${FONT}`;
-      textOut(f.text, X + 24 * s, Y - 56 * s - k * 16 * s, col, 3.4);
+      const lad = 1 + clamp((f.n - 1) / (HIGH.combo - 2), 0, 1) * .35;   // v77 흐름서 M-01 E5: 콤보 1→4 글자 1.0 · 1.12 · 1.23 · 1.35배 — 다음 밟기가 신성 폭주라는 예고
+      ctx.globalAlpha = out; ctx.font = `${Math.round(17 * s * pop * lad)}px ${FONT}`;
+      textOut(f.text, X + 24 * s, Y - 56 * s - k * 16 * s, col, 3.4 * lad);
     } else if (f.kind === 'max') {
       // 크게 쾅 찍혔다가 자리를 잡고, 위로 빠지며 사라진다
       const slam = f.t < .13 ? 2.1 - f.t / .13 * 1.1 : 1 + Math.sin(Math.min(1, (f.t - .13) / .25) * Math.PI) * .08;

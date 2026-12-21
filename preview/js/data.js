@@ -134,6 +134,68 @@ const WEAPON_S = {
   apollo: { name: '태양 리라', s: ['태양 음표 피해 +50% · 치명타 확률 +6%', { sun5: .5, crit: .06 }], ss: ['발사 간격 -10% · 치명타 피해 +40%', { firePct: -.1, critDmg: .4 }] },
   aphrodite: { name: '장미 조개 거울', s: ['매혹 시간 +1초 · 회피 +6%', { charm: 1, dodge: .06 }], ss: ['공격력 +15% · 체력 +10%', { atkPct: .15, hpPct: .1 }] },
 };
+/* ───── v73(2026-12-08 밤, 카드 · 성장 묶음 2) 카드 계열 강화 — 숫자 한곳(31번 문서 3절 1안) ─────
+   모든 카드는 계열(line) 하나 + 원소(el) 0~1개(cards.js CARD_LINE · CARD_EL). 강화는 두 가지:
+     w = 그 계열 카드가 카드 창에 더 잘 나옴(뽑기 무게 +%), d = 그 계열 카드가 만든 피해 +%(기본 탄 1발은 제외)
+   출처 = 이미 있는 성장만(새 저장 칸 없음 → 옛 저장도 그대로 열림): 신 레벨 2 · 3 · 4, 전용 무기 S · SS(신의 주 계열), 전설 · 신화 장비(장비마다 정해진 계열)
+   새 계정(헤르메스 Lv.1 · 고급 장비)은 강화 0 = 예전과 같다. 키운 만큼만 조금씩(궁수의 전설 2처럼, 한 번에 배로 세지지 않게)
+   피해가 없는 계열(유도 · 탄창 · 기본 능력 · 신성 폭주 · 생존)은 피해 몫을 무게로 바꿔 준다(noDmgW배)
+   새 신 = GOD_LINE 한 줄, 새 장비 = GEAR_LINE 한 줄, 새 카드 = CARD_LINE에 이름 하나. 계산 코드는 안 바뀐다(qa_v73_line이 빠진 곳을 잡는다) */
+const LINES = {
+  shot: { name: '탄 모양', s: '탄', dmg: 1, col: '#ffc24a' }, seek: { name: '유도', s: '유도', col: '#5fe0cc' }, pet: { name: '동료', s: '동료', dmg: 1, col: '#8fe06a' },
+  orb: { name: '구슬', s: '구슬', dmg: 1, col: '#6ac0ff' }, bolt: { name: '번개', s: '번개', dmg: 1, col: '#ffe94a' }, elem: { name: '불꽃 · 터짐', s: '불꽃', dmg: 1, col: '#ff8a4a' },
+  stomp: { name: '밟기', s: '밟기', dmg: 1, col: '#f0a860' }, ammo: { name: '탄창 · 연사', s: '탄창', col: '#e8dcc0' }, stat: { name: '기본 능력', s: '기본', col: '#f4e2a8' },
+  high: { name: '신성 폭주', s: '폭주', col: '#ffd84a' }, body: { name: '생존', s: '생존', col: '#ff9a9a' },
+};
+/* v75(2026-12-09 밤, 오너 답 아이템 35 '지금보다 좀 덜 세지게') 강화 폭만 낮춤 — 다 키웠을 때 피해 +38% → +25%, 잘 나옴 2배 → 1.6배.
+   단계마다 같은 비율로 내려서(무게 단계 +25/+20% → 모두 +12%, 피해 단계 +6~8% → +4~6%) 한 번에 확 세지지 않는 모양은 그대로.
+   신마다 다른 카드 배율(동료 · 구슬 · 낙뢰)은 안 건드림. 새 계정(강화 0)은 예전과 똑같다.
+   capW 1 → .8: 피해가 없는 계열(헤르메스 탄창 · 아르테미스 유도 · 하데스 생존)은 피해 몫을 무게로 받아(noDmgW) 예전엔 2배 상한에 닿았다 → 1.8배에서 멈춤 */
+const LINE_K = {
+  on: 1,                       // 0 = 계열 강화 끄기(측정용: tools/sim/line_boost.py가 켬/끔을 나란히 잰다)
+  capW: .8, capD: .6,          // 계열마다 상한: 무게 +80% · 피해 +60%(묶음 3 숙련이 남은 칸을 채운다)
+  godLv: { 2: { w: .12 }, 3: { d: .05 }, 4: { w: .12, d: .06 } },   // 신 레벨 → 그 신의 주 계열(v73: +25% · +8% · +25%/+8%)
+  wS: { w: .12, d: .04 }, wSS: { w: .12, d: .05 },                  // 전용 무기 S · SS → 그 신의 주 계열(v73: +25%/+6% · +25%/+8%)
+  gear: { 4: { w: .12 }, 5: { d: .05 } },                           // 전설 · 신화 장비 → 장비의 계열(어느 신이 끼어도)(v73: +20% · +8%)
+  noDmgW: 2.5,
+};
+const GOD_LINE = { hermes: 'ammo', heracles: 'stomp', dionysus: 'elem', hephaestus: 'elem', artemis: 'seek', apollo: 'shot', hera: 'orb', aphrodite: 'pet', athena: 'orb', zeus: 'bolt', poseidon: 'pet', hades: 'body' };
+const GEAR_LINE = { weapon_a: 'shot', weapon_b: 'stomp', weapon_c: 'bolt', amulet_a: 'pet', amulet_b: 'orb', ring_b: 'elem' };
+/* ───── v76(2026-12-10 밤) 카드 · 성장 묶음 3 — 신 숙련(31번 문서 4절) ─────
+   그 신으로 플레이해야만 쌓인다(돈 · 보석으로 못 삼). 공격력 · 체력은 하나도 주지 않는다 — 카드 고르는 판단(계열 무게 · 피해 조금 · 다시 고르기 · 시작 카드 · 부 계열)과 칭호 · 테두리만.
+   저장은 점수만(s.gods[id].mp). 단계는 아래 표로 계산하므로 표를 늘리거나 바꿔도 저장이 깨지지 않는다. 20 뒤는 숙련 별(MASTERY_STAR점마다 하나, 꾸밈만).
+   점수 속도 = MASTERY_PTS만, 단계 간격 = MASTERY_NEED만, 보상 = MASTERY_TRACK만 고치면 된다. 새 신 = GOD_MASTERY 한 줄 */
+const QS_STEP = ['begin', 'attend', 'week', 'mail'];   // v86 N25 새 계정: 챕터 1 첫 클리어 뒤 로비에 돌아올 때마다 임무 탭 칸이 이 순서로 하나씩 생긴다(예전 저장은 처음부터 다)
+const MASTERY_PTS = { stage: 2, boss: 10, firstClear: 30, high: 1, highMax: 5, hardMul: 1.5 };   // 판 통과 · 보스 · 그 신으로 처음 깬 챕터(챕터마다 한 번) · 신성 폭주(한 판 5번까지) · 어려움 ×1.5
+const MASTERY_NEED = [20, 40, 60, 90, 120, 160, 200, 250, 300, 360, 420, 480, 550, 620, 700, 780, 860, 950, 1040];   // 단계 1→2 … 19→20(누적 20 · 60 · 120 · 210 … 8,000)
+const MASTERY_STAR = 1200;   // 20 뒤 이 점수마다 숙련 별 하나(끝 없음, 꾸밈만 — 31번 문서의 '별마다 계정 공격력'은 오너 원칙(공격력 · 체력 없음)대로 뺐다)
+/* 모든 신 공통 틀. kind = 보상 종류, v = 값, big = 큰 단계(★). 계열 무게 · 피해는 묶음 2(LINE_K)와 같은 계열 표에 더해진다(Meta.lineSources).
+   피해 %는 31번 문서(+5% × 3)보다 낮춘 +3% × 3 = +9%: 묶음 2(다 키우면 +25%)와 합쳐도 +34%로, 오너가 '세다'고 낮추기 전(+38%) 아래에 머물게 */
+const MASTERY_TRACK = [
+  { lv: 2, kind: 'mainW', v: .10 }, { lv: 3, kind: 'title', i: 0 }, { lv: 4, kind: 'mainD', v: .03 }, { lv: 5, kind: 'sig', big: true },
+  { lv: 6, kind: 'mainW', v: .10 }, { lv: 7, kind: 'frame', v: 1 }, { lv: 8, kind: 'reroll', v: 1 }, { lv: 9, kind: 'mainD', v: .03 },
+  { lv: 10, kind: 'startCard', big: true }, { lv: 11, kind: 'subPick', v: .15, big: true }, { lv: 12, kind: 'subW', v: .10 }, { lv: 13, kind: 'title', i: 1 },
+  { lv: 14, kind: 'mainD', v: .03 }, { lv: 15, kind: 'sig2', big: true }, { lv: 16, kind: 'frame', v: 2 }, { lv: 17, kind: 'reroll', v: 1 },
+  { lv: 18, kind: 'subD', v: .03 }, { lv: 19, kind: 'frame', v: 3 }, { lv: 20, kind: 'name', big: true },
+];
+const MASTERY_FRAME = ['', '동', '은', '금'];
+/* 지금 판에서 실제로 작동하는 보상 종류. 여기 없는 종류는 '숙련 길' · 결과 화면에 '곧 열림'으로 보인다(조각을 하나씩 열 때 여기에 더한다) */
+const MASTERY_LIVE = ['mainW', 'mainD', 'title', 'name', 'reroll', 'startCard', 'subPick', 'subW', 'subD'];   // 아직: sig · sig2(비기 카드, 묶음 3+) · frame(초상 테두리 — 그림 에셋이 필요해 다음에)
+/* 신마다 다른 내용: 부 계열 후보 두 개(숙련 11에서 고름, 31번 문서 3-5 표) · 칭호 두 개(숙련 3 · 13) · 신의 이름(숙련 20) */
+const GOD_MASTERY = {
+  hermes: { sub: ['stat', 'body'], titles: ['길을 외운 전령', '바람보다 빠른 배달'], name: '올림포스의 첫 전령' },
+  heracles: { sub: ['body', 'stat'], titles: ['돌을 밟아 본 영웅', '열두 과업의 사나이'], name: '신이 된 영웅' },
+  dionysus: { sub: ['pet', 'body'], titles: ['잔을 채운 신', '축제를 몰고 오는 자'], name: '끝나지 않는 잔치' },
+  hephaestus: { sub: ['stomp', 'orb'], titles: ['망치를 믿는 자', '불을 길들인 장인'], name: '신들의 대장장이' },
+  artemis: { sub: ['shot', 'pet'], titles: ['발자국을 읽는 자', '빗나가지 않는 활'], name: '사냥의 여신' },
+  apollo: { sub: ['high', 'seek'], titles: ['박수를 받은 태양', '노래하는 빛'], name: '빛나는 아폴론' },
+  hera: { sub: ['shot', 'stat'], titles: ['눈을 뜬 공작', '모든 것을 지켜보는 자'], name: '신들의 여왕' },
+  aphrodite: { sub: ['body', 'orb'], titles: ['마음을 얻은 자', '사랑을 이끄는 자'], name: '거품에서 난 여신' },
+  athena: { sub: ['pet', 'body'], titles: ['방패를 든 지혜', '올빼미의 벗'], name: '도시를 지키는 지혜' },
+  zeus: { sub: ['shot', 'pet'], titles: ['구름을 모으는 자', '천둥의 왕'], name: '올림포스의 왕' },
+  poseidon: { sub: ['high', 'elem'], titles: ['파도를 부르는 자', '바다를 가르는 삼지창'], name: '바다의 왕' },
+  hades: { sub: ['pet', 'seek'], titles: ['문지기의 상사', '영혼을 세는 자'], name: '명계의 왕' },
+};
 /* ───── v38(2026-11-18) 캐릭터는 뽑지 않는다(궁수의 전설 2: 캐릭터 뽑기 없음 · 조각 50개로 해금 · 보석 구매 / 이벤트 보상) ─────
    GOD_GET: 얻는 길. start = 처음부터 / chapter = 그 챕터 첫 클리어 보상(무료) / gem = 보석 구매값(가진 조각만큼 깎인다: 조각 1개 = 값의 1/50)
    SHARD_SHOP: 가진 신의 조각을 보석으로 산다(레벨 업용). 신마다 하루 daily번, 한 번에 n개 */
@@ -165,6 +227,41 @@ const ENERGY = { max: 30, cost: 5, regenMin: 12, buyGem: 100, buyN: 20, clearBac
 const CONTINUE_COST = [100, 200], CONTINUE_SEC = 10;
 
 /* ───── 재능(골드로 올리는 영구 능력) ───── */
+/* v70 N05 출석 7일 · 주간 임무 · 우편함(호흡-하루 · 한 주). ★보상 숫자는 전부 임시값 — 오너 확인 전까지 부담 없는 크기. 여기 한 곳만 바꾸면 된다.
+   출석은 하루 한 번, 빠진 날이 있어도 이어진다(벌 없음). 7일을 채우면 다음 날 1일부터 다시. scroll = 무작위 칸 두루마리, gear = 장비 1개의 등급 번호(2 = 희귀, 3 = 에픽)
+   v74(2026-12-09, 오너 답 아이템 14) 7일째만 보석 30 + 희귀 → 보석 50 + 에픽 장비. 다른 날 · 주간은 그대로 */
+const ATTEND = [{ gold: 200 }, { scroll: 3 }, { gem: 20 }, { gold: 300 }, { scroll: 4 }, { gem: 30 }, { gem: 50, gear: 3 }];
+/* 주간 임무: 월요일에 새로 시작(하루 임무와 같은 기준 시각). key = Meta.s.week에 세는 것 */
+const WEEKLY = [
+  { id: 'w_day', name: '이번 주 4일 접속', key: 'days', need: 4, gem: 20, gold: 300 },
+  { id: 'w_run', name: '이번 주 15판 통과', key: 'stages', need: 15, gem: 20, gold: 300 },
+  { id: 'w_kill', name: '이번 주 괴물 800마리 처치', key: 'kills', need: 800, gem: 20, gold: 300 },
+  { id: 'w_boss', name: '이번 주 보스 4체 처치', key: 'bosses', need: 4, gem: 25, gold: 400 },
+  { id: 'w_high', name: '이번 주 신성 폭주 10번', key: 'high', need: 10, gem: 25, gold: 400 },
+];
+/* 우편함: 소식 · 선물 통로. 여기 한 줄을 더하면 모든 사람에게 한 번씩 온다(id는 다시 쓰지 않는다). rw가 없으면 소식만 */
+/* v80 N13 초보자 7일 임무 '새싹'(호흡-노출 · 하루: 첫 일주일 동안 무엇을 할지 늘 보이게). 새 계정만(첫 플레이 흐름을 탄 계정 = Meta.s.beg). 흐름서 M-22.
+   ★목표 · 보상 · 이정표는 전부 임시값 — 오너 확인 필요. 여기 한 곳만 바꾸면 된다. 하루 = 출석과 같은 기준(빠진 날이 있어도 날짜가 지나면 열림).
+   key: days = 새싹 기간에 접속한 날 수 · stages = 통과한 판 · chest = 상자에서 받은 장비 수 · up = 장비 강화 횟수 · clear = 깬 챕터 수 · boss = 보스 처치 · talent = 재능 올린 횟수 · high = 신성 폭주 · kills = 처치
+   rw: gold · gem · scroll(무작위 칸 두루마리) · gear(장비 1개의 등급 번호, 2 = 희귀 · 3 = 에픽) */
+const BEGIN = {
+  days: [
+    [{ key: 'days', need: 1, name: '첫 접속', rw: { gold: 300 } }, { key: 'stages', need: 3, name: '판 3번 통과', rw: { scroll: 3 } }, { key: 'chest', need: 1, name: '상자 1번 열기', rw: { gem: 20 } }],
+    [{ key: 'days', need: 2, name: '2일 접속', rw: { gold: 300 } }, { key: 'up', need: 3, name: '장비 강화 3번', rw: { scroll: 3 } }, { key: 'clear', need: 1, name: '챕터 1 클리어', rw: { gem: 30 } }],
+    [{ key: 'days', need: 3, name: '3일 접속', rw: { gold: 400 } }, { key: 'boss', need: 3, name: '보스 3체 처치', rw: { gem: 30 } }, { key: 'talent', need: 1, name: '재능 1번 올리기', rw: { scroll: 4 } }],
+    [{ key: 'days', need: 4, name: '4일 접속', rw: { gold: 400 } }, { key: 'up', need: 10, name: '장비 강화 10번', rw: { scroll: 4 } }, { key: 'chest', need: 5, name: '상자에서 장비 5개 받기', rw: { gem: 30 } }],
+    [{ key: 'days', need: 5, name: '5일 접속', rw: { gold: 500 } }, { key: 'clear', need: 2, name: '챕터 2 클리어', rw: { gem: 40 } }, { key: 'high', need: 10, name: '신성 폭주 10번', rw: { scroll: 5 } }],
+    [{ key: 'days', need: 6, name: '6일 접속', rw: { gold: 500 } }, { key: 'up', need: 20, name: '장비 강화 20번', rw: { scroll: 5 } }, { key: 'kills', need: 1500, name: '괴물 1500마리 처치', rw: { gem: 40 } }],
+    [{ key: 'days', need: 7, name: '7일 접속', rw: { gold: 600 } }, { key: 'clear', need: 3, name: '챕터 3 클리어', rw: { gem: 50 } }, { key: 'chest', need: 10, name: '상자에서 장비 10개 받기', rw: { scroll: 6 } }],
+  ],
+  ms: [{ n: 7, icon: 'chest_silver', rw: { gem: 100 } }, { n: 14, icon: 'chest_obsidian', rw: { gold: 2000, gear: 2 } }, { n: 21, icon: 'chest_prism', rw: { gem: 200, gear: 3 } }],
+};
+/* N14 도전 주간 보상. ★임시값 · 오너 확인 필요. 상자 단계는 도전 보상 기준. */
+const MODE_WEEK = {
+  seal: { need: [150, 400, 800, 1500, 2500], rw: [{ gold: 600, gem: 20 }, { gold: 1000, gem: 30 }, { gold: 1500, scroll: 6 }, { gold: 2000, gem: 50 }, { gem: 100, gear: 3 }], icon: ['chest_silver', 'chest_silver', 'chest_obsidian', 'chest_obsidian', 'chest_prism'] },
+  eel: { need: [50, 150, 300, 500, 800], rw: [{ gold: 600, gem: 20 }, { gold: 1000, gem: 30 }, { gold: 1500, scroll: 6 }, { gold: 2000, gem: 50 }, { gem: 100, gear: 3 }], icon: ['chest_silver', 'chest_silver', 'chest_obsidian', 'chest_obsidian', 'chest_prism'] },
+};
+const MAILS = [{ id: 'm70_open', title: '우편함이 생겼어요', body: '앞으로 선물과 소식을 이곳으로 보내 드릴게요. 작은 선물을 넣어 두었어요!', rw: { gold: 200 } }];
 /* v69 N13 기능 열림 순서(호흡-노출 시점): 첫 플레이 흐름을 탄 새 계정만 기능을 하나씩 연다. need = 보스를 깨야 하는 챕터(0 = 챕터 1).
    예전 저장 · 자동 시험 계정은 처음부터 다 열려 있다(Meta.s.unl이 없음). 열릴 때 로비에서 자물쇠가 깨지는 장면 + 안내 한 번(ui.js unlockFlow) */
 const UNLOCK = { talent: { need: 0, name: '재능' }, forge: { need: 1, name: '대장간' }, modes: { need: 1, name: '도전', scene: true } };   // modes = 열림 장면만(잠금 자체는 예전대로 modes.js MODES.open)
@@ -226,9 +323,14 @@ const MON_SKILL = {
 };
 /* v63(2026-11-26 밤) 챕터 1 → 2 난이도 계단(호흡보고: 챕터 2 첫 판 받는 피해가 분당 약 490 = 챕터 1 끝의 6배, 원인 1위 그림자).
    shade2 = 챕터 2에서 그림자 비율 배수(판 1 · 2 / 4 · 5 / 그 뒤), shadeTaste = 챕터 1 마지막 전투 판에 미리 섞는 그림자 무게, wi2 = 챕터 2 판별 능력 · 강화 단계(원래 [0,1,1,2,2,...]), skill2 = 챕터 2 첫 두 판 능력 개체 비율 배수 */
-const CLIFF = { shade2: [.3, .6, 1], shadeTaste: 1, wi2: [0, 0, 0, 1, 1, 1, 1, 2, 2], skill2: .6, dmg: [.65, .8] };   // dmg = 보통 챕터 2~6에서 판 1 · 2 / 4 · 5의 괴물 피해 배수(그 뒤 1)
-const cliffDmg = w => { const c = chapterOf(w), s = stageOf(w); return c < 1 || c > 5 ? 1 : s <= 2 ? CLIFF.dmg[0] : s <= 5 ? CLIFF.dmg[1] : 1; };
-const shadeRamp = w => chapterOf(w) !== 1 ? 1 : stageOf(w) <= 2 ? CLIFF.shade2[0] : stageOf(w) <= 5 ? CLIFF.shade2[1] : CLIFF.shade2[2];
+const CLIFF = { shade2: [.3, .6, 1], shadeTaste: 1, wi2: [0, 0, 0, 1, 1, 1, 1, 2, 2], skill2: .6, dmg: [.65, .8],
+  // v70(2026-12-02 밤, 오너 허락) 챕터 2 → 3 계단: 보통 챕터 3에만. [판 1 · 2, 판 4 · 5, 그 뒤] — dmg3 = 괴물 피해 배수, shade3 · urchin3 = 그림자 · 가시 성게 비율 배수, wall3 = 가시 장벽 확률 배수, space3 = 공중 괴물 간격 배수(클수록 성김, 1.4 = 챕터 2 첫 판 간격), wi3 = 판별 능력 · 강화 단계, skill3 = 첫 두 판 능력 개체 비율 배수
+  // v74(2026-12-09, 오너 답 아이템 14) 판 1 · 2 몫만 예전(v70 전) 쪽으로 20% 되돌림 — 몬스터 피해 -10%(v72) 뒤 챕터 3 첫 두 판이 챕터 2 첫 판보다 쉬워서. 50%면 2판까지 통과 0/60이라 20%(stair.py 두 시드, 출시점검/계단_되돌림_2026-12-09.md). 판 4 · 5와 그 뒤는 그대로
+  dmg3: [.466, .5, 1], shade3: [.6, .5, 1], urchin3: [.4, .25, 1], wall3: [.36, .5, 1], space3: [1.4, 1.3, 1], wi3: [0, 0, 0, 1, 1, 1, 1, 2, 2], skill3: .6 };   // dmg = 보통 챕터 2~6에서 판 1 · 2 / 4 · 5의 괴물 피해 배수(그 뒤 1)
+const cliffStep = w => { const s = stageOf(w); return s <= 2 ? 0 : s <= 5 ? 1 : 2; };
+const cliffDmg = w => { const c = chapterOf(w), i = cliffStep(w); return c < 1 || c > 5 ? 1 : c === 2 ? CLIFF.dmg3[i] : i < 2 ? CLIFF.dmg[i] : 1; };
+const shadeRamp = w => chapterOf(w) === 1 ? CLIFF.shade2[cliffStep(w)] : chapterOf(w) === 2 ? CLIFF.shade3[cliffStep(w)] : 1;
+const urchinRamp = w => chapterOf(w) === 2 ? CLIFF.urchin3[cliffStep(w)] : 1, wallRamp = w => chapterOf(w) === 2 ? CLIFF.wall3[cliffStep(w)] : 1, spaceRamp = w => chapterOf(w) === 2 ? CLIFF.space3[cliffStep(w)] : 1;
 const MON_SKILL_RATE = [.3, .6, .9];          // 챕터 안 웨이브 1·2·3에서 능력을 가진 개체 비율. 챕터 1은 기본 행동만 익히는 챕터라 능력이 없다(MON_SKILL.b1은 심층 챕터 7에서 쓴다)
 const ELITE = { rate: [0, .08, .16], hp: 2.4, size: 1.3, gem: 3 };
 /* 재사용 대기(초)와 강화 개체일 때 바뀌는 값 */
@@ -269,7 +371,9 @@ const BOSSES = [
 const HIGH = { combo: 5, dur: 8, blink: 3, beat: .17 };
 /* 샛길 문: 웨이브마다 최대 1개, 보스 웨이브에는 없다. 파편이 모인 뒤 만나도록 웨이브 뒤쪽에 둔다.
    mini = 문이 함정(중간 보스)일 확률. 겉모습은 보통 문과 같다 */
-const DOOR = { chance: .8, from: .6, to: .88, mini: .16 };   // 2026-11-06 함정 10% → 16%
+const DOOR = { chance: .8, from: .6, to: .88, mini: .16 };
+/* v81 N10 갈림 포탈(디버그 '갈림 포탈'을 켰을 때만, 흐름서 M-24) — 임시값, 오너 확인 필요. at = 갈림이 생기는 판(챕터 안 번호), x = 두 포탈 자리(화면 폭 비율), eliteHp = 정예 판 괴물 체력 배율, rooms = 오른쪽 포탈에 나올 샛길 방 */
+const FORK = { at: [1, 2, 4], x: [.28, .72], eliteHp: 1.3, rooms: ['shop', 'treasure', 'altar', 'spring'], img: { elite: 'trap', shop: 'shop', treasure: 'treasure', altar: 'altar', spring: 'spring', wheel: 'treasure', nymph: 'spring' } };   // 2026-11-06 함정 10% → 16%
 /* 중간 보스: 그 챕터 보스의 작은 판. 움직임은 진짜 보스와 같은 속도, 공격은 약하다.
    power = 피해 배율, tempo = 공격 박자 배율(예고·탄속·대기), hp = 진짜 보스 체력 대비, minShots = 최소 몇 발을 맞혀야 잡히는지 */
 const MINI = { power: .4, tempo: .55, hp: .55, minShots: 24,

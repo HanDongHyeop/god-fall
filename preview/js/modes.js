@@ -16,20 +16,25 @@ const EEL = {
   stab: { w: (WORLD_W - 2 * TILE) / 3 - 6, h: .64, warn: .6, up: .12, hold: .26, down: .32 },   // v50 벽이 없어져 화면이 넓어졌다: 띠 폭 = 화면의 1/3(틈 3px씩)
   bite: 30, spit: 3.2, laser: 4.6, summon: 6, imgW: 1.3, extend: 110, shift: 200,
 };
-for (const k of ['eel_open', 'eel_bite']) loadImg(k, `assets/mon/${k}.webp`);
+for (const k of ['eel_open', 'eel_bite']) loadImg(k, `assets/mon/${k}.webp`, true);
 const modeToday = () => new Date().toISOString().slice(0, 10);
-function modeState(id) { const s = Meta.s; s.modes = s.modes || {}; const m = s.modes[id] || (s.modes[id] = { day: '', n: 0, best: 0 }); if (m.day !== modeToday()) { m.day = modeToday(); m.n = 0; } return m; }
+const modeWeekId = (now = Date.now()) => Math.floor((Math.floor(now / 864e5) + 3) / 7);
+function modeState(id) { const s = Meta.s; s.modes = s.modes || {}; const m = s.modes[id] || (s.modes[id] = { day: '', n: 0, best: 0 }); if (m.day !== modeToday()) { m.day = modeToday(); m.n = 0; } if (!m.wk || m.wk.id !== modeWeekId()) m.wk = { id: modeWeekId(), pts: 0, got: {} }; m.wk.got = m.wk.got || {}; return m; }
+const modeWeekPct = (id, pts) => { const N = MODE_WEEK[id].need; for (let i = 0; i < N.length; i++) if (pts < N[i]) { const p = i ? N[i - 1] : 0; return (i + Math.max(0, pts - p) / (N[i] - p)) / N.length * 100; } return 100; };   /* 상자는 같은 간격, 막대는 문턱 사이를 비례로(2026-12-16 밤 검수: 점수 비례 배치는 1 · 2단계 상자가 왼쪽에 몰림) */
+const modeWeekReady = id => { const w = modeState(id).wk, D = MODE_WEEK[id]; return D.need.filter((n, i) => w.pts >= n && !w.got[i]).length; };
+function modeWeekClaim(id, i) { const m = modeState(id), D = MODE_WEEK[id]; if (!D || i < 0 || i >= D.need.length || m.wk.pts < D.need[i] || m.wk.got[i]) return null; m.wk.got[i] = 1; const r = Meta.giveReward(D.rw[i]); Meta.save(); return r; }
 /* v43 디버그 패널의 '뱀장어 모드 열기'(window.__dbgMode.eel): 조건 없이 열리고 하루 횟수도 쓰지 않는다. 저장(깬 챕터 · 오늘 횟수)은 건드리지 않아 잠그면 원래 조건 그대로다 */
 const modeDbg = id => !!(window.__dbgMode && window.__dbgMode[id]);
 const modeOpen = id => Meta.clearedN() >= MODES[id].open || !!window.__modesOpen || modeDbg(id);
 const modeLeft = id => modeDbg(id) ? MODES[id].tries : Math.max(0, MODES[id].tries - modeState(id).n);
 const modeChapter = () => clamp(Meta.clearedN() - 1, 0, CHAPTERS - 1);   // 가장 최근에 깬 챕터의 세기로 한다
 function startMode(id) {
+  if (runPending) return true;
   if (!modeOpen(id)) return false;
   if (modeLeft(id) <= 0 && !window.__modesOpen) return false;
-  const c = modeChapter(); if (!modeDbg(id)) modeState(id).n++; Meta.save(); sfx.init(); sfx.start(); UI.cover();
-  if (id === 'seal') startRun({ chapter: c, wave: c * STAGES + STAGES, mode: 'seal', noIntro: true });   // 가장 최근에 깬 챕터의 보스(첫 실행에서 주마다 바뀌는 보스는 내 공격력에 비해 너무 약했다)
-  else startRun({ chapter: c, wave: c * STAGES + 1, mode: 'eel', noIntro: true });
+  const c = modeChapter(); if (!modeDbg(id)) modeState(id).n++; Meta.save(); sfx.init(); UI.cover();
+  if (id === 'seal') startRun({ chapter: c, wave: c * STAGES + STAGES, mode: 'seal', noIntro: true, startSound: true });   // 가장 최근에 깬 챕터의 보스(첫 실행에서 주마다 바뀌는 보스는 내 공격력에 비해 너무 약했다)
+  else startRun({ chapter: c, wave: c * STAGES + 1, mode: 'eel', noIntro: true, startSound: true });
   return true;
 }
 /* 판을 지은 뒤(beginWave) 모드에 맞게 고친다 */
@@ -157,13 +162,15 @@ function modeTick(dt) {
 /* 모드가 끝났을 때(finishRun에서): 점수 → 보상 → 결과 창 */
 function modeFinish() {
   const g = game, id = g.mode, m = modeState(id), s = Meta.s, ch = chapterOf(g.wave); g.state = 'result';
+  const wkFrom = m.wk.pts;
   let score, win = false, line1, stats;
   if (id === 'seal') { const S = g.seal, b = g.boss, total = S.dmg + (b ? b.maxHp - Math.max(0, b.hp) : 0); score = S.max ? Math.round(total / S.max * 100) : 0; line1 = '봉인전 끝'; stats = [[fmt(Math.round(total)), '준 피해'], [score + '%', '보스 체력 대비'], [S.cards + '장', '고른 능력']]; }
   else { const E = g.eel; win = E.hp <= 0; score = Math.round((1 - E.hp / E.maxHp) * 100); line1 = win ? '장어를 쓰러뜨렸다!' : '장어에게 삼켜졌다'; stats = [[score + '%', '깎은 체력'], [Math.round(E.t) + '초', '버틴 시간'], [E.cards + '장', '고른 능력']]; }
+  m.wk.pts += score; const wkTo = m.wk.pts, wkStages = MODE_WEEK[id].need.map((n, i) => ({ n: i + 1, need: n })).filter(x => wkFrom < x.need && wkTo >= x.need).map(x => x.n);
   const k = 1 + ch * .35, ST = MODES.seal.tier, tier = id === 'seal' ? (score >= ST[3] ? 4 : score >= ST[2] ? 3 : score >= ST[1] ? 2 : score >= ST[0] ? 1 : 0) : (win ? 4 : score >= 66 ? 3 : score >= 33 ? 2 : score >= 10 ? 1 : 0);
   const gold = Math.round([60, 250, 500, 900, 1500][tier] * k), gem = [0, 8, 15, 25, 45][tier], best = score > (m.best || 0);
   s.gold += gold; s.gem += gem; if (best) m.best = score; Meta.save();
-  UI.showModeResult({ id, title: line1, win: win || (id === 'seal' && tier >= 2), stats, gold, gem, best, bestScore: m.best });
+  UI.showModeResult({ id, title: line1, win: win || (id === 'seal' && tier >= 2), stats, gold, gem, best, bestScore: m.best, wkFrom, wkTo, wkStages });
 }
 /* 그리기(월드 좌표, 주인공보다 앞) */
 function drawModeFront() {

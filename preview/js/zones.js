@@ -15,7 +15,7 @@ const ZONE = {
   water: { grav: .6, maxFall: .6, run: .86, o2: 100, drain: 4.5, clam: 40, hurt: .06, every: 1, gap: 13, rows: .5, accel: .3, drag: 3, walk: .45, fish: [2.2, 3.4], cruise: 120, jelly: 16, shade: 1.15 },   // v62 walk = 바닥 괴물 배수(물속엔 헤엄치는 괴물이 주인), fish = 물고기(박쥐 자리) 돌진 간격 초, cruise = 헤엄 속도, jelly = 해파리(눈알 자리) 둥실 폭, shade = 그림자 속도 배수(물 저항을 안 받는다). accel = 좌우 가속 배수(물의 관성: 천천히 붙고 멈출 때 미끄러진다), drag = 솟아오를 때 물 저항(초당 감쇠). 산소 100이 약 22초. 0이면 1초마다 최대 체력의 6%. v61 rows = 판 길이 배수(천천히 떨어지고 조개를 찾느라 같은 길이에서 전투 판이 약 3배 걸려서)
   spike: { spacing: .55, net: [16, 20], gap: 3, wallDmg: 18 },                                  // 떠다니는 괴물 간격 배수 · 가시 바닥 간격(칸) · 틈(칸) · 벽 가시 피해(챕터 배수 전)
 };
-loadImg('z_torch', 'assets/map/zone/torch.webp');
+loadImg('z_torch', 'assets/map/zone/torch.webp', true);
 const zoneOn = k => game.zone === k;
 const zoneSight = () => ZONE.dark.sight * (has('z_lamp') ? 1.4 : 1);
 const o2Max = () => ZONE.water.o2 + (has('z_lung') ? 40 : 0);
@@ -78,7 +78,7 @@ function zoneTick(dt) {
     if (Math.random() < dt * 5) g.fx.push({ type: 'dot', x: p.x + (Math.random() - .5) * 14, y: p.y - 22, vx: (Math.random() - .5) * 14, vy: -50 - Math.random() * 40, t: 0, life: 1, r: 1.5 + Math.random() * 2, col: 'rgba(200,245,255,.7)', g: 0 });
   } else if (g.zone === 'spike') {
     // 벽 가시: 양쪽 벽에 몸이 닿으면 찔린다
-    if (p.inv <= 0 && !g.god && (p.x - p.w / 2 <= TILE + 1.5 || p.x + p.w / 2 >= WORLD_W - TILE - 1.5)) { const left = p.x < WORLD_W / 2; hurt(left ? p.x - 30 : p.x + 30, Math.round(ZONE.spike.wallDmg * DIFF.dmg(g.wave))); p.vx = left ? 220 : -220; }
+    if (p.inv <= 0 && !g.god && (p.x - p.w / 2 <= TILE + 1.5 || p.x + p.w / 2 >= WORLD_W - TILE - 1.5)) { const left = p.x < WORLD_W / 2; hurt(left ? p.x - 30 : p.x + 30, Math.round(ZONE.spike.wallDmg * DIFF.dmg(g.wave)), 'environment'); p.vx = left ? 220 : -220; }
   }
 }
 /* 그리기: 물건(발판 앞, 괴물 뒤) */

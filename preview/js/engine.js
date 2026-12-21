@@ -58,8 +58,95 @@ const stage = $('stage'), cv = $('c'), ctx = cv.getContext('2d');
 const PX = 3;
 const IMG = {};
 const ok = im => im && im.complete && im.naturalWidth > 0;
-/* 모바일 네트워크 실패 대비: 그림은 두 번 더 받아 보고, 끝내 깨진 그림은 그리지 않고 건너뛴다 */
-const loadImg = (key, src) => { if (IMG[key]) return IMG[key]; const packed = window.GF_PACK && window.GF_PACK[src]; if (packed) src = packed; const im = new Image(); let tries = 0; im.onerror = () => { if (tries++ < 2) setTimeout(() => { im.src = packed ? src : `${src}?r=${tries}`; }, 700 * tries); }; im.src = src; IMG[key] = im; return im; };
+/* 첫 화면에 쓰지 않는 그림도 IMG에는 먼저 넣는다. 묶음 경로는 빌드 도구의 분류와 같다. */
+const imageLoads = new Map();
+// 응답에 크기가 없으면 현재 빌드의 묶음 크기를 쓴다.
+const imageLoadBytes = 16 * 1024;
+const assetPacks = Object.fromEntries(Object.entries({ mon: 1909627, white: 438075, sfx: 431966 }).map(([name, bytes]) => {
+  const pack = { done: false, bytes, received: 0 };
+  pack.ready = new Promise(resolve => { pack.finish = resolve; });
+  return [name, pack];
+}));
+function runPackScript(src, priority) {
+  return new Promise(resolve => {
+    const script = document.createElement('script');
+    script.fetchPriority = priority;
+    script.src = src;
+    script.onload = () => resolve(true);
+    script.onerror = () => { script.remove(); resolve(false); };
+    document.head.append(script);
+  });
+}
+async function streamAssetPack(pack, src, priority) {
+  if (typeof fetch !== 'function' || typeof ReadableStream === 'undefined' || !URL.createObjectURL) return false;
+  try {
+    const response = await fetch(src, { priority });
+    if (!response.ok || !response.body?.getReader) return false;
+    const encoding = response.headers.get('Content-Encoding');
+    const length = Number(response.headers.get('Content-Length'));
+    if ((!encoding || encoding === 'identity') && length > 0) pack.bytes = length;
+    const chunks = [], reader = response.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      pack.received += value.byteLength;
+    }
+    const url = URL.createObjectURL(new Blob(chunks, { type: 'text/javascript' }));
+    try { return await runPackScript(url, priority); }
+    finally { URL.revokeObjectURL(url); }
+  } catch (_) { return false; }
+}
+function loadAssetPack(name) {
+  const pack = assetPacks[name];
+  if (!pack.started) {
+    pack.started = true;
+    const src = `assets/${name}_pack.js`, priority = name === 'sfx' ? 'auto' : 'high';
+    streamAssetPack(pack, src, priority).then(async loaded => {
+      if (!loaded) await runPackScript(src, priority);
+      pack.done = true;
+      pack.finish();
+    });
+  }
+  return pack.ready;
+}
+function imagePack(src) {
+  if (/^assets\/.*_w\.png$/.test(src)) return assetPacks.white;
+  if (/^assets\/mon\/.*\.png$/.test(src)) return assetPacks.mon;
+}
+function loadImg(key, src, deferred = false) {
+  if (IMG[key]) {
+    if (!deferred) imageLoads.get(IMG[key]).start();
+    return IMG[key];
+  }
+  const im = IMG[key] = new Image(), pack = imagePack(src);
+  const load = { deferred: deferred || !!pack, started: false, done: false, bytes: pack ? 0 : imageLoadBytes };
+  let resolve;
+  load.ready = new Promise(r => { resolve = r; });
+  load.start = () => {
+    if (load.started) return;
+    load.started = true;
+    const apply = () => {
+      const packed = window.GF_PACK && window.GF_PACK[src];
+      if (!packed) load.bytes = imageLoadBytes;
+      let tries = 0;
+      const finish = () => { load.done = true; resolve(); };
+      im.onload = finish;
+      // 연결이 끊기면 이전과 같이 두 번 더 시도한다.
+      im.onerror = () => {
+        if (tries >= 2) { finish(); return; }
+        tries++;
+        setTimeout(() => { im.src = packed || `${src}?r=${tries}`; }, 700 * tries);
+      };
+      im.src = packed || src;
+    };
+    if (pack && !pack.done) pack.ready.then(apply);
+    else apply();
+  };
+  imageLoads.set(im, load);
+  if (!deferred) load.start();
+  return im;
+}
 const rawDrawImage = ctx.drawImage.bind(ctx);
 ctx.drawImage = (im, ...a) => { if (im && im.tagName === 'IMG' && !(im.complete && im.naturalWidth > 0)) return; rawDrawImage(im, ...a); };
 const FONT = '"Jua","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-ui,sans-serif';
@@ -75,14 +162,14 @@ const sfx = {
     } catch (e) { this.ctx = null; }
   },
   tone(type, f0, f1, dur, vol = .3, delay = 0) {
-    if (!this.ctx || this.muted || !this.sfxVol) return;
+    if (!assetPacks.sfx.done || !this.ctx || this.muted || !this.sfxVol) return;
     const t = this.ctx.currentTime + delay, o = this.ctx.createOscillator(), g = this.ctx.createGain();
     o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
     o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + .02);
   },
   noise(dur, vol = .3, cut = 2000, delay = 0) {
-    if (!this.ctx || this.muted || !this.sfxVol) return;
+    if (!assetPacks.sfx.done || !this.ctx || this.muted || !this.sfxVol) return;
     const c = this.ctx, n = Math.floor(c.sampleRate * dur), b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0);
     for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
     const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime + delay;
@@ -114,9 +201,9 @@ const sfx = {
   roar() { this.tone('sawtooth', 110, 46, .8, .46); this.tone('square', 74, 40, .9, .3); this.noise(.7, .22, 700); },
   rumble() { this.tone('sine', 56, 34, .8, .56); this.noise(.8, .16, 300); },
   // v46 어려움: 시작 경고(낮게 세 번 울리는 경보) · 함정 턱이 딸깍 · 가시가 솟는 쇳소리
-  alarm() { for (let i = 0; i < 3; i++) { this.tone('sine', 392, 262, .34, .34, i * .42); this.tone('triangle', 196, 131, .34, .2, i * .42); } this.noise(1.2, .1, 420); },
-  trapArm() { this.noise(.05, .22, 3200); this.tone('triangle', 520, 380, .08, .16); this.tone('triangle', 520, 380, .08, .14, .3); this.tone('triangle', 620, 420, .08, .16, .6); },
-  trapUp() { this.noise(.12, .3, 6500); this.tone('triangle', 1400, 2400, .09, .18); },
+  alarm() { if (!assetPacks.sfx.done) return; for (let i = 0; i < 3; i++) { this.tone('sine', 392, 262, .34, .34, i * .42); this.tone('triangle', 196, 131, .34, .2, i * .42); } this.noise(1.2, .1, 420); },
+  trapArm() { if (!assetPacks.sfx.done) return; this.noise(.05, .22, 3200); this.tone('triangle', 520, 380, .08, .16); this.tone('triangle', 520, 380, .08, .14, .3); this.tone('triangle', 620, 420, .08, .16, .6); },
+  trapUp() { if (!assetPacks.sfx.done) return; this.noise(.12, .3, 6500); this.tone('triangle', 1400, 2400, .09, .18); },
   spit() { if (this.limit('sp', 70)) { this.tone('sine', 240, 520, .08, .2); this.noise(.05, .1, 2000); } },
   zap() { if (this.limit('z', 50)) { this.noise(.08, .2, 8000); this.tone('sawtooth', 1200, 200, .08, .12); } },
   door() { this.tone('sine', 300, 900, .18, .2); this.tone('triangle', 600, 1500, .2, .1, .04); },
@@ -146,6 +233,7 @@ const sfx = {
   /* 배경음: 앞뒤를 겹쳐 만든 파일을 버퍼로 반복한다(인코더 공백을 건너뛴다). 곡이 바뀌면 교차로 줄인다 */
   bgmCache: {}, bgmNow: null, bgmSrc: null, bgmGain: null, bgmWant: null,
   async bgmFor(kind, biome) {
+    if (runPending) return;
     const name = kind === 'lobby' ? 'lobby' : kind === 'boss' ? 'boss' : biome;
     this.bgmWant = name;
     if (!this.ctx || this.bgmNow === name) return;
@@ -192,19 +280,22 @@ const sfx = {
 };
 
 /* ───── v37 효과음 = 녹음 질감 소리 파일(assets/sfx_pack.js). 2026-11-18 '오락실 같다 · 신경이 날카롭다' 피드백으로 합성음을 바꿨다.
-   파일이 아직 안 풀렸거나 없는 환경이면 예전 합성음으로 낸다. 같은 소리 반복이 귀에 박히지 않게 재생 속도를 ±3% 흔든다.
+   묶음을 받거나 소리를 푸는 동안에는 조용히 지나가고 실패하면 예전 합성음으로 낸다. 같은 소리 반복이 귀에 박히지 않게 재생 속도를 ±3% 흔든다.
    한꺼번에 울리는 소리는 10개까지(넘치면 새 소리를 버린다) — 겹쳐서 시끄러워지는 것을 막는다. ───── */
 Object.assign(sfx, {
-  buf: {}, voices: 0,
+  buf: {}, decoding: new Set(), voices: 0,
   loadPack() {
     const P = window.GF_SFX; if (!P || !this.ctx) return;
     for (const [k, url] of Object.entries(P)) {
+      if (this.buf[k] || this.decoding.has(k)) continue;
+      this.decoding.add(k);
+      const ng = () => { this.decoding.delete(k); };
       try {
         const bin = atob(url.slice(url.indexOf(',') + 1)), u = new Uint8Array(bin.length);
         for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-        const ok = b => { this.buf[k] = b; }, ng = () => {};
+        const ok = b => { this.buf[k] = b; ng(); };
         const pr = this.ctx.decodeAudioData(u.buffer, ok, ng); if (pr && pr.catch) pr.catch(ng);   // 옛 사파리는 콜백 방식
-      } catch (e) {}
+      } catch (e) { ng(); }
     }
   },
   play(k, vol = 1, rate = 1, delay = 0) {
@@ -238,6 +329,7 @@ const SFX_FILE = {
 for (const [name, [file, vol, rf, gap]] of Object.entries(SFX_FILE)) {
   const old = sfx[name];
   sfx[name] = function (...a) {
+    if (!assetPacks.sfx.done || this.decoding.has(file)) return;
     if (!this.buf[file]) return old.apply(this, a);
     if (gap && !this.limit('f_' + name, gap)) return;
     this.play(file, vol, rf ? rf(...a) : 1);
@@ -246,7 +338,9 @@ for (const [name, [file, vol, rf, gap]] of Object.entries(SFX_FILE)) {
 { const old = sfx.shotOf;
   // 아폴론 음표: 다섯 음을 차례로(낮은 음역 안에서). 새 신 6종 포함 12명 모두 자기 소리 파일
   sfx.shotOf = function (k) {
-    const f = 'shot_' + k; if (!this.buf[f]) return old.call(this, k);
+    const f = 'shot_' + k;
+    if (!assetPacks.sfx.done || this.decoding.has(f)) return;
+    if (!this.buf[f]) return old.call(this, k);
     let r = 1; if (k === 'note') { this._ni = ((this._ni || 0) + 1) % 5; r = [1, 1.06, 1.12, 1.19, 1.26][this._ni] * .9; }
     this.play(f, .75, r);
   };
@@ -423,7 +517,7 @@ function paperBits(x, y, n = 2) {
   if (Math.random() < .3) game.fx.push({ type: 'spr', name: 'fx_seal', x, y, vx: (Math.random() - .5) * 120, vy: -110, g: 700, drag: 1, rot: 0, vr: 12, w: 6, t: 0, life: .34 });
 }
 // 그림 조각: 블록·항아리 그림을 그대로 잘라 날린다(같은 질감)
-function popup(x, y, text, col = '#fff', big = false) { game.popups.push({ x, y, text, col, t: 0, big }); }
+function popup(x, y, text, col = '#fff', big = false, icon = null, follow = 0) { game.popups.push({ x, y, text, col, t: 0, big, icon, follow }); }   // v79 icon = 글 왼쪽 그림(IMG 이름) · follow = 캐릭터 발에서 위로 몇 px(0 = 세계에 고정)
 function sparks(x, y, n, col, sp = 150, life = .35, r = 2.4) {
   n = fxN(n);
   for (let i = 0; i < n; i++) {
@@ -439,12 +533,12 @@ function chunks(x, y, n, cols, sp = 220, size = 4.5) {
   }
 }
 /* piece: 한 알의 값을 정할 때(루비 광맥 = 5, 작은 루비 그림). 없으면 10짜리 황금과 2짜리 루비로 나눈다 */
-function spawnShards(x, y, value, piece) {
+function spawnShards(x, y, value, piece, delay = 0) {   // v77 delay: 이 파편이 주인공에게 날아오기 시작하는 시각을 늦춘다(보스 처치 때 차례로 빨려 오게)
   let left = Math.max(1, Math.round(value * SHARD.k));   // v40 양 × 0.8, 작은 조각 값 2 → 3(조각 수는 약 절반)
   while (left > 0) {
     const v = piece ? Math.min(piece, left) : left >= 10 ? 10 : Math.min(SHARD.small, left); left -= v;
     const a = -Math.PI / 2 + (Math.random() - .5) * 2.2, sp = 150 + Math.random() * 190;
-    game.shards.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, v, t: 0 });
+    game.shards.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, v, t: 0, dl: delay });
   }
 }
 /* ───── 충돌 ───── */
@@ -495,6 +589,7 @@ function fxUpdate(dt) {
   g.fx = g.fx.filter(f => f.t < f.life);
   if (g.fx.length > FX_LOW_CAP && fxLow()) { let over = g.fx.length - FX_LOW_CAP; g.fx = g.fx.filter(f => over <= 0 || !FX_SMALL.has(f.type) || (over--, false)); }   // v68 N19 오래된 작은 입자부터 뺀다
   for (const m of g.popups) m.t += dt;
+  if (g.hudBump) g.hudBump = Math.max(0, g.hudBump - dt * 4);   // v78 F05 위쪽 파편 숫자 튐이 0.25초에 가라앉음
   g.popups = g.popups.filter(m => m.t < (m.dmg ? .6 : 1));
 }
 
@@ -544,11 +639,17 @@ function drawFx() {
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   for (const m of game.popups) {
     if (m.dmg) continue;
-    const k = m.t, fs = (m.big ? 17 : 12) * s;
-    ctx.font = `${fs}px ${FONT}`; ctx.lineJoin = 'round'; ctx.lineWidth = 3 * s; ctx.strokeStyle = 'rgba(10,14,28,.9)';
-    const x = clamp(wx(m.x), 80 * s, view.W - 80 * s), y = wy(m.y) - k * 28 * s;
+    const k = m.t, fs = (m.big === 3 ? 26 : m.big === 2 ? 21 : m.big ? 17 : 12) * s;   // v78 big 2 = 보스 처치 '+받은 양'
+    ctx.font = `${fs}px ${FONT}`; ctx.lineJoin = 'round'; ctx.lineWidth = (m.big >= 2 ? 4.5 : 3) * s; ctx.strokeStyle = 'rgba(10,14,28,.9)';
+    if (m.follow && game.p) { m.x = game.p.x; m.y = game.p.y - m.follow; }   // v79e 재검토: '+받은 양' · 카드 이름이 카메라를 따라 쓸려 올라가 체력 막대 뒤로 숨던 것
+    const x = clamp(wx(m.x), 80 * s, view.W - 80 * s), y = Math.max(wy(m.y) - k * 28 * s, (m.big >= 2 ? 78 : 64) * s);
     ctx.globalAlpha = k > .7 ? (1 - k) / .3 : 1;
-    ctx.strokeText(m.text, x, y); ctx.fillStyle = m.col; ctx.fillText(m.text, x, y); ctx.globalAlpha = 1;
+    const im = m.icon && IMG[m.icon];
+    if (im && im.complete && im.naturalWidth) {   // v79 F09 흐름서 M-04 ⑥: 글 높이만큼의 그림을 글 왼쪽에 — 그림 + 글을 한 덩어리로 가운데
+      const ih = fs * 1.15, iw = ih * im.naturalWidth / im.naturalHeight, tw = ctx.measureText(m.text).width, gap = fs * .15, x0 = x - (iw + gap + tw) / 2;
+      ctx.drawImage(im, x0, y - ih / 2, iw, ih); const tx = x0 + iw + gap + tw / 2; ctx.strokeText(m.text, tx, y); ctx.fillStyle = m.col; ctx.fillText(m.text, tx, y);
+    } else { ctx.strokeText(m.text, x, y); ctx.fillStyle = m.col; ctx.fillText(m.text, x, y); }
+    ctx.globalAlpha = 1;
   }
 }
 
