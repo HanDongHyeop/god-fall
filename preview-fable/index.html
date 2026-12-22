@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>GOD FALL</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#14122a">
+<meta name="apple-mobile-web-app-title" content="GOD FALL">
+<link rel="preload" href="style.css" as="style" fetchpriority="high">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/app/favicon-48.png" sizes="48x48">
+<link rel="apple-touch-icon" href="assets/app/apple-touch-icon.png">
+<link rel="preload" href="assets/font/Jua-sub.woff2" as="font" type="font/woff2" crossorigin fetchpriority="high">
+<style>
+/* 첫 화면. style.css의 타이틀 규칙과 같은 값으로 유지한다. */
+@font-face { font-family: 'Jua'; src: url('assets/font/Jua-sub.woff2') format('woff2'); font-display: swap; unicode-range: U+20-7E,U+AC00,U+B108,U+B294,U+B2E4,U+B7EC,U+B8CC,U+B9BC,U+BA74,U+BB34,U+BC1C,U+BD88,U+BE44,U+C138,U+C2A4,U+C624,U+C62C,U+C644,U+C694,U+C744,U+C84C,U+C900,U+C911,U+CD9C,U+CE58,U+D130,U+D3EC,U+D558,U+D654; }
+:root { --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px); }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: #0a0914; overflow: hidden; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; font-family: 'Jua', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', system-ui, sans-serif; color: #fff; }
+#stage { position: absolute; top: 0; bottom: 0; left: 50%; transform: translateX(-50%); overflow: hidden; touch-action: none; background: var(--ink, #1a1009); font-size: calc(var(--u) * 3.6); }
+:root #stage { --u: min(1vw, .5625vh); width: min(100vw, 56.25vh); }
+@supports (width: 1dvh) { :root #stage { --u: min(1vw, .5625dvh); width: min(100vw, 56.25dvh); } }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+#measure { position: fixed; top: 0; left: 0; width: 0; height: 0; padding-top: var(--safe-t); padding-bottom: var(--safe-b); visibility: hidden; }
+.css-wait #stage > :not(#mTitle), .css-wait body > :not(#stage, #measure),
+.css-failed #stage > :not(#mTitle, canvas, .on) { display: none !important; }
+.css-wait #mTitle { pointer-events: none; }
+.full { position: absolute; inset: 0; display: none; z-index: 40; }
+#mTitle { z-index: 80; background: #14122a url('assets/ui/lobby_bg.jpg') center/cover; text-align: center; }
+#mTitle.on { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 3); }
+.logo { display: flex; flex-direction: column; line-height: .88; font-size: calc(var(--u) * 25); animation: logoIn .7s cubic-bezier(.2, 1.4, .4, 1) both; }
+.tsub { font-size: calc(var(--u) * 4.2); color: #ffe9d0; text-shadow: 0 2px 6px rgba(0, 0, 0, .7); }
+.tver { position: absolute; bottom: calc(var(--safe-b) + var(--u) * 3); left: 0; right: 0; text-align: center; font-size: calc(var(--u) * 2.8); letter-spacing: .04em; pointer-events: none; }
+.tbar { position: absolute; left: 50%; bottom: calc(var(--safe-b) + var(--u) * 17.5); width: calc(var(--u) * 46); height: calc(var(--u) * 1.8); margin-left: calc(var(--u) * -23); border-radius: calc(var(--u) * 1); overflow: hidden; transition: opacity .35s .15s; }
+.tbar i { display: block; height: 100%; width: 0; border-radius: inherit; transition: width .15s linear; }
+.tbar.done { opacity: 0; } .tbar.done i { filter: brightness(1.4); }
+.tgo { position: absolute; bottom: calc(var(--safe-b) + var(--u) * 22); font-size: calc(var(--u) * 4.6); animation: blink 1.3s infinite; text-shadow: 0 2px 6px rgba(0, 0, 0, .8); }
+@keyframes logoIn { from { transform: scale(1.6) translateY(calc(var(--u) * -10)); opacity: 0; } }
+@keyframes blink { 50% { opacity: .45; } }
+.logo img { display: block; width: calc(var(--u) * 86); height: auto; animation: logoFloat 3.4s ease-in-out .8s infinite; }
+@keyframes logoFloat { 50% { transform: translateY(calc(var(--u) * -1.1)); } }
+.tsub, .tgo { color: #fff; text-shadow: 0 0 calc(var(--u) * .5) #2a0f4a, 0 calc(var(--u) * .3) 0 #2a0f4a, calc(var(--u) * .3) 0 0 #2a0f4a, calc(var(--u) * -.3) 0 0 #2a0f4a, 0 calc(var(--u) * -.3) 0 #2a0f4a; }
+#stage .tbar { background: #130b06; box-shadow: 0 0 0 calc(var(--u) * .3) #7d5b30; }
+#stage .tbar i { background: linear-gradient(#f6c964, #c8861c); }
+#stage .tver { color: #f8e9c6; text-shadow: 0 .08em 0 #120a05, .06em 0 0 #120a05, -.06em 0 0 #120a05, 0 -.06em 0 #120a05; }
+/* v87-night 검토 반영(M-20 3단계): 느린 회선에서 그림이 위에서부터 줄줄이 그려져 로고가 잘려 보였다 → 배경 · 로고는 다 받은 뒤에 한 번에. 배경은 어두운 데서 0.35초 밝아지고, 로고는 원래 등장(logoIn)을 그때 시작 */
+html:not(.t-bg) #mTitle { background-image: none !important; }
+.t-bg #mTitle.on:not(.run-load) { animation: tBgIn .35s ease-out; }
+@keyframes tBgIn { from { filter: brightness(.25); } }
+html:not(.t-logo) .logo { animation: none !important; opacity: 0; }
+</style>
+<script>
+{
+  const root = document.documentElement;
+  root.classList.add('css-wait');
+  /* v87-night: 배경 · 로고를 다 받으면 표시(위 CSS t-bg · t-logo) */
+  { const bg = new Image(); bg.onload = bg.onerror = () => root.classList.add('t-bg'); bg.src = 'assets/ui/lobby_bg.jpg'; }
+  document.addEventListener('load', e => { const t = e.target; if (t && t.matches && t.matches('.logo img')) root.classList.add('t-logo'); }, true);
+  document.addEventListener('error', e => { const t = e.target; if (t && t.matches && t.matches('.logo img')) root.classList.add('t-logo'); }, true);
+  document.addEventListener('DOMContentLoaded', () => { const l = document.querySelector('.logo img'); if (!l || l.complete) root.classList.add('t-logo'); });
+  window.gfCssReady = new Promise(resolve => {
+    const load = (retry = false) => {
+      const sheet = document.createElement('link');
+      sheet.rel = 'stylesheet';
+      // WebKit은 같은 주소에서 실패한 선행 요청을 재사용할 수 있다.
+      sheet.href = retry ? 'style.css?gf_retry=1' : 'style.css';
+      sheet.media = 'print';
+      sheet.fetchPriority = 'high';
+      const finish = ok => {
+        clearTimeout(timer);
+        sheet.onload = sheet.onerror = null;
+        if (ok) {
+          sheet.media = 'all';
+        } else {
+          sheet.remove();
+          if (!retry) { load(true); return; }
+          root.classList.add('css-failed');
+        }
+        root.classList.remove('css-wait');
+        resolve();
+      };
+      sheet.onload = () => finish(true);
+      sheet.onerror = () => finish(false);
+      const timer = setTimeout(() => finish(false), 12000);
+      document.head.append(sheet);
+    };
+    load();
+  });
+}
+</script>
+<noscript><link rel="stylesheet" href="style.css"></noscript>
+</head>
+<body>
+<div id="measure"></div>
+<div id="stage">
+  <canvas id="c"></canvas>
+  <button id="pause" aria-label="일시정지"><i></i><i></i></button>
+
+  <!-- 로비: 위쪽 띠 + 화면 5개 + 아래 메뉴 -->
+  <div id="lobby">
+    <div id="screens"></div>
+    <div id="topbar"></div>
+    <nav id="nav"></nav>
+  </div>
+  <div id="forge" class="full"></div>
+  <div id="pop" class="modal2"></div>
+  <div id="gacha" class="full"></div>
+  <div id="toast"></div>
+
+  <div class="modal" id="mCard">
+    <div class="ribbon"><span id="cardTitle">신의 선물</span></div>
+    <p id="cardSub" class="csub">새로운 능력을 선택하세요!</p>
+    <div class="pcards" id="cards"></div>
+    <div class="crow"><button id="bReroll" class="chip reroll" hidden></button><button id="bLearned" class="chip">얻은 능력</button></div>
+  </div>
+  <div class="modal2" id="mPause"></div>
+  <div class="modal2" id="mCont"></div>
+  <div class="full" id="mResult"></div>
+  <div class="full on" id="mTitle">
+    <div class="logo"><img src="assets/ui/logo.webp" fetchpriority="high" width="1000" height="902" alt="GOD FALL"></div>
+    <div class="tsub">올림포스가 무너졌다</div>
+    <div class="tgo" id="tgo">불러오는 중</div>
+    <div class="tbar" id="tbar"><i></i></div>
+    <div class="tver" id="tver"></div>
+  </div>
+
+  <button id="gear" aria-label="테스트 옵션">⚙</button>
+  <div id="tools">
+    <label><input type="checkbox" id="optZone"> 조이스틱 영역 표시</label>
+    <label><input type="checkbox" id="optHit"> 판정 표시</label>
+    <label><input type="checkbox" id="optGod"> 무적</label>
+    <label><input type="checkbox" id="optMute"> 소리 끄기</label>
+    <div id="tuner"></div>
+    <button id="tnReset">수치 초기화</button>
+  </div>
+</div>
+<script src="assets/god/all_meta.js"></script>
+<script src="js/version.js"></script>
+<script src="js/data.js"></script>
+<script src="js/meta.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/play.js"></script>
+<script src="js/monskill.js"></script>
+<script src="js/rest.js"></script>
+<script src="js/render.js"></script>
+<script src="js/boss.js"></script>
+<script src="js/rooms.js"></script>
+<script src="js/cards.js"></script>
+<script src="js/skills.js"></script>
+<script src="js/pets.js"></script>
+<script src="js/zones.js"></script>
+<script src="js/modes.js"></script>
+<script src="js/guide.js"></script>
+<script src="js/tutorial.js"></script>
+<script src="js/intro.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/debug.js"></script>
+<script>if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});</script>
+</body>
+</html>
