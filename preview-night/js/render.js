@@ -391,6 +391,7 @@ function drawFx2() {
       for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283, q = i % 2 ? r * .36 : r; ctx.lineTo(Math.cos(a) * q, Math.sin(a) * q); }
       ctx.closePath(); ctx.fill(); ctx.restore();
     } else if (f.type === 'ray') {
+      if (f.kill) continue;   // v88 처치 빛살은 처치 터짐 그림 안에
       const d0 = f.l * s * (.25 + k * .6), d1 = f.l * s * (.55 + k * .55), w = (3.6 * (1 - k) + .4) * s;
       ctx.strokeStyle = '#fff'; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x + Math.cos(f.a) * d0, y + Math.sin(f.a) * d0); ctx.lineTo(x + Math.cos(f.a) * d1, y + Math.sin(f.a) * d1); ctx.stroke();
     } else if (f.type === 'corpse') {
@@ -446,6 +447,21 @@ function textOut(t, x, y, col = '#fff', lw = 3) { const s = view.s; ctx.lineWidt
 /* HUD 색: v60 그을린 갈색 양피지 UI(style.css 'UI 풍' 구간)와 맞춘 색 */
 const HUD_BASE = { bg: 'rgba(28,18,10,.9)', hp1: '#f0705a', hp2: '#b8322a', xp1: '#d99a2e', xp2: '#ffe2a0', xpTx: '#ffe2a0', gold: '#f0b84a', idle: '#5a4226' };
 function hudPipLayout(W, s) { return { x: W * .635, gap: 9.5 * s, r: 4.2 * s }; }
+/* v88 막대 · 판 점 = 그린 그림(출시점검/이펙트UI_그림교체_2026-12-22). 막대는 틀 · 채움 모두 양 끝을 늘리지 않는 3조각으로 그린다(둥근 끝이 찌그러지지 않게) */
+function slice3(im, x, y, w, h, capK) {
+  if (!ok(im) || w <= 0) return; const sw = im.naturalWidth, sh = im.naturalHeight, sc = Math.round(sh * capK), dc = Math.min(w / 2, h * sc / sh);
+  ctx.drawImage(im, 0, 0, sc, sh, x, y, dc, h); if (w > dc * 2) ctx.drawImage(im, sc, 0, sw - sc * 2, sh, x + dc - .5, y, w - dc * 2 + 1, h); ctx.drawImage(im, sw - sc, 0, sc, sh, x + w - dc, y, dc, h);
+}
+// k = 채운 몫(0~1), fill = 'red' · 'green' · 'gold' · 'cyan', ghost = 뒤에 남는 옅은 몫(0이면 없음)
+function hudBar(x, y, w, h, k, fill, ghost = 0, ghostFill = 'gold', glow = 0) {
+  const fr = IMG.fx2_bar_frame, ix = h * .3, iy = h * .2, iw = w - ix * 2, ih = h - iy * 2;
+  slice3(fr, x, y, w, h, .34);
+  if (ghost > k) { ctx.globalAlpha = .7; slice3(IMG['fx2_fill_' + ghostFill], x + ix, y + iy, iw * clamp(ghost, 0, 1), ih, .3); ctx.globalAlpha = 1; }
+  if (k > 0) slice3(IMG['fx2_fill_' + fill], x + ix, y + iy, Math.max(ih * .6, iw * clamp(k, 0, 1)), ih, .3);
+  if (glow > 0 && k > 0) { ctx.globalAlpha = glow; slice3(IMG.fx2_fill_green, x + ix, y + iy, Math.max(ih * .6, iw * clamp(k, 0, 1)), ih, .3); ctx.globalAlpha = 1; }
+}
+const PIP = { idle: 0, done: 1, cur: 2, rIdle: 3, rDone: 4, mIdle: 5, mDone: 6, boss: 7, ring: 8 };
+function hudPip(i, x, y, d, al = 1) { const im = IMG.fx2_pips; if (!ok(im)) return; const cs = im.naturalHeight; ctx.globalAlpha = al; ctx.drawImage(im, i * cs, 0, cs, cs, x - d / 2, y - d / 2, d, d); ctx.globalAlpha = 1; }
 function drawHUD() {
   const g = game, p = g.p; if (!p) return;
   const s = view.s, top = view.safeT + 8 * s, W = view.W, TH = HUD_BASE;
@@ -455,35 +471,28 @@ function drawHUD() {
   // 체력
   const left = 46 * s, bw = 118 * s, bh = 18 * s, flash = g.hpFlash || 0, rise = flash > 0 ? 1 - Math.pow(flash, 3) : 1, hpShown = flash > 0 ? Math.round(g.hpFrom + (p.hp - g.hpFrom) * rise) : p.hp, f = clamp(hpShown / p.maxHp, 0, 1), f2 = clamp(g.hudHp / p.maxHp, 0, 1);
   if (flash > 0 && hudLive) g.hpFlash = Math.max(0, flash - 1 / 60 / 1.1);
-  ctx.fillStyle = TH.bg; rr(left, top, bw, bh, 6 * s); ctx.fill();
-  ctx.fillStyle = '#ffe9c0'; if (f2 > f && !flash) ctx.fillRect(left + 2 * s, top + 2 * s, (bw - 4 * s) * f2, bh - 4 * s);
-  const low = f < .3, hg = ctx.createLinearGradient(0, top, 0, top + bh); hg.addColorStop(0, low ? '#ff7a8a' : TH.hp1); hg.addColorStop(1, low ? '#c21c36' : TH.hp2);
-  ctx.fillStyle = hg; ctx.fillRect(left + 2 * s, top + 2 * s, (bw - 4 * s) * f, bh - 4 * s);
-  if (flash > 0) { ctx.globalAlpha = flash * .55; ctx.fillStyle = '#7dffa8'; ctx.fillRect(left + 2 * s, top + 2 * s, (bw - 4 * s) * f, bh - 4 * s); ctx.globalAlpha = flash; ctx.strokeStyle = '#8dffb0'; ctx.lineWidth = 2.6 * s; rr(left - 1 * s, top - 1 * s, bw + 2 * s, bh + 2 * s, 7 * s); ctx.stroke(); ctx.globalAlpha = 1; }
+  hudBar(left, top, bw, bh, f, 'red', !flash && f2 > f ? f2 : 0, 'gold', flash > 0 ? flash * .55 : 0);   // v88 그린 막대(뒤에 남는 몫 = 옅은 금빛, 회복 = 초록이 겹쳤다 빠짐)
   ctx.font = `${12 * s}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   textOut(`${hpShown} / ${p.maxHp}`, left + bw / 2, top + bh / 2 + .5 * s, '#fff', 2.6);
   // v40 경험치 막대(체력 막대 바로 아래). v62 = 사냥 막대 + '선물'(가득 차면 금색 = 이 판 끝 카드가 빛나는 선물)
   if (!g.tut && g.xpNeed > 0 && !(g.boss && g.boss.barK > 0)) {
     const xy = top + bh + 2 * s, xh = 6 * s, max = !!g.huntFull, k = max ? 1 : clamp(g.xp / g.xpNeed, 0, 1);   // v62 사냥 막대: 차면 판 끝 카드가 빛나는 선물
     g.hudXp = hudLive ? approachSnap(g.hudXp === undefined ? k : g.hudXp, k, 8, 1 / 60, .002) : (g.hudXp || 0);
-    ctx.fillStyle = TH.bg; rr(left, xy, bw, xh, 2.2 * s); ctx.fill();
-    const xg = ctx.createLinearGradient(left, 0, left + bw, 0); xg.addColorStop(0, TH.xp1); xg.addColorStop(1, TH.xp2); ctx.fillStyle = max ? TH.gold : xg; rr(left + 1 * s, xy + 1 * s, Math.max(0, (bw - 2 * s) * g.hudXp), xh - 2 * s, 1.4 * s); ctx.fill();
+    hudBar(left, xy - 1 * s, bw, xh + 2 * s, g.hudXp, max ? 'gold' : 'green');   // v88 그린 막대: 차는 동안 초록, 가득 = 금빛 선물
     ctx.font = `${11 * s}px ${FONT}`; ctx.textAlign = 'left'; textOut('선물', left + bw + 4 * s, xy + xh / 2, max ? TH.gold : TH.xpTx, 2.4); ctx.textAlign = 'center';
   }
   drawModeHud();   // v42 도전 모드: 남은 시간 · 장어 체력
   // 판 표시: 챕터 안의 9칸(전투·휴식·중간 보스·보스). 휴식 칸은 초록 잎, 마지막은 보스 해골
   const pip = hudPipLayout(W, s), wv = stageOf(g.wave) - 1, pipX = pip.x, pipY = top + 8 * s, gap = pip.gap, pr = pip.r;
   for (let i = 0; i < (g.mode ? 0 : STAGES); i++) {   // v42 도전 모드에서는 판 표시를 감춘다
-    const x = pipX + (i - (STAGES - 1) / 2) * gap, done = i < wv, cur = i === wv, kind = STAGE_PLAN[i];
-    ctx.fillStyle = TH.bg; ctx.beginPath(); ctx.arc(x, pipY, pr, 0, 7); ctx.fill();
-    if (kind === 'boss') { const sk = IMG.ui_skull; if (ok(sk)) ctx.drawImage(sk, x - pr * .85, pipY - pr * .85, pr * 1.7, pr * 1.7); if (!cur) { ctx.fillStyle = 'rgba(10,8,20,.45)'; ctx.beginPath(); ctx.arc(x, pipY, pr, 0, 7); ctx.fill(); } }
-    else if (kind === 'mid') { ctx.fillStyle = done ? TH.gold : cur ? '#ffd28b' : '#9c5932'; ctx.beginPath(); ctx.moveTo(x, pipY - pr * .8); ctx.lineTo(x + pr * .7, pipY); ctx.lineTo(x, pipY + pr * .8); ctx.lineTo(x - pr * .7, pipY); ctx.closePath(); ctx.fill(); }
-    else if (kind === 'rest') { ctx.fillStyle = done ? '#7dffa8' : cur ? '#c8ffd8' : '#2f5040'; ctx.beginPath(); ctx.ellipse(x, pipY, pr * .42, pr * .62, .6, 0, 7); ctx.fill(); }
-    else { ctx.fillStyle = done ? TH.gold : cur ? '#fff' : TH.idle; ctx.beginPath(); ctx.arc(x, pipY, pr * .55, 0, 7); ctx.fill(); }
-    if (cur) { ctx.strokeStyle = TH.gold; ctx.lineWidth = 1.8 * s; ctx.beginPath(); ctx.arc(x, pipY, pr, 0, 7); ctx.stroke(); }
+    // v88 판 점 = 그린 단순한 원(오너: 판 점은 심플하게). 안 한 판 어두운 갈색 · 깬 판 금빛 · 지금 판 크림 + 금 고리 · 휴식 초록 · 중간 보스 주황 · 보스 빨강 해골
+    const x = pipX + (i - (STAGES - 1) / 2) * gap, done = i < wv, cur = i === wv, kind = STAGE_PLAN[i], d = pr * 2.1;
+    const id = kind === 'boss' ? PIP.boss : kind === 'rest' ? (done || cur ? PIP.rDone : PIP.rIdle) : kind === 'mid' ? (done || cur ? PIP.mDone : PIP.mIdle) : done ? PIP.done : cur ? PIP.cur : PIP.idle;
+    hudPip(id, x, pipY, cur ? d * 1.12 : d, kind === 'boss' && !cur && !done ? .8 : 1);
+    if (cur) hudPip(PIP.ring, x, pipY, d * 1.42);
   }
   const pw = 80 * s, prog = g.room ? 1 : clamp(p.y / Math.max(1, (g.isBossWave ? g.arenaTop * TILE : g.floorRow * TILE)), 0, 1);
-  if (!g.boss && !g.mode) { ctx.fillStyle = TH.bg; ctx.fillRect(pipX - pw / 2, pipY + 11 * s, pw, 4 * s); ctx.fillStyle = TH.gold; ctx.fillRect(pipX - pw / 2, pipY + 11 * s, pw * prog, 4 * s); }
+  if (!g.boss && !g.mode) hudBar(pipX - pw / 2, pipY + 10 * s, pw, 6 * s, prog, 'gold');   // v88 진행 줄도 그린 막대
   // 파편
   const gx = W - 28 * s; ctx.font = `${15 * s}px ${FONT}`; ctx.textAlign = 'right';
   const hb = 1 + (g.hudBump || 0) * .45, im = IMG.o_rose;   // v79 F09(흐름서 M-04 ⑥): 숫자 + 파편 그림을 한 덩어리로 키움(하나마다 1.27 · 마지막 1.45), 튀는 동안 숫자 금색
@@ -495,11 +504,8 @@ function drawHUD() {
   if (g.boss && g.boss.barK > 0) {
     const b = g.boss, by = top + 26 * s, bw2 = W - 28 * s, x0 = 14 * s, F = (g.minis ? clamp(g.minis.reduce((a, m) => a + Math.max(0, m.hp), 0) / g.minis.reduce((a, m) => a + m.maxHp, 0), 0, 1) : clamp(b.hp / b.maxHp, 0, 1)) * b.barK;
     ctx.font = `${12.5 * s}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = TH.bg; rr(x0, by + 12 * s, bw2, 12 * s, 5 * s); ctx.fill();
     b.barGhost = approachSnap(b.barGhost === undefined ? F : b.barGhost, F, 4, 1 / 60, .001);
-    ctx.fillStyle = '#ffe9c0'; ctx.fillRect(x0 + 2 * s, by + 14 * s, (bw2 - 4 * s) * b.barGhost, 8 * s);
-    const bg = ctx.createLinearGradient(0, by + 14 * s, 0, by + 22 * s); bg.addColorStop(0, '#ff5b7a'); bg.addColorStop(1, '#a01040');
-    ctx.fillStyle = bg; ctx.fillRect(x0 + 2 * s, by + 14 * s, (bw2 - 4 * s) * F, 8 * s);
+    hudBar(x0, by + 11 * s, bw2, 14 * s, F, 'red', b.barGhost);   // v88 보스 체력 = 그린 막대
     ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.fillRect(x0 + (bw2) * .5 - .5 * s, by + 13 * s, 1.4 * s, 10 * s);
     textOut(b.def.name, W / 2, by + 3 * s, b.flash > 0 ? '#ffd24a' : '#fff', 3);
   }

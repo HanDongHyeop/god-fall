@@ -74,7 +74,7 @@ function rollDamage(mul = 1) {
 function runArt(biome, god) {
   const packs = [assetPacks.mon, assetPacks.white];
   loadAssetPack('mon'); loadAssetPack('white');
-  const images = [...baseMonArt, ...loadBiomeArt(biome), ...loadGod(god)];
+  const images = [...baseMonArt, ...loadBiomeArt(biome), ...loadGod(god), ...HUD_ART];   // v88 단추 · 위쪽 막대 그림은 판 시작 전에
   const loads = images.map(im => imageLoads.get(im));
   loads.forEach(load => load.start());
   return [...new Set([...packs, ...loads])];
@@ -86,6 +86,7 @@ async function preloadGame(skipIntro) {
   const critical = runArt(BIOMES[Meta.s.chapter % BIOMES.length], Meta.s.god);
   runFxArt.forEach(im => imageLoads.get(im).start());
   await Promise.all(critical.map(load => load.ready));
+  FX_ART.forEach(im => imageLoads.get(im).start());   // v88 이펙트 그림(약 370KB)은 판 필수 그림을 다 받은 뒤에(같이 받으면 느린 4G에서 첫 판이 4초 늦어졌음)
   await loadAssetPack('sfx');
   if (sfx.ctx) sfx.loadPack();
   BIOMES.forEach(loadBiomeArt);
@@ -398,13 +399,14 @@ function hitEnemy(e, dmg, crit, fromX, fromY) {
   if (e.hp <= 0) killEnemy(e, false);
   else { sfx.hit(); game.hitStop = Math.max(game.hitStop, 1 / 60); game.shake = Math.max(game.shake, crit ? 3 : 1.6); }
 }
-function inkBurst(x, y, r, col, big) {
+function inkBurst(x, y, r, col, big, imp = big ? 2 : 1) {   // v88 imp = 중요도(1 일반 = 작고 빠르게 · 2 정예 · 보스 = 크게, 오너 2026-12-22)
   const g = game, ink = col[0], hi = col[1];
-  g.fx.push({ type: 'burst', x, y, r: r * (big ? 2.5 : 2.1), t: 0, life: big ? .16 : .12, ink });
-  g.fx.push({ type: 'ring', x, y, r: r * (big ? 3.8 : 3), col: 'rgba(255,255,255,.95)', t: 0, life: .2 });
-  for (let i = 0, n = big ? 8 : 6; i < n; i++) g.fx.push({ type: 'ray', x, y, a: i / n * 6.283 + Math.random() * .5, l: r * (big ? 3.6 : 2.8) * (.7 + Math.random() * .5), t: 0, life: .12 });
+  // v88 처치 터짐 = 그린 시트(일반 0.2초 · 정예/보스 0.32초). 고리 · 빛살은 그 그림 안에 있어 kill 표시로 따로 안 그린다(목록은 그대로 — 시험 · 개수 상한이 본다)
+  g.fx.push({ type: 'burst', x, y, r: r * (big ? 2.5 : 2.1), t: 0, life: imp > 1 ? .32 : .2, ink, imp });
+  g.fx.push({ type: 'ring', x, y, r: r * (big ? 3.8 : 3), col: 'rgba(255,255,255,.95)', t: 0, life: .2, kill: 1 });
+  for (let i = 0, n = big ? 8 : 6; i < n; i++) g.fx.push({ type: 'ray', x, y, a: i / n * 6.283 + Math.random() * .5, l: r * (big ? 3.6 : 2.8) * (.7 + Math.random() * .5), t: 0, life: .12, kill: 1 });
   chunks(x, y, big ? 12 : 8, [ink, ink, hi], big ? 320 : 250, big ? 5 : 4.2);
-  sparks(x, y, big ? 8 : 5, '#ffffff', 280, .24);
+  sparks(x, y, big ? 8 : 5, '#ffffff', 280, .24, 2.4, true);
   if (g.decals.length > 46) g.decals.shift();
   addDecal(x, y, r);
 }
@@ -426,7 +428,7 @@ function killEnemy(e, byStomp) {
   g.fx.push({ type: 'corpse', name: E.frames[0], x: e.x, y: e.y, h: E.h, flip: e.face, t: 0, life: .07 });
   // v77 흐름서 M-01 E2: 강화 몬스터는 터짐 1.3배 + 멈춤 +2/60초(상한 7/60) + 낮은 터짐 소리 한 겹, 신성 폭주 중에는 조각 색 하나를 금빛으로
   const elT = !!e.elite, hiT = !!p.high;
-  inkBurst(e.x, e.y, e.r * (elT ? 1.3 : 1), hiT ? [E.col[0], '#ffd24a'] : E.col, byStomp);
+  inkBurst(e.x, e.y, e.r * (elT ? 1.3 : 1), hiT ? [E.col[0], '#ffd24a'] : E.col, byStomp, elT ? 2 : 1);   // v88 그림 크기: 정예만 크게(밟기 · 탄 일반 처치는 작게)
   g.shake = Math.max(g.shake, byStomp ? 9 : 5);
   g.hitStop = Math.max(g.hitStop, Math.min(7 / 60, (byStomp ? 6 / 60 : 3 / 60) + (elT ? 2 / 60 : 0)));
   if (elT) sfx.pop(140);
@@ -442,7 +444,7 @@ function killEnemy(e, byStomp) {
 function foeHpSum() { const g = game; let n = 0; for (const e of g.enemies) if (e.alive) n += Math.max(0, e.hp); if (g.minis) for (const m of g.minis) if (m.alive) n += Math.max(0, m.hp); if (g.boss && g.boss.alive) n += Math.max(0, g.boss.hp); return n; }
 function explode(x, y, r, opt = {}) {
   const g = game;
-  g.fx.push({ type: 'burst', x, y, r, t: 0, life: .16, ink: opt.ink || '#ff8a3a' });
+  g.fx.push({ type: 'burst', x, y, r, t: 0, life: .16, ink: opt.ink || '#ff8a3a', fire: 1 });
   g.fx.push({ type: 'ring', x, y, r: r * 1.4, col: 'rgba(255,240,200,.95)', t: 0, life: .22 });
   chunks(x, y, 10, opt.cols || ['#ffd27a', '#ff8a3a', '#ffffff'], 280);
   g.shake = Math.max(g.shake, Math.min(10, r * .14)); if (r >= 150) sfx.boom(); else sfx.pop(r);   // v38.1 헤파이스토스 · 디오니소스는 탄마다 터진다 → 큰 폭발음이 매번 겹쳐 크고 날카로웠다

@@ -352,7 +352,7 @@ const UI = {
     el.className = 'screen on battle';
     // 판 9칸 미리보기: 전투 ● · 휴식 잎 · 중간 보스 ◆ · 보스. 넘은 판은 금색
     const rec = typeof REC_POWER !== 'undefined' ? REC_POWER[v] : 0;   // v38 권장 전투력(성장 시뮬레이션에서 뽑은 값)
-    const pips = STAGE_PLAN.map((k, i) => `<i class="sp ${k} ${i < best ? 'done' : ''}"></i>`).join('');
+    const pips = STAGE_PLAN.map((k, i) => `<i class="sp ${k} ${i < best ? 'done' : i === best && !s.cleared[v] ? 'now' : ''}"></i>`).join('');   // v88 다음에 할 판 = now(금 고리 — .cur는 재화 칸 이름이라 피함)
     // v45 섬 슬라이드: 같은 난이도의 섬 6개를 옆으로 늘어놓는다(가운데 = 보는 챕터, 좌우 2개까지만 보인다). 손가락으로 끌거나 화살표로 넘긴다
     const base = hard ? N : 0, isles = BIOMES.map((B, i) => { const o = i - n; return `<div class="isl ${o ? '' : 'c'} ${Math.abs(o) > 2 ? 'far' : ''}" style="--o:${o}" data-i="${i}"><img class="isle ${Meta.chapterOpen(base + i) ? '' : 'lock'} ${hard ? 'deep' : ''}" src="assets/ui/isle${i + 1}.webp" alt=""></div>`; }).join('');
     // 지금 깨야 하는 섬(이 난이도에서 아직 못 깬 첫 챕터)으로 바로 가는 단추: 그 섬이 오른쪽에 있으면 오른쪽 화살표 위, 왼쪽에 있으면 왼쪽 화살표 위

@@ -186,8 +186,8 @@ function drawBoltFx(f) {
 function legendFx(c) {
   const g = game, p = g.p;
   g.slowT = .55; g.whiteout = Math.max(g.whiteout, .45); g.shake = Math.max(g.shake, 10); vibrate(80);
-  g.fx.push({ type: 'ring', x: p.x, y: p.y - 10, r: 200, col: 'rgba(255,220,120,.95)', t: 0, life: .7 });
-  g.fx.push({ type: 'ring', x: p.x, y: p.y - 10, r: 130, col: 'rgba(255,255,255,.95)', t: 0, life: .5 });
+  g.fx.push({ type: 'ring', x: p.x, y: p.y - 10, r: 200, col: 'rgba(255,220,120,.95)', t: 0, life: .7, big: 1 });
+  g.fx.push({ type: 'ring', x: p.x, y: p.y - 10, r: 130, col: 'rgba(255,255,255,.95)', t: 0, life: .5, big: 1 });
   sparks(p.x, p.y - 10, 26, '#ffe59a', 340, .6, 3);
   g.banner = { t: 0, life: 1.8, a: '전설 능력', b: c.name, gold: true };
 }
@@ -257,13 +257,13 @@ function startHigh(mode = 'on') {
   const was = p.high; p.high = true; p.highT = highDur() * (g.zone === 'water' ? .8 : 1); p.highEnd = 0;
   if (g.zone === 'water') { g.o2=o2Max(); g.o2T=0; g.o2Glow=.75; g.fx.push({type:'ring',x:p.x,y:p.y-34,r:58,col:'rgba(118,229,255,.95)',t:0,life:.5}); for(let i=0;i<12;i++)g.fx.push({type:'dot',x:p.x+(Math.random()-.5)*22,y:p.y-24,vx:(Math.random()-.5)*44,vy:-70-Math.random()*85,t:0,life:.8,r:2+Math.random()*2.5,col:'rgba(200,248,255,.95)',g:0}); }
   if (mode === 'refresh' && was) {
-    p.highFlare = 1; g.fx.push({ type: 'ring', x: p.x, y: p.y - 8, r: 74, col: 'rgba(255,226,120,.95)', t: 0, life: .35 });
+    p.highFlare = 1; g.fx.push({ type: 'ring', x: p.x, y: p.y - 8, r: 74, col: 'rgba(255,226,120,.95)', t: 0, life: .35, big: 1 });
     sparks(p.x, p.y - 8, 14, '#ffe59a', 260, .4, 2.6); (g.cfx || (g.cfx = [])).push({ kind: 'sub', text: '신성 폭주 연장', t: 0, life: 1 }); sfx.highUp(); vibrate(20);
     return;
   }
   // 1박: 콤보 글자가 쾅 찍힌다
   p.highIn = 0; p.highBeat = 0; g.hitStop = Math.max(g.hitStop, 3 / 60); g.shake = Math.max(g.shake, 7); g.whiteout = Math.max(g.whiteout, .12);
-  g.fx.push({ type: 'ring', x: p.x, y: p.y - 8, r: 46, col: 'rgba(255,255,255,.95)', t: 0, life: .16 });
+  g.fx.push({ type: 'ring', x: p.x, y: p.y - 8, r: 46, col: 'rgba(255,255,255,.95)', t: 0, life: .16, big: 1 });
   sfx.highBeat1(); vibrate(25);
 }
 /* 2박: 몸에서 금빛 기둥·충격파·불꽃, 화면 위쪽에 '신성 폭주!' */
@@ -271,8 +271,8 @@ function highBeat2() {
   const g = game, p = g.p;
   g.slowT = Math.max(g.slowT || 0, .28); g.whiteout = Math.max(g.whiteout, .3); g.shake = Math.max(g.shake, 12); vibrate(60);
   g.fx.push({ type: 'pillar', x: p.x, y: p.y, w: 52, col: '#ffc23a', t: 0, life: .6 });
-  g.fx.push({ type: 'ring', x: p.x, y: p.y - 8, r: 120, col: 'rgba(255,214,100,.95)', t: 0, life: .45 });
-  g.fx.push({ type: 'ring', x: p.x, y: p.y - 8, r: 190, col: 'rgba(255,245,200,.8)', t: 0, life: .6 });
+  g.fx.push({ type: 'ring', x: p.x, y: p.y - 8, r: 120, col: 'rgba(255,214,100,.95)', t: 0, life: .45, big: 1 });
+  g.fx.push({ type: 'ring', x: p.x, y: p.y - 8, r: 190, col: 'rgba(255,245,200,.8)', t: 0, life: .6, big: 1 });
   sparks(p.x, p.y - 8, 30, '#ffe59a', 380, .6, 3); chunks(p.x, p.y - 8, 14, ['#ffd24a', '#fff6c8', '#ff9a3a'], 320, 3.6);
   (g.cfx || (g.cfx = [])).push({ kind: 'high', text: '신성 폭주!', t: 0, life: 1.5 });
   sfx.highBeat2();
