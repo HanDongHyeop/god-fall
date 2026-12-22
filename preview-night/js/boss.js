@@ -69,7 +69,7 @@ function hitBoss(dmg, crit, x, y, raw) {
   const d = raw ? dmg : Math.round(dmg * (1 + (g.st.bossPct || 0) + ((b.markU || 0) > g.t ? g.st.mark || 0 : 0)) * (b.open > .5 ? 1.25 : 1));   // v36 헤라 표식은 보스에도   // raw = 밟기(고정 피해, 보스 피해 보너스·입 벌림 배율 없음)
   b.hp -= d; b.flash = .06; b.pop = 1; b.hitC = (b.hitC || 0) + 1;
   dmgNum(x, y - 6, d, crit || b.open > .5);
-  g.fx.push({ type: 'hit', x, y, r: crit ? 16 : 11, t: 0, life: .1, rot: Math.random() * 3 });
+  g.fx.push({ type: 'hit', x, y, r: crit ? 20 : 14, t: 0, life: .1, rot: Math.random() * 3 });   // v89 M-29 크기 단계: 보스 타격 = 큰 타격
   chunks(x, y, 3, [b.def.col[0], b.def.col[1]], 200, 3.4);
   g.shake = Math.max(g.shake, crit ? 3.5 : 2); g.hitStop = Math.max(g.hitStop, 1 / 60); sfx.hit(); if (b.hitC % 3 === 0) sfx.bossHit();
   if (b.mini) { if (b.hp <= 0) miniDie(b); return; }
@@ -232,8 +232,9 @@ function bossTick(dt) {
       else { const hh2 = b.mini ? 13 : 20, yc = clamp(p.y, g.cam + view.safeT / view.s + 92, floorY - 20); bossWarn(b, 0, WORLD_W, yc - hh2, yc + hh2, life); }
     } else if (b.step === 1) {
       b.sy = 1 + Math.sin(b.t * 30) * .03;
-      if (b.t > .85 / speedK) { b.step = 2; b.t = 0; const r = b.path; g.fx.push({ type: 'beam', x0: r.x0, x1: r.x1, y0: r.y0, y1: r.y1, x: 0, y: 0, t: 0, life: .45, col: b.def.col[2] }); g.shake = 9; sfx.boom(); b.pop = 1; }
-    } else {
+      if (b.t > .85 / speedK) { b.step = 2; b.t = 0; const r = b.path; g.fx.push({ type: 'beam', x0: r.x0, x1: r.x1, y0: r.y0, y1: r.y1, x: 0, y: 0, t: 0, life: .45, col: b.def.col[2] }); g.shake = 9; sfx.boom(); b.pop = 1; g.fx.push({ type: 'hit', x: b.x, y: b.y - b.h * .5, r: 34, t: 0, life: .12, rot: 0 }); }
+    }
+    if (b.step === 2) {   // v89 M-29: 광선이 보이는 그 프레임부터 피해(예전엔 한 프레임 뒤)
       const r = b.path;
       if (p.inv <= 0 && p.x + p.w / 2 > r.x0 && p.x - p.w / 2 < r.x1 && p.y + p.h / 2 > r.y0 && p.y - p.h / 2 < r.y1) { hurt(p.x, Math.round(24 * DIFF.dmg(g.wave))); if (g.state === 'dying') return; }
       if (b.t > .45) { b.open = 0; bossSet('idle'); }
@@ -267,7 +268,7 @@ function bossTick(dt) {
         const side = i % 2 ? 1 : -1, x = clamp(b.x + side * (b.w * .5 + 20 + i * 18), TILE + 16, WORLD_W - TILE - 16), y = ground ? floorY - ENEMY[kind].r : floorY - 90 - Math.random() * 170;
         const e = mkEnemy(kind, x, y, { sleep: false, ph: Math.random() * 6, baseX: x, baseY: y, dir: side, spd: 40 + g.lvM * 3, shootT: 1.5 });
         if (kind === 'bat') { const d = Math.hypot(p.x - x, p.y - y) || 1, v = 150 + g.lvM * 5; e.vx = (p.x - x) / d * v; e.vy = (p.y - y) / d * v; }
-        e.hp = e.maxHp = Math.max(1, Math.round(e.maxHp * .6)); e.pop = 1; g.enemies.push(e); inkBurst(x, y, 10, ENEMY[kind].col, false);
+        e.hp = e.maxHp = Math.max(1, Math.round(e.maxHp * .6)); e.pop = 1; g.enemies.push(e); inkBurst(x, y, 10, ENEMY[kind].col, false); g.fx.push({ type: 'ring', x, y, r: 34, col: 'rgba(210,160,255,.95)', t: 0, life: .28 });   /* v89 M-29 */
       }
       sfx.spit(); b.sy = .86; bossSet('idle');
     }
@@ -324,7 +325,7 @@ function bossTick(dt) {
       for (const c of b.cols) g.fx.push({ type: 'warn', x0: c * TILE + 2, x1: (c + 1) * TILE - 2, y0: floorY - H, y1: floorY, x: 0, y: 0, t: 0, life: warnT });
       b.sx = 1.14; b.sy = 1.12; b.pop = 1; g.shake = Math.max(g.shake, 6); sfx.boom();
     } else if (b.step === 2) {
-      if (b.t > warnT && !b.fired) { b.fired = true; for (const c of b.cols) g.fx.push({ type: 'beam', x0: c * TILE + 2, x1: (c + 1) * TILE - 2, y0: floorY - H, y1: floorY, x: 0, y: 0, t: 0, life: .32, col: '#ff8a3a' }); g.shake = Math.max(g.shake, 8); sfx.bigBoom(); }
+      if (b.t > warnT && !b.fired) { b.fired = true; for (const c of b.cols) g.fx.push({ type: 'beam', x0: c * TILE + 2, x1: (c + 1) * TILE - 2, y0: floorY - H, y1: floorY, x: 0, y: 0, t: 0, life: .32, col: '#ff8a3a' }); for (const c of b.cols) g.fx.push({ type: 'hit', x: (c + .5) * TILE, y: floorY - 8, r: 22, t: 0, life: .12, rot: 0 }); g.shake = Math.max(g.shake, 8); sfx.bigBoom(); }   // v89 M-29 바닥 섬광
       if (b.fired && b.t < warnT + .32 && p.inv <= 0 && p.y + p.h / 2 > floorY - H) { const pc = Math.floor(p.x / TILE); if (b.cols.includes(pc)) { hurt(p.x, Math.round(24 * DIFF.dmg(g.wave))); p.vy = -460; if (g.state === 'dying') return; } }
       if (b.t > warnT + .35) { if (++b.k >= b.n) { b.open = 0; bossSet('idle'); } else { b.step = 1; b.t = beat * .35; } }
     }
@@ -412,6 +413,8 @@ function shockwave(x, floorY, b) {
   const g = game;
   for (const dir of [-1, 1]) g.fx.push({ type: 'wave', x: x + dir * b.w * .4, y: floorY, vx: dir * 420, t: 0, life: 1.4, col: b.def.col[2], wave: true });
   for (let i = 0; i < 8; i++) puff(x + (i - 4) * 18, floorY - 3, 1, 8, 9);
+  g.fx.push({ type: 'hit', x, y: floorY - 6, r: 46, t: 0, life: .14, rot: 0 }, { type: 'ring', x, y: floorY - 4, r: 110, col: 'rgba(255,236,200,.95)', t: 0, life: .3 });   // v89 M-29 바닥 섬광 + 고리 충격파 + 파편
+  chunks(x, floorY - 6, 12, [b.def.col[2], '#ffffff', b.def.col[0]], 300, 4);
 }
 function tickWaves(dt) {
   const g = game, p = g.p;

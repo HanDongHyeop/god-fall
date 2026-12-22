@@ -48,15 +48,21 @@ function restTick(dt) {
   const g = game, r = g.rest; if (!r) return;
   r.t += dt; if (g.portal && g.portal.k !== undefined && g.portal.k < 1) g.portal.k = Math.min(1, g.portal.k + dt * 2.5);
   if (r.spin) {
-    const sp = r.spin; sp.t += dt; const k = clamp(sp.t / sp.dur, 0, 1), e = 1 - Math.pow(1 - k, 3.4);
-    r.ang = sp.from + (sp.to - sp.from) * e;
+    const sp = r.spin; sp.t += dt; const k = clamp(sp.t / sp.dur, 0, 1), PRE = .18, BACK = .2;
+    // v89 M-28: 처음 0.18초는 반대로 살짝 당겼다가(예고) 그 자리에서 풀려 돈다. 전체 시간(2.8초) · 멈출 칸은 그대로
+    if (sp.t < PRE) r.ang = sp.from - BACK * Math.sin(sp.t / PRE * Math.PI / 2);
+    else { const k2 = clamp((sp.t - PRE) / (sp.dur - PRE), 0, 1), e = 1 - Math.pow(1 - k2, 3.4); r.ang = sp.from - BACK + (sp.to - sp.from + BACK) * e; }
     // 칸 경계를 지날 때마다 딸깍
     const seg = Math.floor(((r.ang % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) / (Math.PI * 2 / REST.wheel.length));
     if (seg !== sp.lastSeg) { sp.lastSeg = seg; sfx.cardTick(); r.tick = 1; }
-    if (k >= 1) { const S = REST.wheel[sp.pick]; r.spin = null; r.done = true; r.pick = sp.pick; S.apply && S.apply(g.p); r.showT = 2.2; g.shake = Math.max(g.shake, 6); if (S.id === 'card') { later(.7, () => openCards(true, { title: '행운의 룰렛', sub: '신의 선물을 고르세요', after: () => { g.state = 'play'; } })); later(.75, () => restReward(S.name, S.col, r.x)); } else restReward(S.name, S.col, r.x); }
+    if (k >= 1) { const S = REST.wheel[sp.pick]; r.spin = null; r.done = true; r.pick = sp.pick; r.ang = sp.to; r.wob = .3;   /* v89 멈춘 뒤 까딱 */ S.apply && S.apply(g.p); r.showT = 2.2; g.shake = Math.max(g.shake, 6); if (S.id === 'card') { later(.7, () => openCards(true, { title: '행운의 룰렛', sub: '신의 선물을 고르세요', after: () => { g.state = 'play'; } })); later(.75, () => restReward(S.name, S.col, r.x)); } else restReward(S.name, S.col, r.x); }
   }
-  r.tick = Math.max(0, (r.tick || 0) - dt * 6); r.showT = Math.max(0, r.showT - dt);
+  r.wob = Math.max(0, (r.wob || 0) - dt); r.tick = Math.max(0, (r.tick || 0) - dt * 6); r.showT = Math.max(0, r.showT - dt);
 }
+/* v89 휴식 판 물건 = 그린 그림. rest_wheel = 여섯 색 바퀴(빨강 칸 가운데가 12시 → 반 칸 돌려 그린다), rest_props = 192px 칸 4개(받침 · 바늘 · 초록 샘 · 주황 샘).
+   그림을 못 받았으면 옛 도형 그리기가 대신한다 */
+loadImg('fx2_wheel', 'assets/ui/fx2/rest_wheel.webp', true); loadImg('fx2_rprops', 'assets/ui/fx2/rest_props.webp', true);
+function restProp(i, x, bottom, h) { const im = IMG.fx2_rprops, D = h / .969; ctx.drawImage(im, i * 192, 0, 192, 192, x - D / 2, bottom - D * .9845, D, D); }
 function drawRest() {
   const g = game, r = g.rest; if (!r || r.kind === 'gold') return;
   const s = view.s, X = wx(r.x), Y = wy(r.y);
@@ -67,7 +73,27 @@ function drawRest() {
     if (r.done && r.doneT === undefined) r.doneT = r.t + 2.2;
     const al = r.done ? clamp((r.doneT - r.t) / .5, 0, 1) : 1; if (al <= 0) { ctx.restore(); return; }
     ctx.globalAlpha = al;
-    // 받침과 빛
+    if (ok(IMG.fx2_wheel) && ok(IMG.fx2_rprops)) {
+      const RW = 76 * s, wim = IMG.fx2_wheel;   // RW = 테두리까지 반지름(색 칸은 그 77%)
+      restProp(0, X, Y, 54 * s);
+      const wu = 1 - (r.wob || 0) / .3, wa = r.wob > 0 ? .07 * Math.sin(wu * Math.PI * 2) * (1 - wu) : 0, ws = r.wob > 0 ? 1 + .06 * Math.sin(wu * Math.PI) : 1;   // 멈춘 뒤 0.3초: 좌우 까딱 + 살짝 커졌다 돌아옴(뽑힌 칸은 안 바뀜)
+      ctx.translate(X, cy); ctx.scale(ws, ws); ctx.save(); ctx.rotate(r.ang + wa + seg / 2); ctx.drawImage(wim, -RW, -RW, RW * 2, RW * 2);
+      if (r.done && r.pick >= 0 && Math.floor(r.t * 8) % 2 === 0) {   // 뽑힌 칸: 같은 그림을 그 칸에만 한 번 더 밝게 얹는다
+        const a0 = -Math.PI / 2 + (r.pick - .5) * seg; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, RW * .76, a0, a0 + seg); ctx.closePath(); ctx.clip();
+        ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = al * .6; ctx.drawImage(wim, -RW, -RW, RW * 2, RW * 2);
+      }
+      ctx.restore(); ctx.save(); ctx.rotate(r.ang + wa);
+      REST.wheel.forEach((S, i) => {
+        const im = IMG[S.icon], am = -Math.PI / 2 + (i + .5) * seg, ix = Math.cos(am) * RW * .47, iy = Math.sin(am) * RW * .47, sz = 23 * s;
+        if (ok(im)) { const w = im.naturalWidth >= im.naturalHeight ? sz : sz * im.naturalWidth / im.naturalHeight, h = im.naturalWidth >= im.naturalHeight ? sz * im.naturalHeight / im.naturalWidth : sz; ctx.save(); ctx.translate(ix, iy); ctx.rotate(am + Math.PI / 2); ctx.drawImage(im, -w / 2, -h / 2, w, h); ctx.restore(); }
+      });
+      ctx.restore();
+      const tk = (r.tick || 0) * .35; ctx.save(); ctx.translate(0, -RW - 10 * s); ctx.rotate(-tk); restProp(1, 0, 26 * s, 30 * s); ctx.restore();   // 바늘(딸깍할 때 튄다)
+      ctx.restore(); ctx.save(); ctx.globalAlpha = 1;
+      if (r.done && r.pick >= 0 && r.showT > 0) { ctx.font = `${16 * s}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; textOut(REST.wheel[r.pick].name, X, cy - RW - 30 * s, '#ffe27a', 3); }
+      ctx.restore(); return;
+    }
+    // 받침과 빛(그림을 못 받았을 때만)
     const gl = ctx.createRadialGradient(X, cy, R * .3, X, cy, R * 1.9); gl.addColorStop(0, 'rgba(255,214,120,.35)'); gl.addColorStop(1, 'rgba(255,214,120,0)'); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(X, cy, R * 1.9, 0, 7); ctx.fill();
     ctx.fillStyle = '#2a1e3a'; ctx.beginPath(); ctx.moveTo(X - 14 * s, cy); ctx.lineTo(X + 14 * s, cy); ctx.lineTo(X + 26 * s, Y); ctx.lineTo(X - 26 * s, Y); ctx.closePath(); ctx.fill();
     ctx.fillStyle = '#c9a24a'; ctx.fillRect(X - 30 * s, Y - 6 * s, 60 * s, 6 * s);
@@ -91,6 +117,12 @@ function drawRest() {
     for (const sp of r.springs) {
       if (sp.gone && r.t > (r.goneT || (r.goneT = r.t)) + .5) continue;
       const x = wx(sp.x), al = sp.gone ? clamp(1 - (r.t - r.goneT) / .5, 0, 1) : 1; ctx.globalAlpha = al;
+      if (ok(IMG.fx2_rprops)) {
+        const bob = Math.sin(g.t * 2.4 + sp.x) * 3 * s, im = IMG[sp.icon]; restProp(sp.id === 'heal' ? 2 : 3, x, Y, 50 * s);
+        if (ok(im)) { const h = 26 * s, w = h * im.naturalWidth / im.naturalHeight; ctx.drawImage(im, x - w / 2, Y - 84 * s + bob, w, h); }
+        ctx.font = `${11 * s}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; textOut(sp.name, x, Y - 94 * s + bob, '#fff', 2.6); ctx.font = `${9.5 * s}px ${FONT}`; textOut(sp.sub, x, Y - 108 * s + bob, '#ffe9b0', 2.4);
+        ctx.globalAlpha = 1; continue;
+      }
       const bob = Math.sin(g.t * 2.4 + sp.x) * 3 * s, gl = ctx.createRadialGradient(x, Y - 46 * s, 4 * s, x, Y - 46 * s, 54 * s); gl.addColorStop(0, sp.glow); gl.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(x, Y - 46 * s, 54 * s, 0, 7); ctx.fill();
       ctx.fillStyle = '#3a3050'; rr(x - 26 * s, Y - 16 * s, 52 * s, 16 * s, 5 * s); ctx.fill(); ctx.fillStyle = sp.col; ctx.fillRect(x - 22 * s, Y - 16 * s, 44 * s, 4 * s);
       const im = IMG[sp.icon]; if (ok(im)) { const h = 34 * s, w = h * im.naturalWidth / im.naturalHeight; ctx.drawImage(im, x - w / 2, Y - 62 * s + bob, w, h); }
@@ -102,7 +134,7 @@ function drawRest() {
 }
 function drawRestPrompt() {
   const t = restNear(); if (!t) return;
-  const g = game, s = view.s, r = g.rest, lab = r.kind === 'wheel' ? '버튼을 눌러 돌리기' : '버튼을 눌러 마시기', x = wx(r.kind === 'wheel' ? r.x : t.x), y = wy(r.y) - (r.kind === 'wheel' ? 186 : 116) * s;
+  const g = game, s = view.s, r = g.rest, lab = r.kind === 'wheel' ? '버튼을 눌러 돌리기' : '버튼을 눌러 마시기', x = wx(r.kind === 'wheel' ? r.x : t.x), y = wy(r.y) - (r.kind === 'wheel' ? 200 : 130) * s;
   ctx.font = `${12 * s}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const tw = ctx.measureText(lab).width + 18 * s, cx = clamp(x, tw / 2 + 6 * s, view.W - tw / 2 - 6 * s);
   ctx.fillStyle = 'rgba(10,8,22,.92)'; rr(cx - tw / 2, y - 11 * s, tw, 22 * s, 7 * s); ctx.fill(); ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = 1.6 * s; ctx.stroke();

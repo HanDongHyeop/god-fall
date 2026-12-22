@@ -114,7 +114,7 @@ function stormTick(dt) {
   p.stormT = 0;
   const e = list[Math.floor(Math.random() * list.length)], P = foePt(e);
   g.fx.push({ type: 'bolt', x: P.x, y: P.y, t: 0, life: .22, seed: Math.random() * 100 });
-  g.fx.push({ type: 'ring', x: P.x, y: P.y, r: 46, col: 'rgba(255,240,140,.95)', t: 0, life: .25 });
+  g.fx.push({ type: 'ring', x: P.x, y: P.y, r: 46, col: 'rgba(255,240,140,.95)', t: 0, life: .25 }, { type: 'hit', x: P.x, y: P.y, r: 26, t: 0, life: .12, rot: 0 });   // v89 M-29 섬광
   sparks(P.x, P.y, 10, '#fff6a8', 260, .3); g.shake = Math.max(g.shake, 4); g.whiteout = Math.max(g.whiteout, .06); sfx.zap(); sfx.boom();
   const sm = famMul('bolt', 'bolt');   // v73 계열 강화(번개)
   hitFoe(e, Math.round(atkNow() * sm), false, P.x, P.y);
