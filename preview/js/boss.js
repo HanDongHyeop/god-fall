@@ -56,6 +56,7 @@ function drawBoss() {
   ctx.drawImage(im, -w / 2, -h, w, h); ctx.globalAlpha = 1;
   if (b.flash > 0) { const wi = bossImg(b, true); if (ok(wi)) { ctx.globalAlpha = .92; ctx.drawImage(wi, -w / 2, -h, w, h); ctx.globalAlpha = 1; } }
   ctx.restore();
+  if (b.rest > 0 && b.landed) drawWeakMark(b.x, b.y - h / s * .92, b.w * .8, b.rest);   // v91 '지금 밟아' 표시
 }
 function drawBossBits() {
   const g = game, b = g.boss; if (g.minis && !g.drawingMini) { g.drawingMini = true; const cur = g.boss; for (const m of g.minis) if (m.alive) { g.boss = m; drawBossBits(); } g.boss = cur; g.drawingMini = false; return; }
@@ -85,7 +86,9 @@ function bossDie() {
 function bossWarn(b, x0, x1, y0, y1, life) { b.path = { x0, x1, y0, y1 }; game.fx.push({ type: 'warn', x0, x1, y0, y1, x: 0, y: 0, t: 0, life }); }
 function bossSet(st) { const b = game.boss; if (!b || b.state === 'dead') return;   // v75 쓰러진 보스는 다른 상태로 못 돌아간다: 머리 밟기 · 들이받기로 마지막 한 방을 치면 bossTick 안에서 죽고, 같은 틱 끝의 기본 bossSet('idle')이 'dead'를 덮어써 처치 연출 · 포탈이 영영 안 나와 판이 멈췄다(시뮬레이터 챕터 3 보통 seed 7002 30분 정체로 발견, stuck_probe.py · qa_v75_bossdead)
     // v36: 중간 보스가 공격 중에 죽어 game.boss가 비는 드문 순간(qa_v16에서 한 번 멈춤)
-  if (st === 'idle' && b.pendRage) { st = 'rage'; b.pendRage = false; } b.state = st; b.t = 0; b.step = 0; }
+  if (st === 'idle' && b.pendRage) { st = 'rage'; b.pendRage = false; }
+  if (st === 'idle' && b.def.float && !['intro', 'idle', 'rage'].includes(b.state)) { b.rest = FLOAT.rest[b.mini ? 'mini' : 'boss']; b.landed = false; }   // v91 떠 있는 보스는 공격을 마치면 내려앉아 쉰다
+  b.state = st; b.t = 0; b.step = 0; }
 function pickAttack(b) {
   const w = Object.assign({}, b.def.weights), pool = [];
   if (b.phase === 2 && !b.mini && b.def.p2) for (const k in b.def.p2) w[k] = (w[k] || 0) + b.def.p2[k];
@@ -139,28 +142,31 @@ function bossTick(dt) {
       // 머리 밟기(v32): 밟기만으로는 보스 45번, 중간 보스 무리 전체 18번(data.js STOMP). 재장전은 없다(탄이 주 공격)
       if (!(b.stompT > 0)) { b.stompT = .2; const n = b.mini ? Math.max(1, Math.round(STOMP.mini / ((g.minis && g.minis.length) || 1))) : STOMP.boss; addCombo(); hitBoss(Math.ceil(b.maxHp / n), false, p.x, p.y + p.h / 2, true); }
       p.vy = (input.jumpHeld || input.keys.j ? -T.stompHoldV : -T.stompV) * (1 + (g.st.stompBounce || 0)); p.squash = -.3; p.spin = 1; g.kick = 5; feathers(p.x, p.y + 6, 3, 110); sfx.land(); g.shake = Math.max(g.shake, 4);
-    } else if (famLv('butt') >= 2 && p.vy < 0 && p.y > b.y - hh * .55) {
+    } else if ((famLv('butt') >= 2 || ATK_MODE === 'b') && p.vy < 0 && p.y > b.y - hh * .55) {
       // v33 들이받기(미노타우로스의 뿔·포세이돈의 황소): 몸 아래쪽을 올라가며 치면 다치지 않고 밟기와 같은 피해(황소 ×1.5, 흡혈 20%)
       if (!(b.buttT > 0)) {
-        b.buttT = .25; const lv = famLv('butt'), n = b.mini ? Math.max(1, Math.round(STOMP.mini / ((g.minis && g.minis.length) || 1))) : STOMP.boss, sd = Math.ceil(b.maxHp / n) * (lv >= 3 ? 1.5 : 1);
+        b.buttT = .25; if (ATK_MODE === 'b' && b.def.float && (b.state === 'idle' || b.state === 'rage')) { b.state = 'idle'; b.rest = 1.6; b.landed = false; }   /* v91 b안: 들이받으면 기절해 떨어진다 */ const lv = Math.max(famLv('butt'), ATK_MODE === 'b' ? 2 : 0), n = b.mini ? Math.max(1, Math.round(STOMP.mini / ((g.minis && g.minis.length) || 1))) : STOMP.boss, sd = Math.ceil(b.maxHp / n) * (lv >= 3 ? 1.5 : 1);
         g.fx.push({ type: 'ring', x: p.x, y: p.y - p.h / 2, r: 40 + lv * 8, col: lv >= 3 ? 'rgba(255,90,110,.95)' : 'rgba(255,214,120,.95)', t: 0, life: .22 });
         chunks(p.x, p.y - p.h / 2, 6, lv >= 3 ? ['#ff6c7b', '#ffffff', '#7fe8ff'] : ['#ffd27a', '#ffffff', '#c08040'], 260, 3);
         if (lv >= 3) { const hn = Math.max(1, Math.round(sd * .2)); healBy(hn); popup(p.x, p.y - 40, '+' + hn, '#ff8aa0'); }
         hitBoss(Math.round(sd), false, p.x, p.y - p.h / 2, true);
       }
       if (p.vy < 60) p.vy = 60; p.squash = .22; g.kick = -4;
-    } else if (p.inv <= 0) { refill(p); hurt(b.x, Math.round(28 * DIFF.dmg(g.wave))); if (g.state === 'dying') return; }
+    } else if (p.inv <= 0 && !(b.rest > 0)) { refill(p); hurt(b.x, Math.round(28 * DIFF.dmg(g.wave))); if (g.state === 'dying') return; }   // v91 내려앉아 쉬는 보스에는 부딪혀도 안 다친다
   }
   const s = b.state;
+  if (b.def.float) floatWatch(b, dt);
+  if (s === 'idle' && floatRest(b, dt)) return;
   if (s === 'idle' || s === 'rage') {
     b.open = s === 'rage' && b.t < .6 ? 1 : 0;
     if (b.mini) miniRoam(b, dt, moveK);
     else if (b.def.float) {
       // v31: 뜨는 보스는 넓어진 싸움터 전체 높이를 천천히 오르내린다(예전엔 바닥 위 150±60에만 있었다)
       const lo = floorY - 60, hi = Math.min(lo - 60, topY - 30 + hh), mid = (lo + hi) / 2, amp = (lo - hi) / 2;
-      b.y = approachSnap(b.y, mid + Math.sin(g.t * 1.05 + b.idx) * amp, 2.4, dt); b.x = clamp(b.x + Math.sin(g.t * .9) * 40 * dt, TILE + b.w * .42, WORLD_W - TILE - b.w * .42);
+      const lift = Math.pow(.5 - .5 * Math.sin(g.t * 1.05 + b.idx), 2.4), forced = b.upT > FLOAT.up;   // v91 대부분 낮게, 꼭대기는 잠깐
+      b.y = approachSnap(b.y, forced ? floatLow(b) : lo + 52 - lift * (amp * 2 + 52), forced ? 4 : 2.4, dt); b.x = clamp(b.x + (forced ? Math.sign(b.x - p.x || 1) * 90 : Math.sin(g.t * .9) * 40) * dt, TILE + b.w * .42, WORLD_W - TILE - b.w * .42);
     }
-    if (!b.air && b.t > (s === 'rage' ? .8 : b.cool) / speedK) { bossSet(pickAttack(b)); b.cool = b.mini ? 2.7 + Math.random() * .8 : .7 + Math.random() * .7; }
+    if (!b.air && b.t > (s === 'rage' ? .8 : b.cool) / speedK && !(b.def.float && b.upT > .25 && b.t < 3)) {   /* v91 주인공 위에서는 공격을 시작하지 않고 먼저 내려온다(최대 3초) */ bossSet(pickAttack(b)); b.cool = b.mini ? 2.7 + Math.random() * .8 : .7 + Math.random() * .7; }
     return;
   }
   if (s === 'erupt' || s === 'dive' || s === 'sweep') {

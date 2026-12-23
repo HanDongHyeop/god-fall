@@ -618,10 +618,14 @@ const SHOT = {
   wave: { v: 1400, r: 6, range: 330 }, feather: { v: 1250, r: 5, range: 320 }, lion: { v: 760, r: 11, range: 290 },
   gaze: { v: 1650, r: 6, range: 360 }, note: { v: 1000, r: 6, range: 310 }, rose: { v: 1050, r: 4.5, range: 270 },
 };
+/* v91 c안(?atk=c): 보스가 머리 위 160px 폭 안에 있으면 그 보스 */
+function upTarget() { const p = game.p; return bigFoes().find(o => o.y < p.y - 6 && Math.abs(o.x - p.x) < o.w * .42 + 60 && p.y - o.y < 460) || null; }
+/* v91 사거리 아래 끝(신과 상관없이): 장어 = 화면 끝까지(장어는 화면 맨 아래에 있는데 헤르메스 탄은 300이라 화면 위 절반에서는 절대 안 닿았다), 보스 · 중간 보스 = 420(위층 발판에서도) */
+const minRange = () => { const g = game; return g.mode === 'eel' ? view.worldH : g.minis || g.boss ? 420 : 0; };
 function fireBullet(x, y, vx, vy, up = false, ox = 0, o = {}) {
   const g = game, p = g.p, kind = o.kind || g.god_.shot, S = SHOT[kind], { dmg, crit } = rollDamage(o.mul || 1);
   const k = Math.hypot(vx, vy) / 1150;
-  g.bullets.push({ x, y, px: x, py: y, vx: vx * S.v / 1150, vy: vy * S.v / 1150, y0: y, range: (has('apollo') ? 1.6 : 1) * S.range, r: S.r * (godMode() ? 1.5 : 1) * (has('heavy') ? 1.4 : 1) * (has('apollo') ? 1.3 : 1) * (o.big ? 1.6 : 1), dmg, crit, up, ox, t: 0, wob: Math.random() * 6, kind, pierce: (g.st.pierce || 0) + (has('pierce') ? CARD_K.pierceN : 0), bounce: o.bounce || 0, hits: [], dist: 0, seekR: o.seekR || 0, seekTurn: o.seekTurn || 0 });
+  g.bullets.push({ x, y, px: x, py: y, vx: vx * S.v / 1150, vy: vy * S.v / 1150, y0: y, range: Math.max((has('apollo') ? 1.6 : 1) * S.range, minRange()), r: S.r * (godMode() ? 1.5 : 1) * (has('heavy') ? 1.4 : 1) * (has('apollo') ? 1.3 : 1) * (o.big ? 1.6 : 1), dmg, crit, up, ox, t: 0, wob: Math.random() * 6, kind, pierce: (g.st.pierce || 0) + (has('pierce') ? CARD_K.pierceN : 0), bounce: o.bounce || 0, hits: [], dist: 0, seekR: o.seekR || 0, seekTurn: o.seekTurn || 0 });
 }
 /* 낙뢰: 가장 가까운 몬스터나 보스·중간 보스(v33)에게 */
 function smite(x0) {
@@ -751,7 +755,9 @@ function tick(dt) {
     const by = p.y + p.h / 2 + 3, hand = -p.flip * HAND_X * (g.god_.hand || 1);
     const buff = (st.every8 && p.shots % 8 === 0) || (st.lastShot && wasLast);
     const mul = (g.st.unarmed ? .7 : 1) * (buff ? 2.4 : 1);
+    const nb0 = g.bullets.length, upTo = ATK_MODE === 'c' ? upTarget() : null;
     fireVolley(p.x, by, hand, mul, buff);
+    if (upTo) for (const q of g.bullets.slice(nb0)) { q.vy *= -1; q.y = q.py = q.y0 = p.y - p.h / 2 - 3; q.up = true; }   // v91 c안: 보스가 위에 있고 아래에 칠 것이 없으면 위로
     if (has('echo') && p.shots % 3 === 0) fireVolley(p.x, by - 18, hand, mul * famMul('shot'), buff);   // v73 계열 강화(탄 모양)   // v33: 갈래 탄도 통째로 한 번 더
     if (has('bounce')) fireBullet(p.x, by, (p.shotN % 2 ? 1 : -1) * 640, 960, false, hand, { mul: mul * .6 * famMul('shot'), bounce: 3 });
     if (has('owl')) { const [ox, oy] = petPos(0); fireBullet(ox, oy, 0, 1150, false, 0, { mul: mul * CARD_K.owl * petMul() * famMul('pet'), seekR: 60, seekTurn: 10 }); if (game.petS && game.petS.pos && game.petS.pos[0]) petKick(0, ox, oy + 200, 'rgba(255,240,190,.9)'); }   // 올빼미 탄 피해 CARD_K.owl; 탄에 공격력·치명·관통·번개·불꽃·독니·유도가 붙는다
