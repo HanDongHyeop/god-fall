@@ -513,14 +513,49 @@ const Meta = {
     const mastery = this.masteryAdd(r, R.cleared);   // v76 신 숙련 점수(지금 출전한 신에만)
     const best0 = s.best[r.chapter] || 0;   // v51 결과 화면 '새 기록' 표시용(저장 구조는 그대로)
     if (done) s.best[r.chapter] = r.clear || r.bosses > 0 ? STAGES : Math.min(STAGES, Math.max(s.best[r.chapter] || 0, R.cleared));
+    const stars = this.starSettle(r);   // v90 챕터 별(흐름서 M-16). s.cleared를 바꾸기 전에 불러 '이번에 새로 딴 별'을 가린다
     // 첫 보스를 잡으면 다음 챕터가 열린다
     if (r.bosses > 0) { s.cleared[r.chapter] = true; }
     // v38 챕터 첫 클리어 보상으로 주는 신(GOD_GET.chapter)
     let newGod = null; if (first) for (const id in GOD_GET) if (GOD_GET[id].chapter === r.chapter + 1 && this.giveGod(id)) newGod = id;
     if (newGod && s.unl && s.unl.on) s.unl.gods = [...(s.unl.gods || []), newGod];   // v70 N13 새 신 합류 장면을 로비에서 한 번(새 계정만)
     this.save();
-    return { newBest: done && (s.best[r.chapter] || 0) > best0, gold, gem, scrolls, drops, cleared: R.cleared, first, newGod, abyss, mastery, firstGem: first ? REWARD.gemFirstClear * (hard ? HARDM.gemFirst : 1) : 0 };
+    return { newBest: done && (s.best[r.chapter] || 0) > best0, gold, gem: gem + (stars ? stars.gem : 0), stars, scrolls, drops, cleared: R.cleared, first, newGod, abyss, mastery, firstGem: first ? REWARD.gemFirstClear * (hard ? HARDM.gemFirst : 1) : 0 };
   },
+  /* ───── v90 챕터 별. 저장 s.stars[챕터] = 비트 3개(1 · 2 · 4). ★1은 s.cleared가 곧 답이라 예전 저장도 그대로 맞는다 ───── */
+  starBits(c) { const s = this.s; return ((s.stars && s.stars[c]) || 0) & 6 | (s.cleared[c] ? 1 : 0); },
+  starN(c) { const b = this.starBits(c); return (b & 1) + (b >> 1 & 1) + (b >> 2 & 1); },
+  starSum(hard) { const N = BIOMES.length; let n = 0; for (let i = 0; i < N; i++) n += this.starN(i + (hard ? N : 0)); return n; },
+  /* 챕터 c의 조건 셋: { name 짧은 이름, text 창에 쓰는 글, gem, ok(r) 도전 기록 → 됐나, cur(r) 화면에 쓸 '지금/목표' 글 } */
+  starRules(c) {
+    const h = isHard(c), i = c % BIOMES.length, T = STAR.third[i], n2 = STAR.hurt[i] + (h ? STAR.hardHurt : 0), mm = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, has = v => v !== undefined, gem = k => Math.round(STAR.gem[k] * (h ? STAR.hardMul : 1));
+    const third = {
+      time: { name: `${mm(T.n)} 안에`, text: `${T.n % 60 ? `${Math.floor(T.n / 60)}분 ${T.n % 60}초` : `${T.n / 60}분`} 안에 깨기`, ok: r => has(r.time) && r.time <= T.n, cur: r => mm(r.time) },
+      high: { name: `신성 폭주 ${T.n}번`, text: `신성 폭주 ${T.n}번 켜고 깨기`, ok: r => (r.high || 0) >= T.n, cur: r => `${r.high || 0}번` },
+      bossHurt: { name: T.n ? `보스전 ${T.n}번 이하` : '보스전 안 맞기', text: T.n ? `챕터 보스에게 ${T.n}번 이하로 맞고 깨기` : '챕터 보스에게 안 맞고 깨기', ok: r => has(r.bossHurt) && r.bossHurt <= T.n, cur: r => r.bossHurt ? `${r.bossHurt}번 맞음` : '안 맞음' },
+    }[T.kind];
+    return [
+      { name: '클리어', text: '챕터 보스를 처치하고 깨기', gem: 0, ok: () => true, cur: () => '성공' },
+      { name: `맞기 ${n2}번 이하`, text: `${n2}번 이하로 맞고 깨기`, gem: gem(1), ok: r => has(r.hurt) && r.hurt <= n2, cur: r => r.hurt ? `${r.hurt}번 맞음` : '안 맞음' },
+      { ...third, gem: gem(2) },
+    ];
+  },
+  /* 정산: 처음 판부터 시작해 보스까지 깬 도전만. 돌려주는 값 = 결과 화면용 { before, after, gem, rows:[{ name, cur, ok, had }] } */
+  starSettle(r) {
+    const s = this.s, c = r.chapter || 0, first = 1 + c * STAGES; if (!(r.bosses > 0) || r.hurt === undefined || (r.startWave !== undefined && r.startWave !== first)) return null;
+    const before = this.starBits(c), rows = this.starRules(c).map((R, k) => ({ name: R.name, cur: R.cur(r), ok: R.ok(r), had: !!(before & 1 << k), gem: R.gem }));
+    let after = before, gem = 0; rows.forEach((x, k) => { if (x.ok) { after |= 1 << k; if (!x.had) gem += x.gem; } });
+    if (!Array.isArray(s.stars)) s.stars = Array(CHAPTERS).fill(0); s.stars[c] = after; s.gem += gem;
+    return { before, after, gem, rows };
+  },
+  /* 별 상자: 난이도마다 별 3 · 6 · … · 18개. 저장 s.starBox = { '0-3': 1 }(0 보통 · 1 어려움) */
+  starBoxes(hard) {
+    const B = STAR.box, sum = this.starSum(hard), got = this.s.starBox || {}, k = hard ? STAR.hardMul : 1, out = [];
+    for (let at = B.every; at <= BIOMES.length * 3; at += B.every) { const big = at % B.bigEvery === 0, rw = { ...(big ? B.big : B.rw) }; for (const x of ['gem', 'scroll']) if (rw[x]) rw[x] = Math.round(rw[x] * k); const g = !!got[(hard ? 1 : 0) + '-' + at]; out.push({ at, big, rw, got: g, ready: !g && sum >= at }); }
+    return out;
+  },
+  starBoxReady(hard) { return this.starBoxes(hard).some(b => b.ready); },
+  starBoxClaim(hard, at) { const b = this.starBoxes(hard).find(x => x.at === at); if (!b || !b.ready) return null; this.s.starBox = { ...(this.s.starBox || {}), [(hard ? 1 : 0) + '-' + at]: 1 }; const r = this.giveReward(b.rw); this.save(); return r; },
   clearedN() { let n = 0; while (n < CHAPTERS && this.s.cleared[n]) n++; return n; },
   // v43 보통은 앞 챕터를 깨면 열린다. 어려움 n은 보통 n+2(마지막은 보통 6)를 깨고, 앞 어려움도 깨야 열린다(예전 '차례로 12개'보다 일찍 열릴 뿐 닫히는 것은 없다)
   chapterOpen(i) { const c = this.s.cleared, N = BIOMES.length; if (i < N) return i === 0 || !!c[i - 1]; return i < CHAPTERS && !!c[hardNeed(i)]; },   // v49 어려움 n = 보통 n의 보스를 깨면 열린다(앞 어려움을 깰 필요 없음)

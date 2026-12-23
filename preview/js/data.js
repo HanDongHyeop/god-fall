@@ -297,6 +297,8 @@ const FEATURE_DAYS = 3;
 /* ───── 적. 그림은 assets/mon. 위가 어두운 덩어리는 밟아도 되고, 진홍 가시·보랏빛 그림자는 밟으면 다친다 ───── */
 /* 가시를 위로 늘려 그림이 커진 프레임: 위쪽으로 늘린 칸 수. 몸 크기는 그대로 그린다(tools/mon_rules.py가 만든다) */
 const MON_EXT = {"b1":{"leech_a":8,"leech_b":8,"shade_a":22,"shade_b":22},"b4":{"shade_a":22,"shade_b":22},"b5":{"shade_a":22,"shade_b":22},"b6":{"shade_a":22,"shade_b":22},"b2":{"leech_a":8,"leech_b":8,"shade_a":22,"shade_b":22},"b3":{"leech_a":8,"leech_b":8,"shade_a":22,"shade_b":22}};
+/* v90 걸음 길이(흐름서 0-7 · M-31). hero = 달리기 4장 한 바퀴에 나아가는 px(그림의 두 발 벌림 23px × 2걸음 × 뜀 1.8), crawl · fly = 몬스터 키의 몇 배를 가면 한 바퀴인가, hover = 제자리 날갯짓 빠르기(예전의 몇 배) */
+const GAIT = { hero: 84, crawl: .8, fly: 2.4, hover: .75 };
 const ENEMY = {
   mound: { hp: 20, r: 13, stomp: true, gem: 6, dmg: 20, h: 30, frames: ['mound_a', 'mound_b'], rate: 5, col: ['#2b1626', '#7a5a70'] },
   tick: { hp: 30, r: 14, stomp: true, shield: true, gem: 10, dmg: 20, h: 32, frames: ['tick_a'], rate: 0, col: ['#c8bfa9', '#2b1626'] },
@@ -437,6 +439,15 @@ const HARDM = { open: 0, heart: .5, trap: .25, gemFirst: 3, epic: 3, rare: 2, go
    얻기: 어려움 판을 넘을 때마다 wave개(버림), 보스 boss + 섬 번호, 첫 클리어 first → 완주 한 번에 어려움 1 = 6개 … 어려움 6 = 11개, 첫 클리어는 +10 */
 const ABYSS = { name: '심연석', wave: .5, boss: 3, first: 10, need: { 4: 10, 5: 25, 6: 50 } };
 const isHard = c => c >= BIOMES.length;
+/* v90 챕터 별 3개(2026-12-23, 성장 묶음 4 A안 — 오너 확정, 설계 _기획/GOD FALL/32번, 흐름서 M-16). ★1 깨기 · ★2 맞은 횟수 n 이하로 깨기 · ★3 챕터마다 다른 시험. 도전마다 하나씩 따도 되고, 한 번 딴 별은 표를 바꿔도 빼앗지 않는다
+   hurt = ★2 챕터별 맞은 횟수(어려움은 + hardHurt), third = ★3(kind: time 초 안 · high 신성 폭주 n번 · bossHurt 챕터 보스에게 n번 이하로 맞기)
+   gem = 별마다 처음 한 번 보석(★1은 지금 첫 클리어 보상이 그 몫), box = 난이도마다 별 3개씩 모을 때 상자(big = 9 · 18번째). 어려움은 모두 hardMul배 */
+const STAR = {
+  hurt: [28, 30, 80, 120, 130, 150], hardHurt: 10,
+  third: [{ kind: 'time', n: 330 }, { kind: 'high', n: 3 }, { kind: 'bossHurt', n: 3 }, { kind: 'high', n: 15 }, { kind: 'time', n: 570 }, { kind: 'bossHurt', n: 8 }],   // 값 = 봇 측정(2026-12-23, 출시점검/별조건_측정_2026-12-23.md). 제안서의 콤보 15(콤보는 5에서 멈춰 불가능) · 전설 없이(거의 저절로 됨)는 뺌
+  gem: [0, 15, 25], hardMul: 1.5,
+  box: { every: 3, rw: { gem: 20, scroll: 4 }, bigEvery: 9, big: { gem: 80, gear: 3 } },
+};
 const hardNeed = c => Math.min(BIOMES.length - 1, c - BIOMES.length + HARDM.open);   // v49: open 0 → 같은 섬의 보통   // 어려움 챕터 c가 열리려면 깨야 하는 보통 챕터 번호
 const chapterInfo = c => { const B = BIOMES[c % BIOMES.length], deep = c >= BIOMES.length; return { B, deep, no: c % BIOMES.length + 1, name: (deep ? '어려움 · ' : '') + B.name, sub: deep ? DEEP_SUB[c % BIOMES.length] : B.sub }; };
 /* 난이도 단계: 챕터 1~6은 예전 3판 구성과 같은 값(챕터 c의 첫 판 = 3c+1, 보스 = 3c+3)을 6판에 고르게 나눈다.

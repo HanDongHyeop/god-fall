@@ -1,6 +1,7 @@
 /* 로비 UI: 궁수의 전설 2 구성(위쪽 재화 띠 · 아래 5칸 메뉴 · 장비 6칸 · 대장간 · 상자). 게임 규칙은 meta.js에 있고 여기는 화면만 다룬다 */
 'use strict';
 const uiIcon = n => `assets/ui/${n}.webp`;
+const starImg = on => `<img class="star ${on ? 'on' : ''}" src="assets/ui/star_${on ? 'on' : 'off'}.webp" alt="">`;   // v90 챕터 별
 /* v87-night 흐름서 M-26 숙련 초상 테두리: 감싸는 상자(.mfw)의 안쪽으로 그림의 창이 kx · ky만큼 들어오게 맞춘다(창 둘레 띠가 초상 가장자리를 살짝 덮음).
    가로 · 세로 비율을 따로 맞추므로 상자가 세로로 길면 그림도 조금 길어진다(신 칸 1.08 → 약 4%). 위치 · 크기만 코드, 그림은 오너 승인 그림 그대로 */
 const mframe = (t, kx = .06, ky = .10, cls = '') => { const w = MFRAME_WIN[t]; if (!w) return ''; const W = (1 - 2 * kx) / (w[2] - w[0]), H = (1 - 2 * ky) / (w[3] - w[1]), f = x => (x * 100).toFixed(2) + '%';
@@ -152,6 +153,7 @@ const UI = {
     d.style.left = x + 'px'; d.style.top = y + 'px'; const im = el.querySelector('img'); if (im && im.animate) im.animate([[0, 0], [-4, -6], [4, -6], [-3, -5], [3, -3], [0, 0]].map(([v, u]) => ({ translate: `${v}px ${u}px` })), { duration: 300, easing: 'ease-out' });   /* F12 60장/초 채점 '떨림이 손가락 아래라 안 보임(반응 1)' → 6px 들려서 떨림(손가락 위로 보이게) */   /* 채점 '누른 상자에 반응 없음' → 상자가 '아직 안 됨' 떨림(M-21 꺼진 단추와 같은 ±4px 0.26초) */ if (d.animate) d.animate([{ scale: '.8', opacity: 0 }, { scale: '1', opacity: 1 }], { duration: 120, easing: 'ease-out' });
     this._tipT = setTimeout(() => { if (d.animate) d.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' }).onfinish = () => d.remove(); else d.remove(); if (this._tip === d) this._tip = null; }, 1800);
   },
+  tipOff() { document.querySelectorAll('.rw-tip').forEach(d => d.remove()); this._tip = null; },
   toast(t, ms = 1500) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(this._tt); this._tt = setTimeout(() => el.classList.remove('on'), ms); },
   /* v78 M-21 단추 누름(흐름서 09 M-21, 2026-12-13 밤): 판 밖 모든 단추 · 칸 · 카드가 같은 눌림.
      누르는 순간 0.05초 작아짐(작은 것일수록 더: 지름 50px 이하 0.90 · 90 이하 0.93 · 140 이하 0.95 · 그 위 0.97) → 떼면 0.16초 1.04배 넘쳤다 1.0(동작은 지금처럼 뗄 때 바로) / 밖으로 빠지거나 스크롤 = 0.1초 조용히 돌아옴.
@@ -357,8 +359,9 @@ const UI = {
     const base = hard ? N : 0, isles = BIOMES.map((B, i) => { const o = i - n; return `<div class="isl ${o ? '' : 'c'} ${Math.abs(o) > 2 ? 'far' : ''}" style="--o:${o}" data-i="${i}"><img class="isle ${Meta.chapterOpen(base + i) ? '' : 'lock'} ${hard ? 'deep' : ''}" src="assets/ui/isle${i + 1}.webp" alt=""></div>`; }).join('');
     // 지금 깨야 하는 섬(이 난이도에서 아직 못 깬 첫 챕터)으로 바로 가는 단추: 그 섬이 오른쪽에 있으면 오른쪽 화살표 위, 왼쪽에 있으면 왼쪽 화살표 위
     const tgt = BIOMES.findIndex((B, i) => !s.cleared[base + i]), jump = tgt >= 0 && tgt !== n ? `<button class="jump ${tgt > n ? 'r' : 'l'}" data-jump="${tgt}"><small>깰 차례</small><b>${tgt > n ? '' : '‹‹ '}${tgt + 1}${tgt > n ? ' ››' : ''}</b></button>` : '';
+    const starOn = open && !!s.cleared[0], sb = Meta.starBits(v), stars = starOn ? `<button class="ch-stars" id="bStars" aria-label="챕터 별 ${Meta.starN(v)}개">${[0, 1, 2].map(k => starImg(sb >> k & 1)).join('')}${Meta.starBoxReady(hard) ? '<i class="dot"></i>' : ''}</button>` : '';   // v90 흐름서 M-16
     setHTML(el, `${dtab}<div class="ch-title oL"><span class="ch-no ${hard ? 'hd' : ''}">${CI.no}</span>${CI.B.name}</div><div class="ch-sub oL">${CI.sub}</div><div class="ch-best oL">${s.cleared[v] ? '클리어' : `최고 기록: ${best} / ${STAGES}판`}</div><div class="ch-pips">${pips}</div>${rec ? `<div class="ch-rec ${Meta.power() >= rec ? 'ok' : 'low'} oL"><img src="${uiIcon('cur_power')}" alt="">권장 전투력 <b>${fmt(rec)}</b></div>` : ''}
-      <div class="isle-wrap"><div class="isles">${isles}</div><button class="arrow l oL" data-d="-1" ${n === 0 ? 'disabled' : ''}>‹</button><button class="arrow r oL" data-d="1" ${n === N - 1 ? 'disabled' : ''}>›</button>${jump}${open ? '' : `<div class="lockmsg oL">${Meta.chapterLockMsg(v)}</div>`}${hardInfo}</div>
+      <div class="isle-wrap"><div class="isles">${isles}</div><button class="arrow l oL" data-d="-1" ${n === 0 ? 'disabled' : ''}>‹</button><button class="arrow r oL" data-d="1" ${n === N - 1 ? 'disabled' : ''}>›</button>${jump}${open ? '' : `<div class="lockmsg oL">${Meta.chapterLockMsg(v)}</div>`}${stars}${hardInfo}</div>
       <div class="startbar"><button class="btn gold start" id="bStart" ${open ? '' : `disabled data-why="${Meta.chapterLockMsg(this.chapterView)}" data-nudge="#s_battle .lockmsg"`}><span>시작</span><small><img src="${uiIcon('cur_energy')}" alt="">×5</small></button><div class="bsub">전투 ${STAGE_PLAN.filter(k => k === 'fight').length}판 · 휴식 ${STAGE_PLAN.filter(k => k === 'rest').length}판 · 중간 보스 · 최종 보스</div><button class="btn blue modesbtn ${mLock ? 'lock' : ''}" id="bModes">${!mLock ? '' : `<i class="nlock"><img src="${uiIcon('ico_lock')}" alt=""></i>`}도전${((modeOpen('seal') ? modeLeft('seal') : 0) + (modeOpen('eel') ? modeLeft('eel') : 0) > 0 || (modeOpen('seal') ? modeWeekReady('seal') : 0) + (modeOpen('eel') ? modeWeekReady('eel') : 0) > 0) ? '<i class="dot"></i>' : ''}</button>${idle ? `<button class="btn idlebtn ${idle.ready ? 'ready' : ''} ${idle.full ? 'full' : ''}" id="bIdle"><img src="${uiIcon('chest_open')}" alt=""><span class="oL">공물</span><i class="ibar"><i style="width:${Math.round(idle.ms / idle.cap * 100)}%"></i></i>${idle.ready ? '<i class="dot"></i>' : ''}</button>` : ''}</div>`);
     el.onclick = e => {
       const a = e.target.closest('.arrow'); if (a && !a.disabled) { sfx.tap(); this.slideTo(base + clamp(n + +a.dataset.d, 0, N - 1), 260); return; }
@@ -370,10 +373,29 @@ const UI = {
       if (e.target.closest('#bStart')) this.start();
       if (e.target.closest('#bModes')) { sfx.tap(); this.openModes(); }
       if (e.target.closest('#bIdle')) { sfx.tap(); this.idlePop(); }
+      if (e.target.closest('#bStars')) { sfx.tap(); this.starPop(v); }
       if (e.target.closest('#bToday')) { sfx.tap(); this.todayPop(); }
     };
     this.bindIsles(el, n, N, base);
     const sl = this._slide; this._slide = null; if (sl && sl.from) { this.isleAnim(el, n, sl.from, sl.dur); el.classList.remove('info-l', 'info-r'); void el.offsetWidth; el.classList.add(sl.from < 0 ? 'info-r' : 'info-l'); } else el.classList.remove('info-l', 'info-r');
+  },
+  /* v90 챕터 별 창(흐름서 M-16): 조건 세 줄 + 이 난이도의 별 상자 6개 */
+  starPop(c) {
+    const hard = isHard(c), CI = chapterInfo(c), bits = Meta.starBits(c), sum = Meta.starSum(hard), max = BIOMES.length * 3, boxes = Meta.starBoxes(hard), next = boxes.find(b => sum < b.at);
+    const rows = Meta.starRules(c).map((R, k) => { const on = bits >> k & 1; return `<div class="td-row sp-row ${on ? 'act' : ''}">${starImg(on)}<div><b class="oL">${R.text}</b></div>${on ? '<span class="sp-ok oL">획득</span>' : R.gem ? `<span class="sp-gem oL"><img src="${uiIcon('cur_gem')}" alt="">${R.gem}</span>` : ''}</div>`; }).join('');
+    const mk = boxes.map((b, i) => `<button class="bg-mk sp-mk ${b.big ? 'big' : ''} ${b.ready ? 'ready' : ''} ${b.got ? 'got' : ''}" data-sb="${b.at}" style="left:${b.at / max * 100}%" aria-label="별 ${b.at}개 상자 ${b.got ? '받음' : b.ready ? '받기' : ''}"><img src="${uiIcon(b.big ? 'chest_obsidian' : 'chest_silver')}" alt=""><em class="oL">${b.got ? '받음' : b.at}</em></button>`).join('');
+    this.popup(`<div class="card-pop today-pop star-pop" style="--c:#a2622a;--d:#5e3414"><div class="hd">${hard ? '어려움' : '챕터'} ${CI.no} 별</div><button class="x" data-close>✕</button><div class="td-list">${rows}</div><div class="sp-sum oL">${starImg(1)}${hard ? '어려움' : '보통'} 별 ${sum} / ${max}</div><div class="bg-ms sp-ms"><div class="bar"><i style="width:${Math.round(sum / max * 100)}%"></i></div>${mk}</div><div class="note">${boxes.some(b => b.ready) ? '받을 상자가 있어요! 상자를 누르세요.' : next ? `다음 상자까지 별 ${next.at - sum}개 · 도전마다 하나씩 따도 돼요.` : boxes.every(b => b.got) ? '별 상자를 모두 받았어요!' : ''}</div></div>`);
+    $('pop').querySelectorAll('[data-sb]').forEach(b => b.onclick = () => {
+      const at = +b.dataset.sb, B = Meta.starBoxes(hard).find(x => x.at === at); if (B.got) return;
+      if (!B.ready) { sfx.empty(); this.rwTip(b, B.rw, `별 ${at}개면`, `${at - Meta.starSum(hard)}개 남음`); return; }
+      const r = Meta.starBoxClaim(hard, at); if (!r) return; sfx.reward(); this.starPop(c); const x = $('pop').querySelector(`[data-sb="${at}"]`); if (x) { x.classList.add('pop'); sparkBurst(x, '#ffd34d', 16, 1); }
+      if (r.item) this.toast(`${GRADES[r.item.g].name} 장비를 받았습니다`); this.refreshTop(); this.r_battle();
+    });
+  },
+  /* v90 결과 화면 별 줄(흐름서 M-16). tS = 첫 새 별이 내려앉기 시작하는 시각 */
+  starRes(S, tS) {
+    if (!S) return ''; let n = 0;
+    return `<div class="rs-st3 ${S.after === 7 && S.before !== 7 ? 'full' : ''}" style="--fl:${tS + (S.rows.filter(x => x.ok && !x.had).length - 1) * .25 + .31}s">${S.rows.map(x => { const nw = x.ok && !x.had, d = nw ? tS + n++ * .25 : 0; return `<div class="${nw ? 'new' : x.had ? 'had' : 'no'}" style="--sd:${d}s"><span class="s3">${starImg(x.had)}${nw ? starImg(1) : ''}</span><b class="oL">${x.name}</b><small>${x.had && !x.ok ? '이미 획득' : x.cur}</small>${nw && x.gem ? `<em class="oL"><img src="${uiIcon('cur_gem')}" alt="">+${x.gem}</em>` : ''}</div>`; }).join('')}</div>`;
   },
   /* v69 N12 신전의 공물 창: 쌓인 시간 · 막대(최대 8시간) · 받을 것 → 받기(재화가 위쪽 칸으로 날아감) */
   idlePop() {
@@ -480,9 +502,9 @@ const UI = {
   pause() {
     const g = game; if (g.state !== 'play') return;
     g.state = 'pause'; input.clearAll(); sfx.tap();
-    const st = g.st, p = g.p;
+    const st = g.st, p = g.p, run = { hurt: g.hurtN || 0, bossHurt: g.bossHurtN || 0, time: g.runT || 0, high: g.highN || 0 };   // v90 챕터 별 지금 기록
     const el = $('mPause'); el.classList.add('on');
-    el.innerHTML = `<div class="card-pop" style="--c:#a2622a;--d:#5e3414"><div class="hd">일시정지</div><div class="ip-st">능력치</div><div class="ip-sk"><div>공격력 ${p.atk} · 체력 ${p.hp}/${p.maxHp} · 탄창 ${p.maxAmmo}</div><div>챕터 ${chapterOf(g.wave) + 1} · ${stageOf(g.wave)}/${STAGES}판 · 처치 ${g.kills} · 파편 ${p.shards}</div></div><div class="ip-st">얻은 능력</div>${learnedHTML()}<div class="ip-acts"><button class="btn red" id="pQuit">포기</button><button class="btn gray" id="pMute">소리 ${sfx.muted ? '켜기' : '끄기'}</button><button class="btn green" id="pGo">계속</button></div></div>`;
+    el.innerHTML = `<div class="card-pop" style="--c:#a2622a;--d:#5e3414"><div class="hd">일시정지</div><div class="ip-st">능력치</div><div class="ip-sk"><div>공격력 ${p.atk} · 체력 ${p.hp}/${p.maxHp} · 탄창 ${p.maxAmmo}</div><div>챕터 ${chapterOf(g.wave) + 1} · ${stageOf(g.wave)}/${STAGES}판 · 처치 ${g.kills} · 파편 ${p.shards}</div>${g.mode || g.tut ? '' : (R => `<div class="ip-star">${starImg(1)}${R[1].name}: ${R[1].cur(run)} · ${R[2].name}: ${R[2].cur(run)}</div>`)(Meta.starRules(g.chapter))}</div><div class="ip-st">얻은 능력</div>${learnedHTML()}<div class="ip-acts"><button class="btn red" id="pQuit">포기</button><button class="btn gray" id="pMute">소리 ${sfx.muted ? '켜기' : '끄기'}</button><button class="btn green" id="pGo">계속</button></div></div>`;
     $('pGo').onclick = () => { el.classList.remove('on'); g.state = 'play'; input.blockUntil = performance.now() + 120; };
     $('pMute').onclick = e => { sfx.setMute(!sfx.muted); e.target.textContent = `소리 ${sfx.muted ? '켜기' : '끄기'}`; };
     $('pQuit').onclick = () => { el.classList.remove('on'); finishRun(true); };
@@ -511,11 +533,13 @@ const UI = {
     const nTile = (rw.gold ? 1 : 0) + (rw.gem ? 1 : 0) + (rw.abyss ? 1 : 0) + rw.drops.length + Object.keys(rw.scrolls).length, tRw = rw.newBest ? 1.35 : 1.1, gap = nTile > 8 ? .07 : .12, tT = tRw + .15 + Math.min(nTile, 12) * gap;   /* v86 흐름서 M-05(오너 2026-12-21 '8개 넘으면 더 빨리'): 칸이 8개 넘으면 0.12 → 0.07초 간격 — 12칸 확인 단추 3.2 → 2.3초 */
     /* v79 F08(흐름서 M-05 'F08 박자표'): 첫 클리어 · 새 신 합류 줄은 보상 칸이 다 나온 뒤 0.15초에 도장처럼 찍힘(첫 클리어 → 0.3초 뒤 새 신). 확인 단추는 마지막 도장이 닿은 뒤(찍힘 시작 + 0.2초) 0.35초. F10(2026-12-16): 예전 식은 도장 길이 0.36초를 더해 닿은 뒤 0.51초(찍힘 시작 + 0.71초)였음 → 검토 '도장 + 0.7초, 흐름서 0.35초' */
     const fNewT = rw.mastery && rw.mastery.ups ? rw.mastery.ups.filter(T => T.kind === 'frame').map(T => T.v).pop() || 0 : 0, tFr = fNewT ? tRw + .7 + [0, .3, .34, .4][fNewT] * .7 : 0;   /* v87-night M-26 테두리가 맞물리는 순간(내려앉기 70% 지점) */
-    const tA = tT + .15, tB = rw.first ? tA + .3 : tA, tLast = rw.newGod ? tB : rw.first ? tA : 0, tOk = Math.max(tLast ? tLast + .2 + .35 : tT + .25, tFr ? tFr + .2 + .35 : 0);
+    const nStar = rw.stars ? rw.stars.rows.filter(x => x.ok && !x.had).length : 0, tS = tT + .15, tSe = nStar ? tS + (nStar - 1) * .25 + .21 : 0;   /* v90 M-16 새 별: 0.25초 간격, 0.3초의 70%(0.21초)에 닿음 */
+    const full3 = nStar && rw.stars.after === 7;   // 셋을 다 채우면 별 줄이 톡(0.3초) 튀는 동안 첫 클리어 도장이 기다린다
+    const tA = nStar ? tSe + (full3 ? .5 : .15) : tT + .15, tB = rw.first ? tA + .3 : tA, tLast = rw.newGod ? tB : rw.first ? tA : 0, tOk = Math.max(tLast ? tLast + .2 + .35 : tT + .25, tFr ? tFr + .2 + .35 : 0, tSe ? tSe + .35 : 0);
     el.style.setProperty('--rw', tRw + 's'); el.style.setProperty('--ok', tOk + 's'); el.style.setProperty('--gap', gap + 's');
     el.innerHTML = `${r.clear ? '<div class="rs-rays"></div>' : ''}<div class="rs-t oL" style="color:${r.clear ? '#ffd24a' : '#ff6a78'}">${r.clear ? (isHard(r.chapter) ? `어려움 ${chapterInfo(r.chapter).no} 클리어!` : `챕터 ${r.chapter + 1} 클리어!`) : '심연에 떨어졌다'}</div>
       <div class="rs-g"><div><b class="oL" data-n="${Math.min(STAGES, rw.cleared)}" data-suf="/${STAGES}">${Math.min(STAGES, rw.cleared)}/${STAGES}</b>${rw.newBest ? '<i class="rs-new oL">새 기록!</i>' : ''}통과한 판</div><div><b class="oL" data-n="${r.kills}">${r.kills}</b>처치</div><div><b class="oL" data-n="${r.high || 0}" data-suf="번">${r.high || 0}번</b>신성 폭주</div></div>
-      ${this.masteryRes(rw.mastery)}<div class="rs-r"><h4>획득 보상</h4>${rw.first ? `<div class="rs-note first st oL" style="--sd:${tA}s">첫 클리어 보너스 · 보석 +${rw.firstGem || REWARD.gemFirstClear}</div>` : ''}${rw.newGod ? `<div class="rs-note first st god oL" style="--sd:${tB}s"><img src="assets/god/${rw.newGod}/idle.png" alt="">새 신 ${GOD_BY[rw.newGod].name} 합류!</div>` : ''}<div class="rs-items">${rw.gold ? `<div class="cu"><img src="${uiIcon('cur_gold')}" alt=""><b class="oL">${fmt(rw.gold)}</b></div>` : '<div class="rs-note">받은 보상이 없습니다</div>'}${rw.gem ? `<div class="cu"><img src="${uiIcon('cur_gem')}" alt=""><b class="oL">${rw.gem}</b></div>` : ''}${rw.abyss ? `<div class="cu ab"><img src="${uiIcon('cur_abyss')}" alt=""><b class="oL">${rw.abyss}</b></div>` : ''}${items}${sc}</div>${!rw.cleared && !r.bosses ? '<div class="rs-note">웨이브를 통과해야 스크롤과 장비를 받습니다</div>' : ''}</div>
+      ${this.masteryRes(rw.mastery)}${this.starRes(rw.stars, tS)}<div class="rs-r"><h4>획득 보상</h4>${rw.first ? `<div class="rs-note first st oL" style="--sd:${tA}s">첫 클리어 보너스 · 보석 +${rw.firstGem || REWARD.gemFirstClear}</div>` : ''}${rw.newGod ? `<div class="rs-note first st god oL" style="--sd:${tB}s"><img src="assets/god/${rw.newGod}/idle.png" alt="">새 신 ${GOD_BY[rw.newGod].name} 합류!</div>` : ''}<div class="rs-items">${rw.gold ? `<div class="cu"><img src="${uiIcon('cur_gold')}" alt=""><b class="oL">${fmt(rw.gold)}</b></div>` : '<div class="rs-note">받은 보상이 없습니다</div>'}${rw.gem ? `<div class="cu"><img src="${uiIcon('cur_gem')}" alt=""><b class="oL">${rw.gem}</b></div>` : ''}${rw.abyss ? `<div class="cu ab"><img src="${uiIcon('cur_abyss')}" alt=""><b class="oL">${rw.abyss}</b></div>` : ''}${items}${sc}</div>${!rw.cleared && !r.bosses ? '<div class="rs-note">웨이브를 통과해야 스크롤과 장비를 받습니다</div>' : ''}</div>
       <button class="btn gold" id="rsOk" style="width:calc(var(--u)*56)">확인</button>`;
     $('rsOk').onclick = () => { sfx.tap(); this.backToLobby(); };
     [...el.querySelectorAll('.rs-items > *')].forEach((t, i) => t.style.setProperty('--i', Math.min(i, 12)));
@@ -530,6 +554,7 @@ const UI = {
     if (rw.newBest) later(.95, () => { sfx.cardLock(2); vibrate(20); });
     if (rw.mastery && rw.mastery.gain) { later(tRw - .2, () => sfx.ping()); if (el.querySelector('.rs-m.lvup')) later(tRw + .5, () => { sfx.cardLock(1); vibrate(15); }); }   // v76 숙련 막대가 차고 · 단계가 오르면 도장
     for (let i = 0; i < Math.min(nTile, 12); i++) later(tRw + .15 + i * .12, () => sfx.ping());
+    for (let i = 0; i < nStar; i++) later(tS + i * .25 + .21, () => { sfx.cardLock(i + 1); vibrate(12); });   /* v90 M-16 별이 닿는 순간 */
     if (rw.first) later(tA + .2, () => { sfx.cardLock(2); vibrate(20); });   /* v79 F08 도장이 닿는 순간 */
     if (fNewT) later(tFr, () => { sfx.cardLock(fNewT); if (fNewT >= 3) vibrate(20); });   /* v87-night M-26 테두리 맞물림: 동 1 · 은 2 · 금 3 */
     if (rw.newGod) later(tB + .2, () => { sfx.cardLock(3); vibrate(25); });
@@ -723,8 +748,8 @@ const UI = {
     return c;
   },
   /* v53 팝업을 사람이 닫을 때(✕ · 바깥 누름)는 0.12초 줄어들며 사라진다. 코드가 닫는 closePop()은 예전처럼 바로 닫는다 */
-  popup(html) { const el = $('pop'), k = el._k = (el._k || 0) + 1; el.innerHTML = html; el.classList.remove('out'); el.classList.add('on'); el.onclick = e => { if (e.target === el || e.target.closest('[data-close]')) { if (el.classList.contains('out')) return; sfx.tap(); el.classList.add('out'); setTimeout(() => { if (el._k === k && el.classList.contains('out')) el.classList.remove('on', 'out'); }, 120); } }; },
-  closePop() { const el = $('pop'); el._k = (el._k || 0) + 1; el.classList.remove('on', 'out'); },
+  popup(html) { const el = $('pop'), k = el._k = (el._k || 0) + 1; el.innerHTML = html; el.classList.remove('out'); el.classList.add('on'); el.onclick = e => { if (e.target === el || e.target.closest('[data-close]')) { if (el.classList.contains('out')) return; sfx.tap(); this.tipOff(); el.classList.add('out'); setTimeout(() => { if (el._k === k && el.classList.contains('out')) el.classList.remove('on', 'out'); }, 120); } }; },
+  closePop() { this.tipOff();   /* v90 채점: 창을 닫아도 '아직 모자람' 풍선이 로비에 남던 것 */ const el = $('pop'); el._k = (el._k || 0) + 1; el.classList.remove('on', 'out'); },
   itemBody(it, lvBonus) {
     const S = SLOT_BY[GEAR[it.d].slot], G = GEAR[it.d], stat = Meta.itemStat(it), lab = stat.stat === 'atk' ? '공격력' : '체력';
     const owner = S.id === 'weapon' ? it.god : null, name = owner ? `${Meta.weaponName(it)} · ${G.name}` : G.name;
