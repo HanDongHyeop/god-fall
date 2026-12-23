@@ -85,7 +85,7 @@ function drawDoors() {
       const bob = Math.sin(g.t * 4) * 2 * s, lab = ROOM_LABEL[d.fake || d.kind], bx = clamp(x + (d.side ? -34 : 34) * s, 44 * s, view.W - 44 * s), by = y - 34 * s + bob;
       ctx.font = `${11 * s}px ${FONT}`; const tw = ctx.measureText(lab).width + 12 * s;
       if (inrOk()) inrBub(bx, by, tw + 6 * s, 21 * s, x - bx); else { ctx.fillStyle = 'rgba(12,12,26,.86)'; rr(bx - tw / 2, by - 9 * s, tw, 18 * s, 6 * s); ctx.fill(); }
-      ctx.fillStyle = BIOME_DOOR(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(lab, bx, by + .5 * s);
+      ctx.fillStyle = inkCol(INK.body, BIOME_DOOR()); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(lab, bx, by + .5 * s);
     }
   }
 }
@@ -116,8 +116,8 @@ function drawForkLabel(f) {
   ctx.font = `${13 * s}px ${FONT}`; const w1 = ctx.measureText(lab).width; ctx.font = `${11 * s}px ${FONT}`; const tw = Math.max(w1, ctx.measureText(sub).width) + 16 * s;
   if (inrOk()) inrBub(x, by + 1 * s, tw + 4 * s, 36 * s); else { ctx.fillStyle = 'rgba(12,12,26,.88)'; rr(x - tw / 2, by - 15 * s, tw, 32 * s, 7 * s); ctx.fill(); }
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.font = `${13 * s}px ${FONT}`; ctx.fillStyle = f.kind === 'elite' ? '#ffb4a6' : BIOME_DOOR(); ctx.fillText(lab, x, by - 5 * s);
-  ctx.font = `${11 * s}px ${FONT}`; ctx.fillStyle = '#ffe27a'; ctx.fillText(sub, x, by + 9 * s);
+  ctx.font = `${13 * s}px ${FONT}`; ctx.fillStyle = f.kind === 'elite' ? inkCol(INK.red, '#ffb4a6') : inkCol(INK.body, BIOME_DOOR()); ctx.fillText(lab, x, by - 5 * s);
+  ctx.font = `${11 * s}px ${FONT}`; ctx.fillStyle = inkCol(INK.sub, '#ffe27a'); ctx.fillText(sub, x, by + 9 * s);
 }
 function drawJar(j) {
   const s = view.s, im = bimg('o_jar'), y = wy(j.y); if (!ok(im) || y < -60 || y > view.H + 60) return;
@@ -363,7 +363,7 @@ function heroFrame(p) {
   if (p.attackPose > 0) return p.throwT > 0 ? 'throw_b' : 'throw_a';
   if (p.landT > 0) return 'land';
   if (p.onGround) {
-    if (Math.abs(p.vx) > 30 && !(p.moveV <= 12)) return walkNew(p) ? `w${WALK_N}_${Math.floor(p.walk / 6.4 * WALK_N) % WALK_N}` : ['run_a', 'run_pass', 'run_b', 'run_pass'][Math.floor(p.walk / 1.6) % 4];
+    if (Math.abs(p.vx) > 30 && !(p.moveV <= 12)) return walkNew(p) ? `w8_${Math.floor(p.walk / 6.4 * WALK_N) % WALK_N}` : ['run_a', 'run_pass', 'run_b', 'run_pass'][Math.floor(p.walk / 1.6) % 4];
     return 'idle';
   }
   if (p.vy < -130) return 'jump';
@@ -599,8 +599,8 @@ function drawBanner() {
   ctx.strokeStyle = b.hard ? 'rgba(255,90,106,.45)' : 'rgba(242,187,78,.45)'; ctx.lineWidth = 1.2 * s; ctx.setLineDash([5 * s, 4 * s]); ctx.beginPath(); ctx.moveTo(W * (1 - ease), y - h / 2 + 6 * s); ctx.lineTo(W * (2 - ease), y - h / 2 + 6 * s); ctx.moveTo(W * (ease - 1), y + h / 2 - 6 * s); ctx.lineTo(W * ease, y + h / 2 - 6 * s); ctx.stroke(); ctx.setLineDash([]);
   }
   ctx.globalAlpha = outA * clamp(inA * 1.6, 0, 1);   // v77 흐름서 M-04 검토: 띠 바탕이 들어오기 전 첫 프레임에 글자만 허공에 떠 보이던 것
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `${13 * s}px ${FONT}`; textOut(b.a, W / 2 + (1 - ease) * 80 * s, y - (inrOk() ? 11 : 13) * s, '#ffe9b0', 2.6);
-  ctx.font = `${22 * s}px ${FONT}`; textOut(b.b, W / 2 - (1 - ease) * 80 * s, y + (inrOk() ? 11 : 10) * s, '#fff', 3.4);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `${13 * s}px ${FONT}`; if (b.hard) textOut(b.a, W / 2 + (1 - ease) * 80 * s, y - (inrOk() ? 11 : 13) * s, '#ffe9b0', 2.6); else inkText(b.a, W / 2 + (1 - ease) * 80 * s, y - (inrOk() ? 11 : 13) * s, INK.sub, '#ffe9b0', 2.6);
+  ctx.font = `${22 * s}px ${FONT}`; if (b.hard) textOut(b.b, W / 2 - (1 - ease) * 80 * s, y + (inrOk() ? 11 : 10) * s, '#fff', 3.4); else inkText(b.b, W / 2 - (1 - ease) * 80 * s, y + (inrOk() ? 11 : 10) * s, INK.body, '#fff', 3.4);
   ctx.globalAlpha = 1;
 }
 function drawHints() {
