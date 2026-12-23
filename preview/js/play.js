@@ -31,10 +31,16 @@ loadImg('r_ruby', 'assets/ui/cur_shard.webp');
 const runFxArt = ['fx_letter_w', 'fx_letter', 'fx_feather1', 'fx_feather2', 'fx_scrap', 'fx_seal', 'o_gold', 'o_rose', 'o_portal_ring', 'o_portal_in']
   .map(n => loadImg(n, `assets/ui/${n}.png`, true));
 const HERO_FRAMES = ['idle', 'run_a', 'run_pass', 'run_b', 'jump', 'apex', 'tuck', 'fall_a', 'fall_b', 'throw_a', 'throw_b', 'land', 'hurt'];
+/* ★시안 스위치(2026-12-23, 오너 확정 전 · 기본 꺼짐): 주소에 ?walk=new = 헤르메스 걷기 새 그림 8장, ?walk=6 = 6장. 꺼져 있으면 그림도 받지 않는다.
+   GAIT_NEW = 새 그림의 한 바퀴 거리(px): 영상에서 디딘 발이 뒤로 밀린 빠르기(장마다 88px × 16장 × 배율)로 잰 값 — 이 값이라야 발이 안 미끄러진다 */
+const WALK_N = ({ new: 8, 8: 8, 6: 6 })[(location.search.match(/[?&]walk=(\w+)/) || [])[1]] || 0, GAIT_NEW = 58;
+const walkNew = p => WALK_N > 0 && p.god === 'hermes' && ok(IMG[`h_hermes_w${WALK_N}_0`]);
 function loadGod(id) {
-  return HERO_FRAMES.flatMap(f => [
-    loadImg(`h_${id}_${f}`, `assets/god/${id}/${f}.png`),
-    loadImg(`h_${id}_${f}_w`, `assets/god/${id}/${f}_w.png`),
+  const names = HERO_FRAMES.map(f => [f, `${f}.png`, `${f}_w.png`]);
+  if (WALK_N && id === 'hermes') for (let i = 0; i < WALK_N; i++) { const n = `w${WALK_N}_${i}`; names.push([n, `walk/${n}.webp`, `walk/${n}_w.webp`]); HERO_META.hermes.frames[n] = { ...HERO_META.hermes.frames.run_a, bottom: 225 }; }
+  return names.flatMap(([f, a, w]) => [
+    loadImg(`h_${id}_${f}`, `assets/god/${id}/${a}`),
+    loadImg(`h_${id}_${f}_w`, `assets/god/${id}/${w}`),
   ]);
 }
 const bimg = n => IMG[game.biome.id + '_' + n];
@@ -807,7 +813,7 @@ function tick(dt) {
   p.inv = Math.max(0, p.inv - dt);
   if (p.spin > 0) p.spin = Math.max(0, p.spin - dt * 3.2);
   // v90 걸음 맞추기(흐름서 0-7 · M-31): 달리기 그림은 시간이 아니라 '실제로 움직인 거리'로 넘긴다(느려짐 · 수중 · 벽에 막힘에서도 발이 안 미끄러짐). walk 6.4 = 4장 한 바퀴 = GAIT.hero px
-  { const wd = Math.abs(p.x - (p.wx0 ?? p.x)); p.wx0 = p.x; p.moveV = dt > 0 ? wd / dt : 0; if (p.onGround && p.moveV > 12 && wd < 20) p.walk += wd / GAIT.hero * 6.4; else if (p.onGround && p.moveV <= 12) p.walk = 0; }
+  { const wd = Math.abs(p.x - (p.wx0 ?? p.x)); p.wx0 = p.x; p.moveV = dt > 0 ? wd / dt : 0; if (p.onGround && p.moveV > 12 && wd < 20) p.walk += wd / (walkNew(p) ? GAIT_NEW : GAIT.hero) * 6.4; else if (p.onGround && p.moveV <= 12) p.walk = 0; }
   if (p.sndT > 0) p.sndT -= dt;
   // 포탈
   const po = g.portal;

@@ -208,9 +208,10 @@ function drawModeFront() {
   const E = g.eel, line = eelLine(), yL = wy(line), W = view.W, H = view.H, ST = EEL.stab;
   // 붉은 경고: 물릴 높이까지의 띠 + 빗금 + 느낌표
   if (E.warn) { const K = E.warn.K, k = E.warn.t / K.warn, y0 = wy(E.y - K.h), bl = .5 + .5 * Math.sin(E.warn.t * (E.warn.fast ? 34 : 20));
+    if (inrOk()) { ctx.save(); ctx.translate(0, yL); ctx.rotate(-Math.PI / 2); ctx.globalAlpha = .3 + .35 * bl; inrChev('chev', 0, 0, yL - y0, W, g.t * 80 * s, 1e4); ctx.restore(); ctx.globalAlpha = 1; } else {   // v91 그린 화살 무늬(위로 = 솟는 방향)
     ctx.fillStyle = `rgba(255,40,60,${.16 + .2 * bl})`; ctx.fillRect(0, y0, W, yL - y0);
     ctx.fillStyle = `rgba(255,70,90,${.5 + .4 * bl})`; ctx.fillRect(0, y0, W, 3 * s);
-    ctx.save(); ctx.beginPath(); ctx.rect(0, y0, W, 10 * s); ctx.clip(); ctx.fillStyle = `rgba(20,6,10,${.55 + .3 * bl})`; const st = 22 * s, off = (g.t * 80 * s) % st; for (let x = -st * 2 + off; x < W + st; x += st) { ctx.beginPath(); ctx.moveTo(x, y0 + 10 * s); ctx.lineTo(x + st * .5, y0 + 10 * s); ctx.lineTo(x + st * .5 + 10 * s, y0); ctx.lineTo(x + 10 * s, y0); ctx.fill(); } ctx.restore();
+    ctx.save(); ctx.beginPath(); ctx.rect(0, y0, W, 10 * s); ctx.clip(); ctx.fillStyle = `rgba(20,6,10,${.55 + .3 * bl})`; const st = 22 * s, off = (g.t * 80 * s) % st; for (let x = -st * 2 + off; x < W + st; x += st) { ctx.beginPath(); ctx.moveTo(x, y0 + 10 * s); ctx.lineTo(x + st * .5, y0 + 10 * s); ctx.lineTo(x + st * .5 + 10 * s, y0); ctx.lineTo(x + 10 * s, y0); ctx.fill(); } ctx.restore(); }
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `${(E.warn.fast ? 30 : 24) * s}px ${FONT}`; textOut(E.warn.fast ? '!!' : '!', W / 2, y0 + (yL - y0) * .45, bl > .5 ? '#ffd24a' : '#ff5068', 4);
     ctx.fillStyle = `rgba(255,255,255,${.25 * (1 - k)})`; ctx.fillRect(0, y0 + (yL - y0) * (1 - k), W, 2 * s);
   }
@@ -219,8 +220,9 @@ function drawModeFront() {
   for (const S of E.stabs) {
     const x0 = wx(S.x - ST.w / 2), w = ST.w * s, yTop = wy(E.y - view.worldH * ST.h), yB = wy(E.y);
     if (S.t >= 0 && S.t < ST.warn) { const k = S.t / ST.warn, bl = .5 + .5 * Math.sin(S.t * 30);
+      if (inrOk()) { ctx.save(); ctx.translate(x0, yB); ctx.rotate(-Math.PI / 2); ctx.globalAlpha = .35 + .4 * bl; inrChev('chev', 0, 0, yB - yTop, w, S.t * 160 * s, 1e4); ctx.restore(); ctx.globalAlpha = 1; } else {
       ctx.fillStyle = `rgba(255,40,60,${.14 + .2 * bl})`; ctx.fillRect(x0, yTop, w, yB - yTop);
-      ctx.fillStyle = `rgba(255,90,110,${.55 + .35 * bl})`; ctx.fillRect(x0, yTop, 2.4 * s, yB - yTop); ctx.fillRect(x0 + w - 2.4 * s, yTop, 2.4 * s, yB - yTop); ctx.fillRect(x0, yTop, w, 3 * s);
+      ctx.fillStyle = `rgba(255,90,110,${.55 + .35 * bl})`; ctx.fillRect(x0, yTop, 2.4 * s, yB - yTop); ctx.fillRect(x0 + w - 2.4 * s, yTop, 2.4 * s, yB - yTop); ctx.fillRect(x0, yTop, w, 3 * s); }
       ctx.fillStyle = `rgba(255,255,255,${.3 * (1 - k)})`; ctx.fillRect(x0, yB - (yB - yTop) * k, w, 2 * s);
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `${24 * s}px ${FONT}`; textOut('!', x0 + w / 2, yTop + (yB - yTop) * .4, bl > .5 ? '#ffd24a' : '#ff5068', 4);
     }
@@ -256,6 +258,6 @@ function drawModeHud() {
     ctx.font = `${11.5 * s}px ${FONT}`; textOut(`준 피해 ${fmt(Math.round(total))} · 보스 체력의 ${S.max ? Math.round(total / S.max * 100) : 0}%`, W / 2, top + 80 * s, '#fff', 2.6); }
   if (g.mode === 'eel' && g.eel) { const E = g.eel, by = top + 34 * s, x0 = 14 * s, bw = W - 28 * s, k = clamp(E.hp / E.maxHp, 0, 1);
     ctx.font = `${12 * s}px ${FONT}`; textOut('심연의 장어', W / 2, by - 8 * s, '#ffd0dc', 2.8);
-    ctx.fillStyle = 'rgba(10,8,20,.85)'; rr(x0, by, bw, 9 * s, 4 * s); ctx.fill(); const hg = ctx.createLinearGradient(x0, 0, x0 + bw, 0); hg.addColorStop(0, '#ff5a7a'); hg.addColorStop(1, '#c21c5a'); ctx.fillStyle = hg; rr(x0 + 1.5 * s, by + 1.5 * s, Math.max(0, (bw - 3 * s) * k), 6 * s, 3 * s); ctx.fill();
+    if (ok(IMG.fx2_bar_frame)) { hudBar(x0, by - 1 * s, bw, 13 * s, k, 'red'); } else { ctx.fillStyle = 'rgba(10,8,20,.85)'; rr(x0, by, bw, 9 * s, 4 * s); ctx.fill(); const hg = ctx.createLinearGradient(x0, 0, x0 + bw, 0); hg.addColorStop(0, '#ff5a7a'); hg.addColorStop(1, '#c21c5a'); ctx.fillStyle = hg; rr(x0 + 1.5 * s, by + 1.5 * s, Math.max(0, (bw - 3 * s) * k), 6 * s, 3 * s); ctx.fill(); }
     ctx.fillStyle = 'rgba(255,255,255,.6)'; for (const q of [.33, .66]) ctx.fillRect(x0 + bw * q, by, 1.5 * s, 9 * s); }
 }

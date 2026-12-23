@@ -84,7 +84,7 @@ function drawDoors() {
       // 안에 뭐가 있는지 알려 주는 말풍선
       const bob = Math.sin(g.t * 4) * 2 * s, lab = ROOM_LABEL[d.fake || d.kind], bx = clamp(x + (d.side ? -34 : 34) * s, 44 * s, view.W - 44 * s), by = y - 34 * s + bob;
       ctx.font = `${11 * s}px ${FONT}`; const tw = ctx.measureText(lab).width + 12 * s;
-      ctx.fillStyle = 'rgba(12,12,26,.86)'; rr(bx - tw / 2, by - 9 * s, tw, 18 * s, 6 * s); ctx.fill();
+      if (inrOk()) inrBub(bx, by, tw + 6 * s, 21 * s, x - bx); else { ctx.fillStyle = 'rgba(12,12,26,.86)'; rr(bx - tw / 2, by - 9 * s, tw, 18 * s, 6 * s); ctx.fill(); }
       ctx.fillStyle = BIOME_DOOR(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(lab, bx, by + .5 * s);
     }
   }
@@ -114,7 +114,7 @@ function drawForkLabel(f) {
   const s = view.s, g = game, x = wx(f.x), bob = Math.sin(g.t * 4 + f.x) * 2 * s, by = wy(f.y) - f.r * s * 1.12 - 24 * s + bob, lab = forkLabel(f.kind), sub = forkSub(f.kind);
   if (by < -40 || by > view.H + 40) return;
   ctx.font = `${13 * s}px ${FONT}`; const w1 = ctx.measureText(lab).width; ctx.font = `${11 * s}px ${FONT}`; const tw = Math.max(w1, ctx.measureText(sub).width) + 16 * s;
-  ctx.fillStyle = 'rgba(12,12,26,.88)'; rr(x - tw / 2, by - 15 * s, tw, 32 * s, 7 * s); ctx.fill();
+  if (inrOk()) inrBub(x, by + 1 * s, tw + 4 * s, 36 * s); else { ctx.fillStyle = 'rgba(12,12,26,.88)'; rr(x - tw / 2, by - 15 * s, tw, 32 * s, 7 * s); ctx.fill(); }
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.font = `${13 * s}px ${FONT}`; ctx.fillStyle = f.kind === 'elite' ? '#ffb4a6' : BIOME_DOOR(); ctx.fillText(lab, x, by - 5 * s);
   ctx.font = `${11 * s}px ${FONT}`; ctx.fillStyle = '#ffe27a'; ctx.fillText(sub, x, by + 9 * s);
@@ -196,8 +196,9 @@ function drawEnemy(e) {
   if ((e.hbT > 0 || e.elite) && e.hp > 0) {
     const bw = Math.max(22, e.r * 2) * s, bh = 3 * s, bx = x - bw / 2, by = y - (ground ? E.h * sc * .95 - e.r : E.h * sc * .55) * s - 6 * s;
     ctx.globalAlpha = Math.min(1, e.hbT * 3);
-    ctx.fillStyle = 'rgba(10,8,18,.85)'; ctx.fillRect(bx - s, by - s, bw + 2 * s, bh + 2 * s);
-    ctx.fillStyle = '#ff5068'; ctx.fillRect(bx, by, bw * clamp(e.hp / e.maxHp, 0, 1), bh); ctx.globalAlpha = 1;
+    if (inrOk()) inrMonBar(bx - 3 * s, by - 2.6 * s, bw + 6 * s, 8 * s, e.hp / e.maxHp);
+    else { ctx.fillStyle = 'rgba(10,8,18,.85)'; ctx.fillRect(bx - s, by - s, bw + 2 * s, bh + 2 * s); ctx.fillStyle = '#ff5068'; ctx.fillRect(bx, by, bw * clamp(e.hp / e.maxHp, 0, 1), bh); }
+    ctx.globalAlpha = 1;
   }
 }
 function drawEnemyShots() {
@@ -362,7 +363,7 @@ function heroFrame(p) {
   if (p.attackPose > 0) return p.throwT > 0 ? 'throw_b' : 'throw_a';
   if (p.landT > 0) return 'land';
   if (p.onGround) {
-    if (Math.abs(p.vx) > 30 && !(p.moveV <= 12)) return ['run_a', 'run_pass', 'run_b', 'run_pass'][Math.floor(p.walk / 1.6) % 4];
+    if (Math.abs(p.vx) > 30 && !(p.moveV <= 12)) return walkNew(p) ? `w${WALK_N}_${Math.floor(p.walk / 6.4 * WALK_N) % WALK_N}` : ['run_a', 'run_pass', 'run_b', 'run_pass'][Math.floor(p.walk / 1.6) % 4];
     return 'idle';
   }
   if (p.vy < -130) return 'jump';
@@ -394,6 +395,7 @@ function drawHero() {
     const nJ = 1, left = p.airJumped ? 0 : 1, r = 2.7 * s, d = 8.5 * s, y0 = wy(p.y) - 42 * s, x0 = wx(p.x) - (nJ - 1) * d / 2, fl = p.gaugeFlash > 0;
     for (let i = 0; i < nJ; i++) {
       const on = i < left, x = x0 + i * d;
+      const gem = IMG['fx2_btn_gem_' + (on ? 'blue' : fl ? 'red' : 'empty')]; if (ok(gem)) { const D = r * 3.1; ctx.drawImage(gem, x - D / 2, y0 - D / 2, D, D); continue; }   // v91 남은 점프 = 탄창과 같은 그린 보석
       ctx.fillStyle = 'rgba(8,12,28,.78)'; ctx.beginPath(); ctx.arc(x, y0, r + 1.3 * s, 0, 7); ctx.fill();
       if (on) { ctx.fillStyle = 'rgba(140,225,255,.35)'; ctx.beginPath(); ctx.arc(x, y0, r + 2.2 * s, 0, 7); ctx.fill(); }
       ctx.fillStyle = on ? '#bff3ff' : fl ? '#ff5068' : 'rgba(255,255,255,.16)'; ctx.beginPath(); ctx.arc(x, y0, r, 0, 7); ctx.fill();
@@ -458,7 +460,7 @@ function drawFx2() {
   const s = view.s, g = game;
   for (const f of g.fx) {
     const k = f.t / f.life, x = wx(f.x), y = wy(f.y);
-    if (drawFxArt(f, k, x, y, s)) continue;   // v89 그린 그림(타격 별 · 낙뢰 · 전격 · 빛기둥 · 광선 · 파도)
+    if (drawFxArt(f, k, x, y, s) || (f.type === 'warn' || f.type === 'warnRay' || f.type === 'mark' || f.type === 'ray') && inrFx(f, k, x, y, s)) continue;   // v89 그린 그림(타격 별 · 낙뢰 · 전격 · 빛기둥 · 광선 · 파도)
     if (f.type === 'hit') {
       const r = f.r * s * (k < .4 ? .5 + k * 1.2 : 1 - (k - .4) * .9);
       ctx.save(); ctx.translate(x, y); ctx.rotate(f.rot); ctx.fillStyle = '#fff'; ctx.beginPath();
@@ -589,13 +591,16 @@ function drawBanner() {
   const g = game, b = g.banner; if (!b || (g.state !== 'play' && g.state !== 'descend' && !(g.state === 'intro' && g.midStage))) return;   // v77 흐름서 M-04: 중간 보스 이름 띠가 등장(1.6초) 동안 안 그려져 끝에 0.4초만 보이던 것 → 등장 중에도 그린다
   const s = view.s, W = view.W, y = view.H * .26, k = b.t, inA = clamp(k / .22, 0, 1), outA = clamp((b.life - k) / .25, 0, 1), ease = 1 - Math.pow(1 - inA, 3), h = 58 * s;
   ctx.globalAlpha = outA;
+  if (inrOk()) { const pw = Math.min(W - 8 * s, 440 * s); inrPlate(b.gold ? 'plateG' : b.hard ? 'plateR' : 'plate', W / 2 + (1 - ease) * W, y, pw, h * .96); }   // v91 그린 이름 판(흐름서 M-32)
+  else {
   ctx.fillStyle = b.gold ? 'rgba(70,40,0,.86)' : b.hard ? 'rgba(64,6,16,.88)' : 'rgba(28,18,10,.84)'; ctx.fillRect(W * (1 - ease), y - h / 2, W, h);
   ctx.fillStyle = b.hard ? '#ff5a6a' : '#f2bb4e'; ctx.fillRect(W * (1 - ease), y - h / 2, W, 2 * s); ctx.fillRect(W * (ease - 1), y + h / 2 - 2 * s, W, 2 * s);
   // v60 양피지 UI: 띠 안쪽에 점선 바늘땀
   ctx.strokeStyle = b.hard ? 'rgba(255,90,106,.45)' : 'rgba(242,187,78,.45)'; ctx.lineWidth = 1.2 * s; ctx.setLineDash([5 * s, 4 * s]); ctx.beginPath(); ctx.moveTo(W * (1 - ease), y - h / 2 + 6 * s); ctx.lineTo(W * (2 - ease), y - h / 2 + 6 * s); ctx.moveTo(W * (ease - 1), y + h / 2 - 6 * s); ctx.lineTo(W * ease, y + h / 2 - 6 * s); ctx.stroke(); ctx.setLineDash([]);
+  }
   ctx.globalAlpha = outA * clamp(inA * 1.6, 0, 1);   // v77 흐름서 M-04 검토: 띠 바탕이 들어오기 전 첫 프레임에 글자만 허공에 떠 보이던 것
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `${13 * s}px ${FONT}`; textOut(b.a, W / 2 + (1 - ease) * 80 * s, y - 13 * s, '#ffe9b0', 2.6);
-  ctx.font = `${22 * s}px ${FONT}`; textOut(b.b, W / 2 - (1 - ease) * 80 * s, y + 10 * s, '#fff', 3.4);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `${13 * s}px ${FONT}`; textOut(b.a, W / 2 + (1 - ease) * 80 * s, y - (inrOk() ? 11 : 13) * s, '#ffe9b0', 2.6);
+  ctx.font = `${22 * s}px ${FONT}`; textOut(b.b, W / 2 - (1 - ease) * 80 * s, y + (inrOk() ? 11 : 10) * s, '#fff', 3.4);
   ctx.globalAlpha = 1;
 }
 function drawHints() {

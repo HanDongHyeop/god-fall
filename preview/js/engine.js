@@ -660,6 +660,7 @@ function drawFx() {
   const s = view.s;
   for (const f of game.fx) {
     const k = f.t / f.life, x = wx(f.x), y = wy(f.y);
+    if ((f.type === 'puff' || f.type === 'line' || f.type === 'streak' || f.type === 'gust' || f.type === 'gustHand') && inrFx(f, k, x, y, s)) continue;   // v91 그린 먼지 · 속도 줄 · 바람(inrun.js)
     if (f.type === 'dot') {
       const im = f.spk && IMG.fx2_spark;   // v88 처치 반짝이 = 그린 반짝이(그 밖의 작은 점은 그대로)
       if (im && ok(im)) { const cs = im.naturalHeight, i = Math.max(0, SPARK_COL.indexOf(fxTone(f.col))), D = f.r * s * 3.4; ctx.globalAlpha = 1 - k; ctx.drawImage(im, i * cs, 0, cs, cs, x - D / 2, y - D / 2, D, D); ctx.globalAlpha = 1; continue; }
