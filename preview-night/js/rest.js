@@ -137,6 +137,6 @@ function drawRestPrompt() {
   const g = game, s = view.s, r = g.rest, lab = r.kind === 'wheel' ? '버튼을 눌러 돌리기' : '버튼을 눌러 마시기', x = wx(r.kind === 'wheel' ? r.x : t.x), y = wy(r.y) - (r.kind === 'wheel' ? 200 : 130) * s;
   ctx.font = `${12 * s}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const tw = ctx.measureText(lab).width + 18 * s, cx = clamp(x, tw / 2 + 6 * s, view.W - tw / 2 - 6 * s);
-  ctx.fillStyle = 'rgba(10,8,22,.92)'; rr(cx - tw / 2, y - 11 * s, tw, 22 * s, 7 * s); ctx.fill(); ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = 1.6 * s; ctx.stroke();
+  if (inrOk()) inrBub(cx, y, tw + 6 * s, 25 * s, x - cx); else { ctx.fillStyle = 'rgba(10,8,22,.92)'; rr(cx - tw / 2, y - 11 * s, tw, 22 * s, 7 * s); ctx.fill(); ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = 1.6 * s; ctx.stroke(); }
   ctx.fillStyle = '#ffe9b0'; ctx.fillText(lab, cx, y + .5 * s);
 }

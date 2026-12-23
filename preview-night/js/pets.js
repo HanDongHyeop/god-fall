@@ -107,7 +107,8 @@ function drawPets() {
     const X = wx(px + (q ? q.kx * 9 * kc : 0) + (wind > 0 ? (Math.random() - .5) * 1.6 * wind : 0)), Y = wy(py + (q ? q.ky * 9 * kc : 0) + Math.sin(g.t * 5.2 + i * 1.7) * 3);
     // 발밑 그림자 대신 뒤에 옅은 빛(어두운 맵에서 분리) + 모으는 빛
     if (P) { const big = P.el === 'bolt' || P.el === 'laser', r = (13 + (big ? 9 : 6) * ch + 6 * kc) * s; ctx.globalAlpha = (.14 + .3 * ch * ch + .4 * kc) * (.85 + .15 * Math.sin(g.t * 16)); ctx.fillStyle = P.col[0]; ctx.beginPath(); ctx.arc(X, Y, r, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
-      if (wind > 0) { ctx.strokeStyle = P.col[1]; ctx.globalAlpha = .7 * wind; ctx.lineWidth = 1.6 * s; ctx.beginPath(); ctx.arc(X, Y, (22 - 9 * wind) * s, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; } }   // 조여 드는 고리 = 곧 쏜다
+      if (wind > 0 && inrOk()) { ctx.globalAlpha = .8 * wind; inrAim(X, Y, (25 - 9 * wind) * s, P.col[0], wind * 1.5); ctx.globalAlpha = 1; }   // v91 그린 조준 고리
+      else if (wind > 0) { ctx.strokeStyle = P.col[1]; ctx.globalAlpha = .7 * wind; ctx.lineWidth = 1.6 * s; ctx.beginPath(); ctx.arc(X, Y, (22 - 9 * wind) * s, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; } }   // 조여 드는 고리 = 곧 쏜다
     if (!ok(im)) continue;
     const box = PET_FLY.size * s, k0 = Math.min(box / im.naturalWidth, box / im.naturalHeight), flap = Math.sin(g.t * 9 + i * 2.1), sc = 1 + .1 * wind + .28 * kc;
     const w = im.naturalWidth * k0 * sc * (1 + flap * .05), h = im.naturalHeight * k0 * sc * (1 - flap * .07), lean = q ? clamp(q.vx * .0016, -.3, .3) + Math.sin(g.t * 3.1 + i) * .07 : 0;
@@ -119,6 +120,7 @@ function drawPets() {
   // 탄: 독 = 보라 방울(뒤로 길쭉) · 불씨 = 깜박이는 불꽃 · 얼음 = 뾰족한 조각. 둘레에 어두운 테와 빛
   for (const b of st.shots) {
     const X = wx(b.x), Y = wy(b.y), r = PET_FLY.shotR * s, a = b.a !== undefined ? b.a : (() => { const T = foePt(b.o); return Math.atan2(T.y - b.y, T.x - b.x); })(), fl = .85 + .15 * Math.sin(g.t * 30 + b.sp);
+    if (inrOk()) { const pk = b.el === 'ice' ? 'ps2' : b.el === 'psn' ? 'ps0' : 'ps1', pb = INR[pk], ph = r * 2.7, pw = ph * pb[2] / pb[3] * fl; ctx.save(); ctx.translate(X, Y); ctx.rotate(a); inr(pk, r * 1.35 - pw, -ph / 2, pw, ph); ctx.restore(); continue; }   // v91 그린 소환수 탄(머리가 판정 가운데)
     ctx.globalAlpha = .3; ctx.fillStyle = b.P.col[0]; ctx.beginPath(); ctx.arc(X, Y, r * 2.1, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
     ctx.save(); ctx.translate(X, Y); ctx.rotate(a);
     if (b.el === 'ice') { ctx.fillStyle = 'rgba(10,20,40,.6)'; ctx.beginPath(); ctx.moveTo(r * 1.9, 0); ctx.lineTo(0, r * .95); ctx.lineTo(-r * 1.5, 0); ctx.lineTo(0, -r * .95); ctx.closePath(); ctx.fill();
@@ -130,6 +132,7 @@ function drawPets() {
   }
   for (const b of st.beams) {
     const [px, py] = petPos(b.i), k = b.t / b.life, X0 = wx(px), Y0 = wy(py), X1 = wx(px + Math.cos(b.a) * b.len), Y1 = wy(py + Math.sin(b.a) * b.len);
+    if (inrOk()) { const L = Math.hypot(X1 - X0, Y1 - Y0), bh = 17 * s * (1 - k * .5); ctx.save(); ctx.translate(X0, Y0); ctx.rotate(Math.atan2(Y1 - Y0, X1 - X0)); const pl_ = IMG.fx2_pillar; if (ok(pl_)) { ctx.save(); ctx.rotate(-Math.PI / 2); ctx.globalAlpha = (1 - k * k) * .9; ctx.drawImage(pl_, 96, 0, 48, 256, -bh * .4, 0, bh * .8, L * .96); ctx.restore(); } ctx.globalAlpha = 1 - k * k; inrCut(INR.strk, 26, 0, INR.strk[2] - 26, INR.strk[3], 0, -bh / 2, L, bh); ctx.restore(); continue; }   // v91 그린 빛줄기(끝이 뾰족)
     ctx.lineCap = 'round';
     for (const [w, c] of [[12, `rgba(94,232,255,${.3 * (1 - k)})`], [5, `rgba(180,245,255,${.9 * (1 - k * .6)})`], [2, '#ffffff']]) { ctx.strokeStyle = c; ctx.lineWidth = w * s * (1 - k * .5); ctx.beginPath(); ctx.moveTo(X0, Y0); ctx.lineTo(X1, Y1); ctx.stroke(); }
   }
