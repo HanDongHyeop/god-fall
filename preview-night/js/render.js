@@ -150,7 +150,8 @@ function drawEnemy(e) {
   const s = view.s, E = ENEMY[e.kind], x = wx(e.x), y = wy(e.y), g = game;
   if (y < -70 || y > view.H + 70) return;
   const nf = E.frames.length;
-  let fi = E.rate ? Math.floor((g.t + (e.ph || 0)) * E.rate) % nf : 0;
+  const gait = e.gait ?? 0, moving = Math.hypot(e.mvx || 0, e.mvy || 0) > 6;
+  let fi = E.rate ? Math.floor(gait * nf) % nf : 0;   // v90 걸음 맞추기: 시간 대신 걸음 바퀴(monGait)
   if (e.kind === 'spit') fi = e.swell ? 1 : 0;
   if (e.kind === 'bat' && e.sleep) fi = 0;
   const name = E.frames[fi], im = monImg(name), wim = monWhite(name); if (!ok(im)) return;
@@ -161,7 +162,8 @@ function drawEnemy(e) {
   const fadeA = e.hidden ? clamp(e.blinkT / .3 - 1, 0, 1) : 1; if (fadeA <= 0) return;
   const ground = e.kind === 'mound' || e.kind === 'tick' || e.kind === 'spit';
   // 움직임: 땅 위는 눌렸다 펴지고, 공중은 둥실거리고, 맞으면 튀어 오른다
-  const wob = Math.sin(g.t * (ground ? 11 : 6) + e.x * .3);
+  // v90: 땅 위는 걸을 때 걸음 바퀴에 맞춰 — 발이 닿는 순간(반 바퀴마다) 가장 낮고, 멈추면 천천히 숨만 쉰다
+  const step = ground && moving, wob = step ? Math.cos(gait * Math.PI * 4) : ground ? Math.sin(g.t * 3 + (e.ph || 0) * 6) * .5 : Math.sin(gait * Math.PI * 2);
   let sx = 1 + wob * .05 + e.pop * .22, sy = 1 - wob * .05 + e.pop * .22;
   if (e.kind === 'sac' || e.kind === 'shade') { sx = 1 + wob * .07 + e.pop * .2; sy = 1 - wob * .07 + e.pop * .2; }
   if (e.kind === 'spit' && e.swell) { sx *= 1.08; sy *= .95; }
@@ -171,10 +173,10 @@ function drawEnemy(e) {
   ctx.save(); ctx.translate(x, y + (ground ? e.r * s : 0));
   if (e.kind === 'urchin') ctx.rotate(Math.sin(g.t * 1.6 + e.x) * .25);
   // 이동 방향으로 기울고, 걸을 때는 좌우로 뒤뚱거린다. 몸은 움직이는 쪽으로 늘어난다
-  else if (e.kind !== 'leech') { const lean = clamp(mvx * .0028, -.36, .36), rock = ground && spd > 6 ? Math.sin(g.t * 11 + e.x) * .13 : 0; ctx.rotate(lean + rock); }
+  else if (e.kind !== 'leech') { const lean = clamp(mvx * .0028, -.36, .36), rock = step ? Math.sin(gait * Math.PI * 2) * .12 : 0; const ang = ground ? lean * .3 + rock * .6 : lean + rock; if (ground) ctx.translate(0, -Math.abs(Math.sin(ang)) * w * .34); ctx.rotate(ang); }   // v90 채점: 기운 몸의 앞 모서리가 발판을 파고들지 않게 덜 기울고 그만큼 들어 올린다
   if (Math.abs(mvy) > Math.abs(mvx)) { sx *= 1 - st * .7; sy *= 1 + st; } else { sx *= 1 + st; sy *= 1 - st * .7; }
   if (e.kind === 'leech') { ctx.rotate(e.wall < 0 ? Math.PI / 2 : -Math.PI / 2); ctx.translate(0, 0); if (e.dir < 0) ctx.scale(-1, 1); }
-  else if (e.face && e.face > 0) ctx.scale(-1, 1);
+  else { const fk = e.fk ?? (e.face > 0 ? 1 : -1); ctx.scale(-(fk < 0 ? Math.min(-.3, fk) : Math.max(.3, fk)), 1); }   // v90 방향 전환 = 짧게 돈다(그림은 왼쪽 보기)
   ctx.scale(sx, sy);
   const dy = ground ? -h : -E.h * sc * s / 2 - extH;
   // 어두운 맵과 분리하는 옅은 빛
@@ -360,7 +362,7 @@ function heroFrame(p) {
   if (p.attackPose > 0) return p.throwT > 0 ? 'throw_b' : 'throw_a';
   if (p.landT > 0) return 'land';
   if (p.onGround) {
-    if (Math.abs(p.vx) > 30) return ['run_a', 'run_pass', 'run_b', 'run_pass'][Math.floor(p.walk / 1.6) % 4];
+    if (Math.abs(p.vx) > 30 && !(p.moveV <= 12)) return ['run_a', 'run_pass', 'run_b', 'run_pass'][Math.floor(p.walk / 1.6) % 4];
     return 'idle';
   }
   if (p.vy < -130) return 'jump';
@@ -377,6 +379,7 @@ function drawHero() {
   ctx.rotate(p.tilt + (p.spin > 0 && !p.onGround ? (1 - p.spin) * Math.PI * 2 * (p.face > 0 ? 1 : -1) : 0));
   ctx.translate(0, -cy);
   if (p.suck) { ctx.translate(0, cy); ctx.rotate(p.suck * 2.4); ctx.scale(1 - p.suck * .8, 1 - p.suck * .8); ctx.translate(0, -cy); ctx.globalAlpha = 1 - p.suck * .55; }   // v81 N10 갈림 포탈로 빨려 들어감(흐름서 M-24 ②)
+  if (p.onGround && (name === 'run_a' || name === 'run_b')) ctx.scale(1.03, .945);   // v90 발이 닿는 장에서 살짝 내려앉음(흐름서 0-7 ③)
   const breath = name === 'idle' ? Math.sin(p.breath * 3) * .014 : 0, fx = Math.abs(p.flip) < .4 ? .4 * (p.flip < 0 ? -1 : 1) : p.flip;
   ctx.scale((1 + p.squash * .6) * fx, (1 - p.squash * .6) * (1 + breath));
   const gy = p.onGround && name !== 'idle' ? M.pivy - fr.bottom : 0, dx = -M.pivx * k, dy = (-M.pivy + gy) * k, dw = M.cw * k, dh = M.ch * k;

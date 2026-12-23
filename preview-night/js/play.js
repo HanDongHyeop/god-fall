@@ -169,6 +169,7 @@ function startRunNow(opt) {
   g.wave = opt.wave || (1 + g.chapter * STAGES); g.startWave = g.wave; g.clear = false; g.cards = new Set(); g.cardList = []; g.choiceBonus = 0; g.kills = 0; g.maxCombo = 0; g.highN = 0; g.shardTotal = 0; g.bosses = 0;
   g.seed = window.__seed || ((Date.now() % 100000) | 0);
   g.contN = 0; g.timeScale = 1; g.overT = 0; g.fade = 0; g.room = null; g.saved = null; g.boss = null; g.decals = []; g.ebul = []; g.vign = 0; g.whiteout = 0; g.orbits = 0; g.cine = 0; g.banner = null; g.forkNext = null; g.forks = null; g.fk = null; g.midHit = false; g.bonusWait = null;
+  g.hurtN = 0; g.bossHurtN = 0; g.runT = 0;   // v90 챕터 별(흐름서 M-16): 맞은 횟수 · 챕터 보스에게 맞은 횟수 · 도전 시간(초, 카드 · 일시정지 빼고)
   g.hudHp = p.hp;
   g.minis = null; g.hpFlash = 0; g.tut = false; g.pity = { hero: 0, legend: 0 }; g.petS = null; g.zone = null; g.torches = []; g.mode = opt.mode || null; g.eel = null; g.seal = null; g.runLv = 0;   // v42 도전 모드(modes.js)
   g.xp = 0; g.xpNeed = 0; g.lvPend = 0; g.hearts = []; g.themeLast = false;
@@ -482,6 +483,20 @@ function breakJar(j) {
   imageBits(game.biome.id + '_o_jar', j.x, j.y - 2, 26, 3, 190);
   game.fx.push({ type: 'hit', x: j.x, y: j.y, r: 18, t: 0, life: .1, rot: 0 }); puff(j.x, j.y + 8, 2, 10, 6); sfx.brk();
 }
+/* v90 몬스터 걸음(흐름서 0-7 · M-31). e.gait = 걸음 바퀴 수(1 = 두 발). 땅 · 벽 몬스터는 움직인 거리로만, 떠다니는 몬스터는 제자리 날갯짓 + 움직인 거리만큼 더 빨리. e.fk = 바라보는 쪽(-1~1, 통째로 뒤집지 않고 0.12초에 돈다) */
+const GROUND_MON = { mound: 1, tick: 1, spit: 1 };
+function monGait(e, k, d, dt) {
+  const E = ENEMY[k], sc = e.sc || 1, crawl = GROUND_MON[k] || k === 'leech', g0 = e.gait ?? (e.ph || 0) % 1; if (d > 24) d = 0;   // 순간이동(그림자)은 걸음이 아니다
+  e.gait = g0 + (crawl ? d / (E.h * sc * GAIT.crawl) : dt * (E.rate ? E.rate / E.frames.length * GAIT.hover : .95) + d / (E.h * sc * GAIT.fly));
+  const want = e.face > 0 ? 1 : -1; e.fkLock = Math.max(0, (e.fkLock || 0) - dt);   // 돌기 시작하면 0.25초는 다시 못 돈다(좁은 발판에서 떨 때 얇게 끼어 보이지 않게)
+  if (e.fkTo === undefined) e.fkTo = e.fk ?? want; if (e.fkTo !== want && !e.fkLock) { e.fkTo = want; e.fkLock = .25; }
+  e.fk = approachSnap(e.fk ?? want, e.fkTo, 26, dt, .02);
+  // 발이 닿는 순간(반 바퀴마다) 발밑 먼지: 보통은 1알, 큰(강화) 몬스터는 3알
+  if (GROUND_MON[k] && Math.floor(e.gait * 2) !== Math.floor(g0 * 2) && e.y > game.cam - 20 && e.y < game.cam + view.worldH + 20 && game.fx.length < 170) {
+    const big = e.elite || sc > 1.2, s = Math.sign(e.mvx || 1);
+    for (let i = 0; i < (big ? 4 : 2); i++) game.fx.push({ type: 'dot', x: e.x - s * e.r * (.95 + i * .3), y: e.y + e.r * .9, vx: -s * (18 + i * 14), vy: -26 - i * 10, t: 0, life: big ? .42 : .32, r: big ? 3 : 2, col: '#9a90a8', g: 180 });
+  }
+}
 function hurt(from, dmg0, source = 'monster') {
   const g = game, p = g.p, st = g.st;
   if (p.inv > 0 || g.god) return;
@@ -490,6 +505,7 @@ function hurt(from, dmg0, source = 'monster') {
   if (st.dodge && Math.random() < st.dodge) { p.inv = .5; popup(p.x, p.y - 26, '흘림', '#e5b8ff', true); sfx.flap(); return; }
   if (g.midStage) g.midHit = true;   // v81 N10 무피격 보너스: 중간 보스전에서 맞으면 보너스 없음(흘림 · 무적은 안 맞은 것)
   if (p.olive) { p.olive = false; p.inv = 1.2; popup(p.x, p.y - 26, '올리브 관', '#b8ffb0', true); g.fx.push({ type: 'ring', x: p.x, y: p.y - 10, r: 60, col: 'rgba(170,255,160,.95)', t: 0, life: .35 }); sfx.ping(); return; }
+  if (!g.tut) { g.hurtN = (g.hurtN || 0) + 1; if (g.boss && !g.room && !g.midStage) g.bossHurtN = (g.bossHurtN || 0) + 1; }   // v90 챕터 별: 흘림 · 올리브 관 · 무적은 안 맞은 것
   const dmg = Math.max(1, Math.round(dmg0 * (1 - st.dmgCut)));
   // v31 연습 방(g.tut): 맞는 모습은 그대로, 체력은 줄지 않는다
   if (!g.tut) p.hp -= dmg; p.inv = (has('aegis') ? 1.8 : 1) * (has('z_thorn') ? 2 : 1) * (1 + st.invPct); p.hurtT = .34; p.spin = 0; p.attackPose = 0; p.throwT = 0; p.hitFlash = .12;
@@ -527,7 +543,8 @@ function finishRun(gaveUp) {
   const g = game;
   if (g.mode) { modeFinish(gaveUp); return; }   // v42 도전 모드는 점수로 정산한다(modes.js)
   g.state = 'result';
-  const r = { wave: g.wave, startWave: g.startWave, kills: g.kills, bosses: g.bosses, combo: g.maxCombo, high: g.highN || 0, chapter: g.chapter, shards: g.shardTotal, gaveUp, clear: !!g.clear };
+  const r = { wave: g.wave, startWave: g.startWave, kills: g.kills, bosses: g.bosses, combo: g.maxCombo, high: g.highN || 0, chapter: g.chapter, shards: g.shardTotal, gaveUp, clear: !!g.clear,
+    hurt: g.hurtN || 0, bossHurt: g.bossHurtN || 0, time: g.runT || 0 };   // v90 챕터 별
   const reward = Meta.settle(r);
   UI.showResult(r, reward);
 }
@@ -658,6 +675,7 @@ function step(dt0) {
   if (g.fadeOut) tickFade(dt0);
   if (g.state === 'dying') { g.overT -= dt0; if (g.overT <= 0) { if (g.mode || !UI.offerContinue()) finishRun(false); return; } }   // v42 도전 모드는 이어하기 없이 바로 결과
   if (!['play', 'descend', 'intro', 'bossdead', 'dying'].includes(g.state)) return;
+  g.runT = (g.runT || 0) + dt0;   // v90 챕터 별 ★3 시간
   if (g.state === 'play' && g.hintT > 0) g.hintT -= dt0;
   if (g.hitStop > 0) { g.hitStop -= dt0; return; }
   if (g.slowT > 0) g.slowT -= dt0;
@@ -782,7 +800,8 @@ function tick(dt) {
   if (!p.onGround && p.vy > T.maxFall * .72 && Math.floor(g.t * 60) % 3 === 0) g.fx.push({ type: 'streak', x: p.x + (Math.random() < .5 ? -1 : 1) * (31 + Math.random() * 16), y: p.y - 8 + Math.random() * 30, l: 18 + Math.random() * 14, t: 0, life: .1 });
   p.inv = Math.max(0, p.inv - dt);
   if (p.spin > 0) p.spin = Math.max(0, p.spin - dt * 3.2);
-  if (p.onGround && Math.abs(p.vx) > 30) p.walk += dt * 15;
+  // v90 걸음 맞추기(흐름서 0-7 · M-31): 달리기 그림은 시간이 아니라 '실제로 움직인 거리'로 넘긴다(느려짐 · 수중 · 벽에 막힘에서도 발이 안 미끄러짐). walk 6.4 = 4장 한 바퀴 = GAIT.hero px
+  { const wd = Math.abs(p.x - (p.wx0 ?? p.x)); p.wx0 = p.x; p.moveV = dt > 0 ? wd / dt : 0; if (p.onGround && p.moveV > 12 && wd < 20) p.walk += wd / GAIT.hero * 6.4; else if (p.onGround && p.moveV <= 12) p.walk = 0; }
   if (p.sndT > 0) p.sndT -= dt;
   // 포탈
   const po = g.portal;
@@ -920,7 +939,8 @@ function updateEnemies(dt, jumpHeld) {
     // 움직임 값: 기울임·늘어남·먼지에 쓴다
     const mvx = (e.x - ox0) / Math.max(dt, .001), mvy = (e.y - oy0) / Math.max(dt, .001);
     e.mvx = approachSnap(e.mvx || 0, mvx, 12, dt, .5); e.mvy = approachSnap(e.mvy || 0, mvy, 12, dt, .5);
-    if (k !== 'shade' && Math.hypot(e.mvx, e.mvy) > 26 && e.y > g.cam - 20 && e.y < g.cam + view.worldH + 20 && g.fx.length < 170 && Math.random() < dt * 9) {
+    monGait(e, k, Math.hypot(e.x - ox0, e.y - oy0), dt);   // v90 걸음 맞추기
+    if (k !== 'shade' && !GROUND_MON[k] && Math.hypot(e.mvx, e.mvy) > 26 && e.y > g.cam - 20 && e.y < g.cam + view.worldH + 20 && g.fx.length < 170 && Math.random() < dt * 9) {
       g.fx.push({ type: 'dot', x: e.x - Math.sign(e.mvx) * e.r * .6, y: e.y + e.r * (k === 'mound' || k === 'tick' ? .85 : .2), vx: -e.mvx * .25 + (Math.random() - .5) * 24, vy: -18 - Math.random() * 26, t: 0, life: .34, r: 1.5, col: ENEMY[k].col[0], g: 220 });
     }
     // 충돌(사라진 그림자는 닿지 않는다)

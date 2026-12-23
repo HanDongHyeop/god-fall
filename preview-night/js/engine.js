@@ -620,6 +620,14 @@ function rr(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x 
 // 칸 경계를 기기 픽셀에 맞춘다
 // 탄 = 날개 편지. 날갯짓(펼침·접힘)과 작은 흔들림, 위로 남는 바람 줄기
 // 상태 → 프레임. 원본 그림은 왼쪽을 보고 있어 오른쪽으로 갈 때 뒤집는다
+/* v90(2026-12-23) 고리 박자 = 오너 타격 기준(흐름서 0-6 · M-30): 닿는 그 프레임이 가장 밝고 크며, 그 뒤로는 줄기만 한다(예전: 작은 빛살로 시작해 5~10프레임 뒤에 가장 밝았고 옅은 장 다음에 진한 장이 와 한 번 더 번쩍였다).
+   그림 5장은 그대로, 순서만: 소용돌이(1) + 빛살(0) 겹 → 소용돌이 → 끊긴 붓 고리(2) → 반짝이(4), 옅은 고리(3)는 안 씀. [끝나는 때, 장, 투명도 시작 → 끝, 겹칠 장] */
+const RING_STEPS = [[.12, 1, 1, .95, 0], [.22, 1, .86, .68], [.76, 2, 1, .55], [1, 4, 1, .4]];
+function drawRingArt(im, x, y, r, k) {
+  const cs = im.naturalHeight, S = RING_STEPS, j = Math.max(0, S.findIndex(q => k < q[0])), q = S[j], k0 = j ? S[j - 1][0] : 0, u = (k - k0) / (q[0] - k0), g = Math.max(0, (k - .12) / .88), D = r / .4 * (.72 + .48 * (1 - (1 - g) * (1 - g)));
+  const put = (i, d, a) => { ctx.globalAlpha = a; ctx.drawImage(im, i * cs, 0, cs, cs, x - d / 2, y - d / 2, d, d); };
+  put(q[1], D, q[2] + (q[3] - q[2]) * u); if (q[4] !== undefined) put(q[4], D, 1); ctx.globalAlpha = 1;
+}
 function drawFx() {
   const s = view.s;
   for (const f of game.fx) {
@@ -637,8 +645,7 @@ function drawFx() {
       const im = IMG['fx2_ring_' + fxTone(f.col)]; if (!ok(im)) continue;
       // 중요도별(오너 2026-12-22): 큰 고리(전설 · 신성 폭주 · 카드 · 보스 = big 또는 예전 반지름 70 이상)는 크게, 보통 고리(줍기 · 얼음 · 표식 등)는 0.78배 · 1.3배 빨리 끝남. 첫 프레임부터 투명도 1(페이드인 없음)
       const big = f.big || f.r >= 70, kk = big ? k : k * 1.3; if (kk >= 1) continue;
-      const cs = im.naturalHeight, i = Math.min(4, Math.floor(kk * 5)), D = f.r * s * (.4 + kk * .8) / .4 * (big ? 1 : .78);
-      ctx.globalAlpha = Math.min(1, 1.25 - kk * .5); ctx.drawImage(im, i * cs, 0, cs, cs, x - D / 2, y - D / 2, D, D); ctx.globalAlpha = 1; }
+      drawRingArt(im, x, y, f.r * s * (big ? 1 : .78), kk); }
     else if (f.type === 'burst') {
       // v88 처치 터짐 = 그린 8장(흰 번쩍 → 잉크가 터짐 → 붓 고리 · 방울 → 흩어짐). 폭발(fire)은 큰 흰 번쩍 1장만(3장째부터 보라 잉크) 쓰고 나머지는 고리 · 조각이 맡는다
       const im = IMG.fx2_kill; if (!ok(im)) continue;
