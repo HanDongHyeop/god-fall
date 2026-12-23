@@ -395,9 +395,9 @@ function hitEnemy(e, dmg, crit, fromX, fromY) {
   if ((e.markU || 0) > tt || ((e.stoneU || 0) > tt && st.stoneDmg)) dmg = Math.round(dmg * (1 + ((e.markU || 0) > tt ? st.mark : 0) + ((e.stoneU || 0) > tt ? st.stoneDmg || 0 : 0)));
   e.hp -= dmg; e.flash = .075; e.pop = 1; e.hbT = 1.2; if (!e.still && e.baseY !== undefined) e.baseY += 2; else e.y += e.kind === 'mound' || e.kind === 'tick' || e.kind === 'spit' ? 0 : 2;
   dmgNum(e.x, e.y - e.r - 2, dmg, crit);
-  game.fx.push({ type: 'hit', x: fromX, y: fromY, r: crit ? 15 : 10, t: 0, life: .1, rot: Math.random() * 3 });
+  game.fx.push({ type: 'hit', x: fromX, y: fromY, r: crit || e.elite ? 15 : 9, t: 0, life: .1, rot: Math.random() * 3 });
   if (e.hp <= 0) killEnemy(e, false);
-  else { sfx.hit(); game.hitStop = Math.max(game.hitStop, 1 / 60); game.shake = Math.max(game.shake, crit ? 3 : 1.6); }
+  else { sfx.hit(); if (crit || e.elite) { game.hitStop = Math.max(game.hitStop, 2 / 60); game.shake = Math.max(game.shake, 3); } }   // v89 M-29 크기 단계: 보통 탄은 멈춤 · 흔들림 없음(탄이 많을 때 조잡해지지 않게), 치명 · 정예만
 }
 function inkBurst(x, y, r, col, big, imp = big ? 2 : 1) {   // v88 imp = 중요도(1 일반 = 작고 빠르게 · 2 정예 · 보스 = 크게, 오너 2026-12-22)
   const g = game, ink = col[0], hi = col[1];
@@ -447,7 +447,8 @@ function explode(x, y, r, opt = {}) {
   g.fx.push({ type: 'burst', x, y, r, t: 0, life: .16, ink: opt.ink || '#ff8a3a', fire: 1 });
   g.fx.push({ type: 'ring', x, y, r: r * 1.4, col: 'rgba(255,240,200,.95)', t: 0, life: .22 });
   chunks(x, y, 10, opt.cols || ['#ffd27a', '#ff8a3a', '#ffffff'], 280);
-  g.shake = Math.max(g.shake, Math.min(10, r * .14)); if (r >= 150) sfx.boom(); else sfx.pop(r);   // v38.1 헤파이스토스 · 디오니소스는 탄마다 터진다 → 큰 폭발음이 매번 겹쳐 크고 날카로웠다
+  g.shake = Math.max(g.shake, Math.min(10, r * .14) * (r < 80 ? .4 : 1)); if (r >= 150) sfx.boom(); else sfx.pop(r);   // v38.1 헤파이스토스 · 디오니소스는 탄마다 터진다 → 큰 폭발음이 매번 겹쳐 크고 날카로웠다
+  g.fx.push({ type: 'hit', x, y, r: clamp(r * .42, 16, 64), t: 0, life: .12, rot: Math.random() * 3 });   // v89 M-29 터지는 그 프레임에 밝은 섬광 한 겹
   const dmg = opt.dmg !== undefined ? opt.dmg : Math.round(atkNow() * 1.2);
   if (g.minis) for (const m of g.minis) if (m.alive && Math.abs(m.x - x) < r + m.w * .4 && y > m.y - m.h && y < m.y + 12) { g.boss = m; hitBoss(Math.round(dmg * .6), false, x, y); }
   for (const e of g.enemies) if (e.alive && Math.hypot(e.x - x, e.y - y) < r + e.r) hitEnemy(e, dmg, false, e.x, e.y);
@@ -612,6 +613,7 @@ function smite(x0) {
   for (const o of bigFoes()) { const P = foePt(o); if (P.y > top && P.y < bot) { const q = Math.abs(P.x - g.p.x) + Math.abs(P.y - g.p.y); if (q < d) { d = q; t = o; } } }
   if (!t) return;
   const P = foePt(t); g.fx.push({ type: 'zap', x: P.x, y: P.y, t: 0, life: .14 }); sfx.zap();
+  g.fx.push({ type: 'hit', x: P.x, y: P.y, r: 20, t: 0, life: .12, rot: 0 }, { type: 'ring', x: P.x, y: P.y, r: 36, col: 'rgba(255,240,140,.95)', t: 0, life: .2 });   // v89 M-29
   hitFoe(t, Math.round(atkNow() * CARD_K.strike * famMul('bolt', 'bolt')), false, P.x, P.y);
 }
 /* 번개 사슬: e에서 가까운 n마리로 옮겨 간다. 보스·중간 보스(v33)도 옮겨 갈 대상이다. sx·sy = 첫 번째로 뻗을 자리(보스를 맞힌 탄 자리) */
@@ -937,7 +939,7 @@ function updateEnemies(dt, jumpHeld) {
         e.hp -= sd; e.flash = .09; e.pop = 1; e.hbT = 1.2;
         addCombo();   // v33 콤보 = 밟은 횟수
         if (e.hp <= 0) killEnemy(e, true);
-        else { dmgNum(e.x, e.y - e.r, Math.round(sd), true); inkBurst(e.x, e.y, e.r * .7, ENEMY[k].col, false); sfx.stomp(p.combo); g.hitStop = Math.max(g.hitStop, 4 / 60); g.shake = Math.max(g.shake, 7); }
+        else { dmgNum(e.x, e.y - e.r, Math.round(sd), true); inkBurst(e.x, e.y, e.r * .7, ENEMY[k].col, false); sfx.stomp(p.combo); if (e.elite) { g.hitStop = Math.max(g.hitStop, 4 / 60); g.shake = Math.max(g.shake, 7); } }   // v89 M-29 크기 단계: 보통 밟기는 멈춤 · 흔들림 없음
         if (tLv) {
           const before = tLv >= 3 ? foeHpSum() : 0;
           explode(e.x, e.y + 20, 84, { tiles: false, dmg: Math.round(atkNow() * 1.5 * famMul('stomp')), ink: tLv >= 3 ? '#8a1a2a' : tLv >= 2 ? '#4a2a6a' : '#8a5a2a', cols: tLv >= 3 ? ['#ff6c7b', '#ffd27a', '#ffffff'] : tLv >= 2 ? ['#c88aff', '#ffd27a', '#ffffff'] : ['#ffd27a', '#c08040', '#ffffff'] });
@@ -958,7 +960,7 @@ function updateEnemies(dt, jumpHeld) {
       chunks(p.x, p.y - p.h / 2, 6, lv >= 3 ? ['#ff6c7b', '#ffffff', '#7fe8ff'] : ['#ffd27a', '#ffffff', '#c08040'], 260, 3);
       if (lv >= 3) { const n = Math.max(1, Math.round(Math.min(sd, (e.maxHp || sd)) * .2)); healBy(n); popup(p.x, p.y - 40, '+' + n, '#ff8aa0'); }
       if (e.hp <= 0) killEnemy(e, true);
-      else { dmgNum(e.x, e.y - e.r, Math.round(sd), true); sfx.stomp(p.combo); g.hitStop = Math.max(g.hitStop, 4 / 60); g.shake = Math.max(g.shake, 6); }
+      else { dmgNum(e.x, e.y - e.r, Math.round(sd), true); sfx.stomp(p.combo); if (e.elite) { g.hitStop = Math.max(g.hitStop, 4 / 60); g.shake = Math.max(g.shake, 6); } }   // v89 M-29 크기 단계
     } else if (p.inv <= 0 && !((e.charmU || 0) > g.t)) { refill(p); hurt(e.x, e.dmg); if (g.state === 'dying') return; }
   }
   if (g.enemies.length > 60) g.enemies = g.enemies.filter(e => e.alive);

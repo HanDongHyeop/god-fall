@@ -202,6 +202,8 @@ function drawEnemyShots() {
   const s = view.s;
   for (const b of game.ebul) {
     const x = wx(b.x), y = wy(b.y), r = b.r * s; if (y < -20 || y > view.H + 20) continue;
+    const eb = IMG.fx2_ebul;   // v89 적 탄 = 그린 구슬 7색 + 고드름(예전 원 3겹 · 세모 대신). 크기는 예전 바깥 테두리 그대로
+    if (ok(eb)) { if (b.shape === 'ice') { const D = r * 5.12; ctx.drawImage(eb, 448, 0, 64, 64, x - D / 2, y - r * 3.2 - D * .03, D, D); } else { const D = r * 2.9 * (1 + Math.sin((b.t || 0) * 14) * .06); ctx.drawImage(eb, hueNear(b.col, EBUL_HUE) * 64, 0, 64, 64, x - D / 2, y - D / 2, D, D); } continue; }
     if (b.shape === 'ice') {   // 고드름: 아래를 향한 얼음 가시
       ctx.fillStyle = 'rgba(10,20,40,.85)'; ctx.beginPath(); ctx.moveTo(x - r * 1.3, y - r * 3.2); ctx.lineTo(x + r * 1.3, y - r * 3.2); ctx.lineTo(x, y + r * 1.6); ctx.closePath(); ctx.fill();
       ctx.fillStyle = b.col; ctx.beginPath(); ctx.moveTo(x - r * .9, y - r * 3); ctx.lineTo(x + r * .9, y - r * 3); ctx.lineTo(x, y + r * 1.1); ctx.closePath(); ctx.fill();
@@ -211,6 +213,23 @@ function drawEnemyShots() {
     ctx.fillStyle = b.col; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x - r * .25, y - r * .25, r * .4, 0, 7); ctx.fill();
   }
+}
+/* v89 신 탄 = 그린 그림(assets/ui/fx2/shots.webp, 128px 칸 12개 한 줄). i = 칸 순서, h = 세계 px 높이, up = 늘 세워 그림(얼굴 · 음표 · 해),
+   sway = 좌우 까딱, spin = 도는 빠르기. 그림은 머리가 위라서 날아가는 쪽(+y)으로 돌려 그린다. 꼬리 = 같은 그림 잔상 2장(코드 선 대신).
+   그림을 아직 못 받았으면 false → 아래 옛 도형 그리기가 대신한다 */
+loadImg('fx2_shots', 'assets/ui/fx2/shots.webp', true);
+const SHOT_ART = { arrow: { i: 0, h: 42 }, wine: { i: 1, h: 23 }, bomb: { i: 2, h: 28 }, soul: { i: 3, h: 31, up: 1, sway: .12 }, bolt: { i: 4, h: 40 }, wave: { i: 5, h: 40 },
+  feather: { i: 6, h: 37, sway: .25 }, lion: { i: 7, h: 31, up: 1 }, gaze: { i: 8, h: 30 }, note: { i: 9, h: 25, up: 1, sway: .3 }, sun: { i: 10, h: 38, up: 1, spin: 4 }, rose: { i: 11, h: 18, spin: 9 } };
+function drawShotArt(b, s, big, ang) {
+  const im = IMG.fx2_shots; let A = SHOT_ART[b.kind]; if (!A || !ok(im)) return false;
+  if (b.kind === 'note' && big > 1) A = SHOT_ART.sun;
+  const D = A.h / .953 * s * big, grow = Math.min(1, b.t * 18 + .25), gap = Math.max(8, A.h * (A.up || A.spin ? .3 : .4)) * s * grow, c0 = A.up || A.spin ? 0 : -A.h * .22 * s;
+  for (let n = 2; n >= 0; n--) {
+    ctx.save(); ctx.translate(0, c0 - n * gap); ctx.globalAlpha = n ? (n === 1 ? .26 : .1) : 1;
+    ctx.rotate(A.spin ? b.t * A.spin + b.wob : (A.up ? -ang : Math.PI) + (A.sway ? Math.sin(b.t * 20 + b.wob) * A.sway : 0));
+    ctx.drawImage(im, A.i * 128, 0, 128, 128, -D / 2, -D / 2, D, D); ctx.restore();
+  }
+  return true;
 }
 /* 탄 = 신마다 다른 무기. 무기 등급 색이 꼬리에 묻어난다 */
 function drawBullets() {
@@ -231,6 +250,7 @@ function drawBullets() {
       ctx.strokeStyle = 'rgba(255,255,255,.72)'; ctx.lineWidth = 1.5 * s; ctx.beginPath(); ctx.moveTo(-5 * s, -Math.abs(tail) * .42); ctx.lineTo(-5 * s, -3 * s); ctx.moveTo(5 * s, -Math.abs(tail) * .5); ctx.lineTo(5 * s, -3 * s); ctx.stroke();
       const flap = Math.floor(b.t * 26) % 2 === 0, im = flap ? a : b2;
       if (ok(im)) { const w = (flap ? 19 : 12.5) * s * big, h = w * im.naturalHeight / im.naturalWidth; ctx.rotate(Math.sin(b.t * 30 + b.wob) * .22); ctx.drawImage(im, -w / 2, -h / 2, w, h); }
+    } else if (drawShotArt(b, s, big, ang)) {   // v89 그린 그림
     } else if (b.kind === 'arrow') {
       ctx.strokeStyle = tint; ctx.lineWidth = 2.4 * s; ctx.beginPath(); ctx.moveTo(0, -44 * s); ctx.lineTo(0, 0); ctx.stroke();
       ctx.strokeStyle = '#eef2ff'; ctx.lineWidth = 1.6 * s; ctx.beginPath(); ctx.moveTo(0, -20 * s); ctx.lineTo(0, 6 * s); ctx.stroke();
@@ -380,11 +400,62 @@ function drawHero() {
   drawPets();   // v39 동료 신수(올빼미 포함, pets.js)
   drawAuraFront();   // v33 신성 폭주 아우라(몸 앞 불씨·테두리). 예전의 금빛 원 하나는 없앴다
 }
+/* v89 남은 전투 이펙트 = 그린 그림(assets/ui/fx2, 굽기 = _기획/GOD FALL/출시점검/탄룰렛_그림_2026-12-22/cut2.py).
+   fxa = 128px 칸 4개(타격 별 3장 + 파도) · bolt = 낙뢰 한 줄기(위 → 아래 끝) · pillar = 48px 폭 빛기둥 6색 · ebul = 64px 칸 8개(적 탄 7색 + 고드름).
+   색은 예전 색에 가장 가까운 색상 벌을 고른다(끝 칸 = 흰). 코드는 자리 · 크기 · 투명도 · 장 넘기기만. 그림을 못 받았으면 false → 아래 옛 도형 */
+['fxa', 'bolt', 'pillar', 'ebul'].forEach(n => loadImg('fx2_' + n, `assets/ui/fx2/${n}.webp`, true));
+const PILLAR_HUE = [45, 130, 195, 270, 14, -1], EBUL_HUE = [8, 28, 340, 70, 198, 273, -1], _artHue = new Map();
+function hueNear(col, list) {
+  const key = col + '|' + list.length; let v = _artHue.get(key); if (v !== undefined) return v;
+  let r = 255, g = 255, b = 255; const c = String(col);
+  if (c[0] === '#') { let h = c.slice(1); if (h.length === 3) h = h.replace(/./g, q => q + q); r = parseInt(h.slice(0, 2), 16); g = parseInt(h.slice(2, 4), 16); b = parseInt(h.slice(4, 6), 16); }
+  else { const m = c.match(/[\d.]+/g); if (m && m.length >= 3) [r, g, b] = m.map(Number); }
+  const mx = Math.max(r, g, b), d = mx - Math.min(r, g, b); let h = 0; if (d) h = mx === r ? ((g - b) / d + 6) % 6 * 60 : mx === g ? ((b - r) / d + 2) * 60 : ((r - g) / d + 4) * 60;
+  v = list.length - 1; if (d >= 40) { let bd = 999; for (let i = 0; i < list.length - 1; i++) { let q = Math.abs(h - list[i]); q = Math.min(q, 360 - q); if (q < bd) { bd = q; v = i; } } }
+  _artHue.set(key, v); return v;
+}
+// 한 줄기 그림을 두 점 사이에 눕혀 늘린다(그림 위 끝 = 첫 점). 너무 길면 폭도 같이 키워 지그재그가 늘어져 보이지 않게
+function stretchArt(im, sx, sw, x0, y0, x1, y1, w, al, flip) {
+  const L = Math.hypot(x1 - x0, y1 - y0); if (L < 1) return;
+  ctx.save(); ctx.translate(x0, y0); ctx.rotate(Math.atan2(y1 - y0, x1 - x0) - Math.PI / 2); if (flip) ctx.scale(-1, 1);
+  const W_ = Math.max(w, L / 9); ctx.globalAlpha = al; ctx.drawImage(im, sx, 0, sw, im.naturalHeight, -W_ / 2, 0, W_, L); ctx.restore();
+}
+function drawFxArt(f, k, x, y, s) {
+  const t = f.type;
+  if (t === 'hit') {
+    const im = IMG.fx2_fxa; if (!ok(im)) return false; const i = k < .45 ? 1 : 2, D = f.r * s * 3.3;   // 닿는 그 프레임에 가장 밝은 장(오너 원칙, 흐름서 0-6) → 흩어지는 장. 작은 시작 장(0번)은 쓰지 않는다
+    ctx.save(); ctx.translate(x, y); ctx.rotate(f.rot); ctx.drawImage(im, i * 128, 0, 128, 128, -D / 2, -D / 2, D, D); ctx.restore(); return true;
+  }
+  if (t === 'zap' || t === 'arc' || t === 'bolt') {
+    const im = IMG.fx2_bolt; if (!ok(im)) return false; const sd = t === 'bolt' ? f.seed : f.x * 7;
+    if (t === 'arc') stretchArt(im, 0, im.naturalWidth, x, y, wx(f.x2), wy(f.y2), 20 * s, 1 - k * k, Math.sin(f.t * 80) > 0);
+    else stretchArt(im, 0, im.naturalWidth, x + Math.sin(sd) * 14 * s, 0, x, y, (t === 'bolt' ? 58 : 40) * s, 1 - k * k, Math.sin(sd * 3) > 0);
+    return true;
+  }
+  if (t === 'pillar') {
+    const im = IMG.fx2_pillar; if (!ok(im)) return false; const W_ = f.w * s * (1 + k * .4) * 1.6;
+    ctx.globalAlpha = 1 - k; ctx.drawImage(im, hueNear(f.col, PILLAR_HUE) * 48, 0, 48, 256, x - W_ / 2, 0, W_, y); ctx.globalAlpha = 1; return true;
+  }
+  if (t === 'beam') {
+    const im = IMG.fx2_pillar; if (!ok(im)) return false;
+    const X = wx(f.x0), Y = wy(f.y0), BW = (f.x1 - f.x0) * s, BH = (f.y1 - f.y0) * s, sx = hueNear(f.col, PILLAR_HUE) * 48;
+    ctx.save(); ctx.globalAlpha = clamp((f.life - f.t) / .12, 0, 1);
+    if (BW > BH) { ctx.translate(X, Y + BH / 2); ctx.rotate(-Math.PI / 2); ctx.drawImage(im, sx, 0, 48, 256, -BH * .8, 0, BH * 1.6, BW); }   // 가로 광선: 기둥을 눕힌다
+    else ctx.drawImage(im, sx, 0, 48, 256, X - BW * .3, Y, BW * 1.6, BH);
+    ctx.restore(); return true;
+  }
+  if (t === 'wave') {
+    const im = IMG.fx2_fxa; if (!ok(im)) return false; const D = 36 * s;
+    ctx.save(); ctx.translate(x, y - D * .46); if (f.vx < 0) ctx.scale(-1, 1); ctx.drawImage(im, 384, 0, 128, 128, -D / 2, -D / 2, D, D); ctx.restore(); return true;
+  }
+  return false;
+}
 /* 새 이펙트: 타격 별, 방사선, 시체 섬광, 낙뢰, 전격 */
 function drawFx2() {
   const s = view.s, g = game;
   for (const f of g.fx) {
     const k = f.t / f.life, x = wx(f.x), y = wy(f.y);
+    if (drawFxArt(f, k, x, y, s)) continue;   // v89 그린 그림(타격 별 · 낙뢰 · 전격 · 빛기둥 · 광선 · 파도)
     if (f.type === 'hit') {
       const r = f.r * s * (k < .4 ? .5 + k * 1.2 : 1 - (k - .4) * .9);
       ctx.save(); ctx.translate(x, y); ctx.rotate(f.rot); ctx.fillStyle = '#fff'; ctx.beginPath();

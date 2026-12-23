@@ -61,7 +61,7 @@ function monFire(e) {
       g.ebul.push({ x: e.x, y: e.y - e.r, vx, vy, g: G, r: 7, dmg: Math.round(e.dmg * .8), t: 0, col: skCol(e), pool: 'poison' });
     }
   }
-  else if (sk === 'laser') { e.beamT = .28; g.fx.push({ type: 'beam', x0: TILE, x1: WORLD_W - TILE, y0: e.beamY - 7, y1: e.beamY + 7, x: 0, y: 0, t: 0, life: .28, col: skCol(e) }); g.shake = Math.max(g.shake, 4); }
+  else if (sk === 'laser') { e.beamT = .28; g.fx.push({ type: 'beam', x0: TILE, x1: WORLD_W - TILE, y0: e.beamY - 7, y1: e.beamY + 7, x: 0, y: 0, t: 0, life: .28, col: skCol(e) }); g.fx.push({ type: 'hit', x: e.x, y: e.beamY, r: 18, t: 0, life: .1, rot: 0 }); g.shake = Math.max(g.shake, 4); }   // v89 M-29
   else if (sk === 'charge') { e.spd0 = e.spd; e.spd = e.spd * (el ? 4.2 : 3.4); e.dir = Math.sign(p.x - e.x) || 1; e.chargeT = .75; e.charging = true; }
   if (sk !== 'charge') sfx.spit();
 }
