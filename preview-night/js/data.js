@@ -380,6 +380,12 @@ const DOOR = { chance: .8, from: .6, to: .88, mini: .16 };
 const FORK = { at: [1, 2, 4], x: [.28, .72], eliteHp: 1.3, rooms: ['shop', 'treasure', 'altar', 'spring'], img: { elite: 'trap', shop: 'shop', treasure: 'treasure', altar: 'altar', spring: 'spring', wheel: 'treasure', nymph: 'spring' } };   // 2026-11-06 함정 10% → 16%
 /* 중간 보스: 그 챕터 보스의 작은 판. 움직임은 진짜 보스와 같은 속도, 공격은 약하다.
    power = 피해 배율, tempo = 공격 박자 배율(예고·탄속·대기), hp = 진짜 보스 체력 대비, minShots = 최소 몇 발을 맞혀야 잡히는지 */
+/* v91(2026-12-23 오너 '작은 티탄이 캐릭터보다 위에 있어 타격이 안 된다'): 떠 있는 보스(망자의 종 · 티탄의 심장 · 첫 번째 어둠과 그 작은 판)의 높이 규칙.
+   우리 공격은 '밟기 + 아래로 쏘기'뿐이므로 떠 있는 보스는 ① 평소 낮게 떠다니고(low = 발이 바닥에서 뜨는 높이 px) ② 가끔만 높이 오르고(high = 그 확률)
+   ③ 주인공보다 위에 up초 넘게 못 있고(내려온다) ④ 공격을 마치면 바닥에 내려앉아 rest초 쉰다(그동안 밟기 · 쏘기 1.25배, 부딪혀도 안 다침).
+   주소 ?atk=a(기본) | b(위로 뛰어 머리로 들이받아 떨어뜨리기) | c(보스가 위에 있으면 탄이 위로 나감) — 오너가 폰에서 비교하는 스위치, b · c는 a에 더한 것 */
+const FLOAT = { low: [6, 64], high: .22, up: 1, rest: { mini: 1.5, boss: 1.2 } };
+const ATK_MODE = (/[?&]atk=([abc])(?:&|$)/.exec(typeof location === 'object' ? location.search : '') || [0, 'a'])[1];
 const MINI = { power: .4, tempo: .55, hp: .55, minShots: 24,
   byBoss: [
     { n: 1, scale: .48, weights: { hop: 3, inhale: 2, spit: 2 } },

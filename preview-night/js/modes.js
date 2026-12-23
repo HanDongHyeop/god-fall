@@ -4,16 +4,20 @@
         장어는 느리게/빠르게 튀어올라 물고(붉은 경고), 체력이 줄면 빨라지고 · 탄을 뱉고 · 졸개를 부르고 · 기둥 광선을 쏜다. 발판은 통과 발판뿐이라 걸리적거리지 않는다 */
 'use strict';
 const MODES = {
-  seal: { name: '보스 봉인전', sub: '2분 동안 보스에게 준 피해가 점수', open: 2, tries: 2, time: 120, cardEvery: .8, cards: 6, tier: [100, 250, 500, 900] },   // tier = 보상 단계(보스 체력 대비 %)
-  eel: { name: '심연의 장어', sub: '올라오는 장어를 피해 위로 뛰며 쏘아 쓰러뜨리기', open: 3, tries: 2, cardEvery: .14, cards: 6 },
+  seal: { name: '보스 봉인전', sub: '2분 동안 보스에게 준 피해가 점수', open: 2, tries: 2, time: 120, cardAt: [40, 80], cards: 2, tier: [100, 250, 500, 900] },   // tier = 보상 단계(보스 체력 대비 %)
+  eel: { name: '심연의 장어', sub: '피하고, 장어가 지치면 머리를 밟아 쓰러뜨리기', open: 3, tries: 2, cardAt: [.66, .33], cardGap: 20, cards: 2 },   // v91 카드 창 7번(11초마다, 짧으면 4초) → 3번: 시작 + 단계가 바뀔 때(체력 66% · 33%), 앞 창에서 20초 안에는 안 뜸
 };
 /* v47(2026-11-23 사용자 요청): 장어가 올라오는 속도 = 화면이 올라가는 속도. 주인공이 아무리 올라가도 장어는 늘 화면 아래쪽에 보인다(view = 평소 입 끝이 놓이는 화면 높이 비율).
    공격: 통째로 솟기(느리게 높이 slow · 빠르게 낮게 fast) + 얇게 치고 올라오기(stab: 폭 w px ≈ 화면의 1/3, 높이 = 화면의 h배) + 뱉기 · 기둥 광선 · 졸개.
    gapT = 단계별 공격 사이 쉬는 시간, extend = 맨 위에서 이 칸 수 안으로 들어오면 맵을 위로 이어 붙인다 */
 const EEL = {
-  rows: 420, hpK: 2.8, rise: [62, 78, 96], view: .8, gapT: [3.2, 2.6, 2],
+  rows: 420, hpK: 3.8, rise: [62, 78, 96], view: .8, gapT: [3.2, 2.6, 2],
   slow: { h: 290, warn: .95, up: .4 }, fast: { h: 190, warn: .55, up: .13 }, hold: .22, down: .5,
   stab: { w: (WORLD_W - 2 * TILE) / 3 - 6, h: .64, warn: .6, up: .12, hold: .26, down: .32 },   // v50 벽이 없어져 화면이 넓어졌다: 띠 폭 = 화면의 1/3(틈 3px씩)
+  /* v91(2026-12-23 오너 '더 재미있고 할 만하게'): 다운웰 마지막 보스처럼 '피하기 → 틈에 몰아치기'가 번갈아 온다.
+     큰 공격이 끝나면 지쳐서(tired 초) 입을 다물고 멈춘다 → 머리가 발판이 된다: 밟으면 최대 체력의 1/stompN + 탄창 가득 + 높이 튐, 탄은 weakK배.
+     mob = 사이사이 박쥐가 날아온다(밟고 올라가며 콤보 · 신성 폭주). reach = 내 탄은 신에 상관없이 화면 끝까지 닿는다 */
+  tired: { slow: 2.8, fast: 2.6, stab: 1.9, stab2: 2.2, sweep: 2.8 }, tiredUp: 70, stompN: 24, weakK: 1.6, mob: [4.6, 4.2, 3.8], mobMax: 3,
   bite: 30, spit: 3.2, laser: 4.6, summon: 6, imgW: 1.3, extend: 110, shift: 200,
 };
 for (const k of ['eel_open', 'eel_bite']) loadImg(k, `assets/mon/${k}.webp`, true);
@@ -53,7 +57,7 @@ function modeBuild() {
     g.eelTop = { c0: 3, r: F - 3, n: 0 }; eelPlats();
     p.x = WORLD_W / 2; p.y = F * TILE - p.h / 2 - 1; p.vx = p.vy = 0; p.onGround = true;
     const base = BOSSES[g.biome.boss], hp = Math.round(DIFF.bossHp(chapterOf(g.wave) * STAGES + STAGES) * base.hpMul * EEL.hpK);
-    g.eel = { y: F * TILE + 140, hp, maxHp: hp, phase: 0, t: 0, lungeT: 3, warn: null, lunge: null, off: 0, stabs: [], spitT: 2, laserT: 3, sumT: 4, cards: 0, flash: 0, biteT: 0, chompT: 1, dead: 0, first: false, cols: null, lz: null, last: '' };
+    g.eel = { y: F * TILE + 140, hp, maxHp: hp, phase: 0, t: 0, lungeT: 3, warn: null, lunge: null, off: 0, stabs: [], spitT: 2, laserT: 3, sumT: 5, cards: 0, cardT: 0, tired: 0, tiredN: 0, stomps: 0, wx: WORLD_W / 2, flash: 0, biteT: 0, chompT: 1, dead: 0, first: false, cols: null, lz: null, last: '' };
     g.cam = Math.max(0, g.levelH + TILE - view.worldH);
   }
 }
@@ -80,7 +84,7 @@ function eelExtend() {
 }
 const eelLine = () => { const E = game.eel; return E.y - E.off; };   // 지금 입 끝(물리는 선)의 높이
 function eelPhase() { const E = game.eel, k = E.hp / E.maxHp; return k > .66 ? 0 : k > .33 ? 1 : 2; }
-function modeCard(title, sub) { const g = game, p = g.p; openCards(false, { title, sub, after: () => { g.state = 'play'; p.inv = Math.max(p.inv, .8); input.clearAll(); input.blockUntil = performance.now() + 150; } }); }
+function modeCard(title, sub, boost = false) { const g = game, p = g.p; openCards(boost, { title, sub, after: () => { g.state = 'play'; p.inv = Math.max(p.inv, .8); input.clearAll(); input.blockUntil = performance.now() + 150; } }); }
 /* 1프레임. tick 끝(카메라 뒤)에서 부른다 */
 function modeTick(dt) {
   const g = game, p = g.p; if (g.state !== 'play') return;
@@ -90,7 +94,7 @@ function modeTick(dt) {
     S.on = true; S.t -= dt;
     // 보스 체력이 5% 아래로 내려가면 다시 채운다(준 피해는 계속 센다). 2단계(사나움)는 그대로 남는다
     const total = S.dmg + (b.maxHp - b.hp);
-    if (S.cards < MODES.seal.cards && total >= (S.cards + 1) * MODES.seal.cardEvery * S.max) { S.cards++; modeCard('봉인이 흔들린다!', '능력 하나를 고르세요'); return; }
+    if (S.cards < MODES.seal.cards && MODES.seal.time - S.t >= MODES.seal.cardAt[S.cards]) { S.cards++; modeCard('봉인이 흔들린다!', '능력 하나를 고르세요', true); return; }   // v91 준 피해마다(2분에 7번) → 40초마다(시작까지 3번)
     if (S.t <= 0) { S.t = 0; finishRun(false); }
     return;
   }
@@ -100,12 +104,13 @@ function modeTick(dt) {
   if (E.dead > 0) { E.dead += dt; E.y += 260 * dt; g.shake = Math.max(g.shake, 6 * Math.max(0, 1 - E.dead)); if (E.dead > 1.8) { g.clear = true; finishRun(false); } g.cam = approachSnap(g.cam, clamp(p.y - view.worldH * .58, 0, g.levelH + TILE - view.worldH), 8, dt, .05); return; }
   const ph = E.phase = eelPhase(), feet = p.y + p.h / 2, ST = EEL.stab, third = (WORLD_W - 2 * TILE) / 3;
   // 올라온다: 늘 같은 속도(단계가 오르면 빨라진다). 화면도 이 속도로 올라간다
-  E.y -= EEL.rise[ph] * dt;
+  E.y -= EEL.rise[ph] * (E.tired > 0 ? .3 : 1) * dt;   // v91 지친 동안은 거의 멈춘다(화면도 같이 → 숨 돌릴 틈)
   if (E.y < EEL.extend * TILE) eelExtend();
   if (!E.broke && E.y < (g.floorRow + 1) * TILE + 30) { E.broke = true; for (let c = 1; c < COLS - 1; c++) { lvl.set(c, g.floorRow, EMPTY); inkBurst((c + .5) * TILE, g.floorRow * TILE + 10, 5, '#6a5a6a', false); } g.shake = Math.max(g.shake, 10); sfx.boom(); }   // 처음 서 있던 바닥은 장어가 부수고 올라온다(탄이 바닥에 막히지 않게)
-  E.chompT -= dt; if (E.chompT <= 0) { E.chompT = .9 + Math.random() * .9; if (!E.lunge && !E.warn) E.biteT = Math.max(E.biteT, .12); }   // 평소에도 입을 뻐끔거린다
+  E.chompT -= dt; if (E.chompT <= 0) { E.chompT = .9 + Math.random() * .9; if (!E.lunge && !E.warn && !(E.tired > 0)) E.biteT = Math.max(E.biteT, .12); }   // 평소에도 입을 뻐끔거린다
   // 공격 고르기: 통째로 솟기(느리게 · 빠르게) / 얇게 치고 올라오기(한 번 · 두 번 · 훑기). 같은 공격이 두 번 이어지지 않는다
-  const busy = E.warn || E.lunge || E.stabs.length;
+  eelTired(dt);
+  const busy = E.warn || E.lunge || E.stabs.length || E.tired > 0;
   if (!busy) { E.lungeT -= dt; if (E.lungeT <= 0) {
     const tbl = [[['slow', 45], ['stab', 55]], [['slow', 18], ['fast', 24], ['stab', 22], ['stab2', 36]], [['slow', 14], ['fast', 24], ['stab2', 26], ['sweep', 36]]][ph].filter(a => a[0] !== E.last);
     let roll = Math.random() * tbl.reduce((a, b) => a + b[1], 0), kind = tbl[0][0]; for (const [k, w] of tbl) { if (roll < w) { kind = k; break; } roll -= w; }
@@ -117,12 +122,12 @@ function modeTick(dt) {
     else { const dir = p.x < WORLD_W / 2 ? -1 : 1; for (let i = 0; i < 3; i++) E.stabs.push({ x: lane(TILE + ((dir > 0 ? i : 2 - i) + .5) * third), t: -i * .5 }); }   // 훑기: 주인공이 있는 쪽이 마지막
   } }
   // 통째로 솟기: 붉은 경고(warn) → 솟구침(up) → 잠깐 머묾 → 내려감
-  if (E.warn) { E.warn.t += dt; if (E.warn.t >= E.warn.K.warn) { E.lunge = { t: 0, K: E.warn.K }; E.warn = null; sfx.boom(); g.shake = Math.max(g.shake, 12); vibrate(40); } }
+  if (E.warn) { E.warn.t += dt; if (E.warn.t >= E.warn.K.warn) { E.lunge = { t: 0, K: E.warn.K }; E.warn = null; sfx.boom(); g.shake = Math.max(g.shake, 12); vibrate(40); eelChew(); } }
   if (E.lunge) {
     const L = E.lunge, K = L.K; L.t += dt; const a = K.up, b2 = a + EEL.hold, c = b2 + EEL.down;
     E.off = L.t < a ? K.h * (1 - Math.pow(1 - L.t / a, 2)) : L.t < b2 ? K.h : K.h * Math.max(0, 1 - (L.t - b2) / EEL.down);
     if (L.t >= a && L.t < a + .12) E.biteT = .16;
-    if (L.t >= c) { E.lunge = null; E.off = 0; E.lungeT = EEL.gapT[ph] * (.8 + Math.random() * .4); }
+    if (L.t >= c) { E.lunge = null; E.off = 0; E.lungeT = EEL.gapT[ph] * (.8 + Math.random() * .4); eelTire(); }
   }
   // 얇게 치고 올라오기: 세로 띠 경고 → 그 띠로만 화면 위쪽까지 확 솟았다가 들어간다. off = 지금 솟은 높이
   const stabH = view.worldH * ST.h;
@@ -132,32 +137,57 @@ function modeTick(dt) {
     S.off = t < 0 ? 0 : t < ST.up ? stabH * (1 - Math.pow(1 - t / ST.up, 2)) : t < ST.up + ST.hold ? stabH : stabH * Math.max(0, 1 - (t - ST.up - ST.hold) / ST.down);
     S.done = t >= ST.up + ST.hold + ST.down;
   }
-  if (E.stabs.length && E.stabs.every(S => S.done)) { E.stabs = []; E.lungeT = EEL.gapT[ph] * (.8 + Math.random() * .4); }
+  if (E.stabs.length && E.stabs.every(S => S.done)) { E.stabs = []; E.lungeT = EEL.gapT[ph] * (.8 + Math.random() * .4); eelTire(); }
   // 물기: 발이 입 끝보다 아래면 크게 다치고 위로 튕겨 나온다(얇은 공격은 그 띠 안에서만)
   const line = eelLine(), inStab = S => S.off > 0 && Math.abs(p.x - S.x) < ST.w / 2 + p.w * .3 && feet > E.y - S.off + 8, hitS = E.stabs.find(inStab);
-  if ((feet > line + 8 || hitS) && p.inv <= 0 && !g.god) { hurt(p.x, Math.round(EEL.bite * DIFF.dmg(g.wave))); if (g.state === 'dying') return; if (feet > line + 8) p.vy = -780; else { p.vy = Math.min(p.vy, -420); p.vx = (p.x < hitS.x ? -1 : 1) * 260; } p.inv = Math.max(p.inv, 1.1); E.biteT = .2; g.shake = Math.max(g.shake, 14); }
+  if (E.tired > 0 && feet > line - 4) eelStomp(line);
+  else if ((feet > line + 8 || hitS) && p.inv <= 0 && !g.god) { hurt(p.x, Math.round(EEL.bite * DIFF.dmg(g.wave))); if (g.state === 'dying') return; if (feet > line + 8) p.vy = -780; else { p.vy = Math.min(p.vy, -420); p.vx = (p.x < hitS.x ? -1 : 1) * 260; } p.inv = Math.max(p.inv, 1.1); E.biteT = .2; g.shake = Math.max(g.shake, 14); }
   else if (feet > line + 8 && (g.god || p.inv > 0) && p.vy > -200) p.vy = -640;
   // 내 탄: 입(통째 · 얇은 머리)에 닿으면 피해
   for (const b of g.bullets) { if (b.dead) continue; const S = E.stabs.find(S => S.off > 0 && Math.abs(b.x - S.x) < ST.w / 2 && b.y >= E.y - S.off - 4), top = S ? E.y - S.off : line;
     if (!S && !(b.y >= line - 4 && b.y < line + 120)) continue;
-    b.dead = true; E.hp -= b.dmg; E.flash = 1; dmgNum(b.x, top - 6, b.dmg, b.crit); g.fx.push({ type: 'hit', x: b.x, y: top, r: 12, t: 0, life: .08, rot: 0 }); if (Math.random() < .3) sfx.hit();
+    const wk = E.tired > 0, bd = wk ? Math.round(b.dmg * EEL.weakK) : b.dmg;   // v91 지친 동안은 더 아프다(숫자도 크게)
+    b.dead = true; E.hp -= bd; E.flash = 1; dmgNum(b.x, top - 6, bd, b.crit || wk); g.fx.push({ type: 'hit', x: b.x, y: top, r: 12, t: 0, life: .08, rot: 0 }); if (Math.random() < .3) sfx.hit();
   }
-  if (E.hp <= 0) { E.hp = 0; E.dead = .01; E.warn = E.lunge = null; E.stabs = []; E.off = 0; g.ebul = []; for (const e of g.enemies) if (e.alive) killEnemy(e, false); g.whiteout = .6; g.shake = 18; sfx.bigBoom(); vibrate(80); popup(p.x, p.y - 60, '장어를 쓰러뜨렸다!', '#ffe27a', true); return; }
-  const dealt = 1 - E.hp / E.maxHp;
-  if (E.cards < MODES.eel.cards && dealt >= (E.cards + 1) * MODES.eel.cardEvery) { E.cards++; modeCard('장어가 움찔했다!', '능력 하나를 고르세요'); return; }
+  if (E.hp <= 0) { E.hp = 0; E.dead = .01; E.warn = E.lunge = null; E.stabs = []; E.off = 0; E.tired = 0; g.ebul = []; for (const e of g.enemies) if (e.alive) killEnemy(e, false); g.whiteout = .6; g.shake = 18; sfx.bigBoom(); vibrate(80); popup(p.x, p.y - 60, '장어를 쓰러뜨렸다!', '#ffe27a', true); return; }
+  // v91 카드는 단계가 바뀔 때만, 공격이나 틈(지침)을 끊지 않고 그 뒤에 연다
+  const M = MODES.eel;
+  if (E.cards < M.cards && E.hp <= E.maxHp * M.cardAt[E.cards] && E.t - E.cardT >= M.cardGap && !E.warn && !E.lunge && !E.stabs.length && !(E.tired > 0)) { E.cards++; E.cardT = E.t; modeCard('장어가 사나워진다!', '능력 하나를 고르고 버티세요', true); return; }
+  // v91 박쥐: 1단계부터 온다. 주인공과 장어 사이 높이의 화면 옆에서 들어온다
+  E.sumT -= dt;
+  if (E.sumT <= 0) { E.sumT = EEL.mob[ph] * (.85 + Math.random() * .3); const n = g.enemies.filter(e => e.alive).length;
+    for (let i = 0; i < Math.min(ph ? 2 : 1, EEL.mobMax - n); i++) { const sd = (E.mobSide = -(E.mobSide || 1)), y = clamp(p.y + 90 + i * 70, g.cam + 120, line - 110), x = sd > 0 ? WORLD_W - TILE - 12 : TILE + 12, e = mkEnemy('bat', x, y, { sleep: false, ph: Math.random() * 6 }); e.vx = -sd * (95 + ph * 15); e.vy = -EEL.rise[ph] * .8; g.enemies.push(e); inkBurst(x, y, 9, ENEMY.bat.col, false); } }
   // 2단계부터 탄을 뱉는다(주인공 쪽으로 세 갈래)
-  if (ph >= 1) { E.spitT -= dt; if (E.spitT <= 0 && !E.lunge) { E.spitT = EEL.spit * (ph === 2 ? .8 : 1); const d = Math.round(18 * DIFF.dmg(g.wave)); for (const k of [-1, 0, 1]) { const tx = p.x + k * 70, x0 = clamp(p.x + k * 40, TILE + 20, WORLD_W - TILE - 20); g.ebul.push({ x: x0, y: line - 10, vx: (tx - x0) * .6, vy: -340, g: 150, r: 7, dmg: d, t: 0, col: '#ff7a9a', ghost: true }); } sfx.spit(); E.biteT = .2; } }
+  if (ph >= 1 && !(E.tired > 0)) { E.spitT -= dt; if (E.spitT <= 0 && !E.lunge) { E.spitT = EEL.spit * (ph === 2 ? .8 : 1); const d = Math.round(18 * DIFF.dmg(g.wave)); for (const k of [-1, 0, 1]) { const tx = p.x + k * 70, x0 = clamp(p.x + k * 40, TILE + 20, WORLD_W - TILE - 20); g.ebul.push({ x: x0, y: line - 10, vx: (tx - x0) * .6, vy: -340, g: 150, r: 7, dmg: d, t: 0, col: '#ff7a9a', ghost: true }); } sfx.spit(); E.biteT = .2; } }
   // 3단계: 기둥 광선(붉은 경고 뒤) + 졸개
   if (ph >= 2) {
-    E.laserT -= dt;
+    if (!(E.tired > 0)) E.laserT -= dt;
     if (E.laserT <= 0 && !E.lz) { E.laserT = EEL.laser; const pc = clamp(Math.floor(p.x / TILE), 1, COLS - 2), cols = [pc]; let c2; do { c2 = 1 + Math.floor(Math.random() * (COLS - 2)); } while (c2 === pc); cols.push(c2); E.lz = { t: 0, cols, fired: false }; for (const c of cols) g.fx.push({ type: 'warn', x0: c * TILE + 2, x1: (c + 1) * TILE - 2, y0: g.cam - 40, y1: line, x: 0, y: 0, t: 0, life: .7 }); }
     if (E.lz) { const Z = E.lz; Z.t += dt; if (Z.t > .7 && !Z.fired) { Z.fired = true; for (const c of Z.cols) g.fx.push({ type: 'beam', x0: c * TILE + 2, x1: (c + 1) * TILE - 2, y0: g.cam - 40, y1: line, x: 0, y: 0, t: 0, life: .32, col: '#ff5a7a' }); g.shake = Math.max(g.shake, 8); sfx.zap(); }
       if (Z.fired && Z.t < 1.02 && p.inv <= 0 && Z.cols.includes(Math.floor(p.x / TILE))) { hurt(p.x, Math.round(22 * DIFF.dmg(g.wave))); if (g.state === 'dying') return; }
       if (Z.t > 1.1) E.lz = null; }
-    E.sumT -= dt; if (E.sumT <= 0) { E.sumT = EEL.summon; if (g.enemies.filter(e => e.alive).length < 5) for (let i = 0; i < 2; i++) { const x = TILE + 30 + Math.random() * (WORLD_W - 2 * TILE - 60), y = g.cam + 60 + Math.random() * 80; g.enemies.push(mkEnemy('bat', x, y, { sleep: false, ph: Math.random() * 6 })); inkBurst(x, y, 10, ENEMY.bat.col, false); } }
   }
   // 카메라: 장어에 묶인다. 평소 입 끝이 화면 높이의 EEL.view 지점에 오도록 장어 속도로 올라간다(주인공이 올라가도 장어가 화면 밖으로 내려가지 않는다)
   g.cam = clamp(E.y - view.worldH * EEL.view, 0, Math.max(0, g.levelH + TILE - view.worldH));
+}
+/* v91 통째로 솟을 때 입에 걸리는 발판(머리 위 200px까지)을 씹어 부순다 → 지친 머리 위로 떨어질 길이 열린다. 물려서 튕기는 높이(약 200px)로 남은 발판에 다시 올라갈 수 있는 만큼만 */
+function eelChew() { const g = game, E = g.eel, r1 = Math.floor(E.y / TILE), r0 = Math.ceil((E.y - 200) / TILE); for (let r = r0; r <= r1; r++) for (let c = 1; c < COLS - 1; c++) if (lvl.at(c, r) === ONEWAY) { lvl.set(c, r, EMPTY); chunks((c + .5) * TILE, r * TILE + 6, 2, ['#b0606a', '#6a3040', '#e8a0a8'], 200, 3.4); } }
+/* v91 지침: 큰 공격이 끝나면 고개를 조금 든 채 입을 다물고 헐떡인다. 끝나기 0.5초 전부터 부르르 떨고, 끝나면 위에 있던 주인공을 다치지 않게 튕겨 낸다 */
+function eelTire() { const E = game.eel; if (E.hp <= 0) return; E.tired = E.tired0 = EEL.tired[E.last] || 2; E.tiredN++; E.biteT = 0; eelChew(); E.lungeT *= .65;   /* 쉬는 틈이 이미 있었으니 다음 공격까지는 짧게 */ sfx.land(); game.shake = Math.max(game.shake, 6);
+  if (E.tiredN <= 3) popup(WORLD_W / 2, E.y - EEL.tiredUp - 96, E.tiredN === 1 ? '지쳤다! 머리를 밟아라' : '지금이야!', '#ffe27a', true); }
+function eelTired(dt) {
+  const g = game, E = g.eel, p = g.p; if (!(E.tired > 0)) return;
+  E.tired -= dt; const t = E.tired0 - E.tired; E.off = EEL.tiredUp * Math.min(1, t / .25) * (E.tired < .3 ? Math.max(0, E.tired / .3) : 1);
+  if (E.tired <= 0) { E.tired = 0; E.off = 0; if (p.y + p.h / 2 > E.y - 90) { p.vy = Math.min(p.vy, -700); p.inv = Math.max(p.inv, .7); refill(p); gust(p.x, p.y + p.h / 2, 40); } sfx.roar(); }
+}
+function eelStomp(line) {
+  const g = game, E = g.eel, p = g.p; p.y = line - 4 - p.h / 2;
+  if (p.vy < -60) return;
+  const d = Math.max(1, Math.ceil(E.maxHp / EEL.stompN * (1 + .25 * famLv('titan'))));   // 밟기 피해는 공격력과 상관없이 정해진 몫(보스 밟기와 같은 규칙), 타이탄 카드는 더 세게
+  E.hp -= d; E.flash = 1; E.stomps++; addCombo(); refill(p); p.jumpState = true;
+  p.vy = (input.jumpHeld || input.keys.j ? -T.stompHoldV : -T.stompV) * (1 + (g.st.stompBounce || 0)); p.squash = -.3; p.spin = 1; p.inv = Math.max(p.inv, .25);
+  popup(p.x + (p.x > WORLD_W / 2 ? -74 : 74), line - 56, String(d), '#ffe05a', 2); E.stFx = { x: p.x, t: g.t };   // 채점: 섬광 · 고리 · 숫자 아래쪽이 머리 그림에 가려 반쪽만 보임 → 머리 앞에 그리고(drawModeFront), 숫자는 주인공 옆 위로 크게
+  chunks(p.x, line, 7, ['#ffd0dc', '#7a3a5a', '#ffffff'], 260, 3.6); feathers(p.x, p.y + 6, 3, 110); g.kick = 5; g.shake = Math.max(g.shake, 8); g.hitStop = Math.max(g.hitStop, 4 / 60); sfx.stomp(p.combo); vibrate(25);
 }
 /* 모드가 끝났을 때(finishRun에서): 점수 → 보상 → 결과 창 */
 function modeFinish() {
@@ -184,7 +214,7 @@ function drawModeFront() {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `${(E.warn.fast ? 30 : 24) * s}px ${FONT}`; textOut(E.warn.fast ? '!!' : '!', W / 2, y0 + (yL - y0) * .45, bl > .5 ? '#ffd24a' : '#ff5068', 4);
     ctx.fillStyle = `rgba(255,255,255,${.25 * (1 - k)})`; ctx.fillRect(0, y0 + (yL - y0) * (1 - k), W, 2 * s);
   }
-  const im0 = E.biteT > 0 ? IMG.eel_bite : IMG.eel_open;
+  const tired = E.tired > 0, im0 = tired || E.biteT > 0 && !E.lunge ? IMG.eel_bite : IMG.eel_open;   // 채점: 솟은 꼭대기의 다문 입이 '밟아도 되는 지친 입'과 똑같아 헷갈림 → 솟는 동안은 늘 벌린 입
   // 얇게 치고 올라오기: 세로 띠 경고(아래에서 위로 차오르는 빛) → 그 띠 폭의 머리가 확 솟는다
   for (const S of E.stabs) {
     const x0 = wx(S.x - ST.w / 2), w = ST.w * s, yTop = wy(E.y - view.worldH * ST.h), yB = wy(E.y);
@@ -196,17 +226,26 @@ function drawModeFront() {
     }
     if (S.off > 0) { const im = S.t - ST.warn < ST.up + .1 ? IMG.eel_bite : IMG.eel_open, tip = wy(E.y - S.off), iw = w * 1.5, ih = ok(im) ? iw * im.naturalHeight / im.naturalWidth : 60 * s;
       ctx.save(); ctx.beginPath(); ctx.rect(x0, -H, w, H * 3); ctx.clip();
-      ctx.fillStyle = '#1c0d1e'; ctx.fillRect(x0, tip + ih * .5, w, H);
+      ctx.fillStyle = '#261423'; ctx.fillRect(x0, tip + ih * .5, w, H);
       ctx.fillStyle = 'rgba(255,90,120,.22)'; ctx.fillRect(x0, tip + ih * .5, 3 * s, H); ctx.fillRect(x0 + w - 3 * s, tip + ih * .5, 3 * s, H);
       if (ok(im)) ctx.drawImage(im, x0 + w / 2 - iw / 2, tip - ih * .08, iw, ih);
       ctx.restore();
     }
   }
   // 몸통: 화면 아래까지 어두운 살, 그 위에 머리 그림(입 끝 = line). 평소에도 빠르게 들썩이고 뻐끔거린다
-  const im = im0, iw = (WORLD_W - 2 * TILE) * EEL.imgW * s, ih = ok(im) ? iw * im.naturalHeight / im.naturalWidth : 160 * s, top = yL - ih * (E.biteT > 0 ? .06 : .1), bob = Math.sin(g.t * 6.5) * 4 * s, sway = Math.sin(g.t * 2.3) * 5 * s;
-  ctx.fillStyle = '#1c0d1e'; ctx.fillRect(wx(TILE), top + ih * .55 + bob, (WORLD_W - 2 * TILE) * s, H - (top + ih * .55) + 40 * s);
+  const im = im0, iw = (WORLD_W - 2 * TILE) * EEL.imgW * s, ih = ok(im) ? iw * im.naturalHeight / im.naturalWidth : 160 * s, top = yL - ih * (E.biteT > 0 || tired ? .06 : .1), bob = tired ? Math.sin(g.t * 3) * 2 * s : Math.sin(g.t * 6.5) * 4 * s, sway = tired ? (E.tired < .5 ? Math.sin(g.t * 60) * 3 * s : 0) : Math.sin(g.t * 2.3) * 5 * s;
+  ctx.fillStyle = '#261423'; ctx.fillRect(wx(TILE), top + ih * .55 + bob, (WORLD_W - 2 * TILE) * s, H - (top + ih * .55) + 40 * s);
   if (ok(im)) { const sq = E.biteT > 0 ? 1.07 : 1 + .04 * Math.sin(g.t * 9); ctx.save(); ctx.beginPath(); ctx.rect(wx(TILE), -H, (WORLD_W - 2 * TILE) * s, H * 3); ctx.clip(); ctx.drawImage(im, W / 2 - iw * sq / 2 + sway, top + bob, iw * sq, ih); if (E.flash > 0) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = E.flash * .5; ctx.drawImage(im, W / 2 - iw * sq / 2 + sway, top + bob, iw * sq, ih); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; } ctx.restore(); }
+  if (E.stFx) { const F = E.stFx, q = g.t - F.t, rg = IMG.fx2_ring_gold, kl = IMG.fx2_kill; if (q < 0 || q > .3) E.stFx = null; else { const X = wx(F.x), Y = wy(line + 6); if (ok(rg)) drawRingArt(rg, X, Y, 78 * s, q / .3); if (ok(kl) && q < .07) { const cs = kl.naturalHeight, D = 96 * s; ctx.drawImage(kl, cs, 0, cs, cs, X - D / 2, Y - D / 2, D, D); } } }   // 밟은 자리 섬광(닿은 프레임부터) + 금빛 고리
+  if (tired) { drawWeakMark(WORLD_W / 2, line, 200, E.tired, 3); return; }   // v91 붉은 위험 빛 대신 밟기 표시
   const gl = ctx.createLinearGradient(0, yL - 90 * s, 0, yL); gl.addColorStop(0, 'rgba(255,60,90,0)'); gl.addColorStop(1, `rgba(255,60,90,${.16 + .08 * Math.sin(g.t * 4)})`); ctx.fillStyle = gl; ctx.fillRect(wx(TILE), yL - 90 * s, (WORLD_W - 2 * TILE) * s, 90 * s);
+}
+/* v91 '지금 밟아도 된다' 표시 = 이미 있는 그림만(그린 꺾쇠를 아래로 · 그린 반짝이가 머리 위를 돎). 장어 · 떠 있는 보스가 함께 쓴다. x · y = 밟을 자리(월드), left = 남은 초 */
+function drawWeakMark(x, y, w, left, n = 1) {
+  const s = view.s, im = IMG.fx2_btn_chev, sp = IMG.fx2_spark, t = game.t, blink = left < .5 && Math.floor(t * 14) % 2 ? .35 : 1;
+  if (ok(sp)) { const cs = sp.naturalHeight; for (let i = 0; i < 3; i++) { const a = t * 4.2 + i * 2.094, D = 24 * s; ctx.globalAlpha = blink; ctx.drawImage(sp, 0, 0, cs, cs, wx(x + Math.cos(a) * w * .3) - D / 2, wy(y - 10 + Math.sin(a) * 5) - D / 2, D, D); } }
+  if (ok(im)) for (let i = 0; i < n; i++) { const X = wx(x + (i - (n - 1) / 2) * 84), h = 33 * s, W2 = h * im.naturalWidth / im.naturalHeight; for (let q = 0; q < 2; q++) { const k = (t * 1.8 + q * .5) % 1; ctx.save(); ctx.globalAlpha = blink * Math.sin(Math.PI * k); ctx.translate(X, wy(y - 62 + k * 34)); ctx.rotate(Math.PI / 2); ctx.drawImage(im, -W2 / 2, -h / 2, W2, h); ctx.restore(); } }
+  ctx.globalAlpha = 1;
 }
 /* HUD: 봉인전 = 남은 시간 · 피해, 장어 = 체력 막대 */
 function drawModeHud() {

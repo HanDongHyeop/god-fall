@@ -161,14 +161,29 @@ function buildMiniRoom(F) {
   for (const k in L.cells) { const [h, c0] = k.split(':').map(Number), c = c0 + MINI_DX, r = F - h; lvl.set(c, r, L.cells[k]); if (L.cells[k] === BREAK) lvl.hp[r * COLS + c] = hp; }
   game.miniLayout = L;
 }
+/* v91 떠 있는 보스 높이 규칙(data.js FLOAT). upT = 주인공 발보다 머리가 위에 있던 시간 */
+const foeTop = b => b.y - (b.drawH || b.h) * .92;
+const floatLow = b => Math.min(b.floorY - 8, game.p.y + game.p.h / 2 + (b.drawH || b.h) * .92 + 12);   // 머리가 주인공 발보다 살짝 아래로 오는 높이(바닥까지)
+function floatDown(b) { const p = game.p, half = b.w * .42, sd = b.x < p.x ? -1 : 1; b.roamY = floatLow(b); let x = p.x + sd * (half + 46); if (x < TILE + half || x > WORLD_W - TILE - half) x = p.x - sd * (half + 46); b.roamX = clamp(x, TILE + half, WORLD_W - TILE - half); }   // 머리 위로 떨어지지 않게 옆으로 비켜 내려온다
+function floatWatch(b, dt) { b.upT = foeTop(b) < game.p.y + game.p.h / 2 - 26 && b.y < b.floorY - 12 ? (b.upT || 0) + dt : 0; }
+/* 내려앉아 쉬는 중. true면 이번 프레임은 이것만 한다 */
+function floatRest(b, dt) {
+  if (!(b.rest > 0)) return false;
+  b.rest -= dt; b.t = 0; b.vx = 0; b.open = 1; b.y = approachSnap(b.y, b.floorY, 9, dt);
+  if (!b.landed && b.y > b.floorY - 6) { b.landed = true; b.sy = .8; b.sx = 1.18; game.shake = Math.max(game.shake, 6); puff(b.x, b.floorY - 3, 4, 16, 8); sfx.land(); }
+  if (b.rest < .14 && b.rest > 0) { b.sy = .84; b.sx = 1.12; }   // 다시 뜨기 직전 움츠림
+  if (b.rest <= 0) { b.open = 0; b.upT = 0; b.sy = 1.26; b.sx = .82; }
+  return true;
+}
 /* 공격 사이에도 진짜 보스 빠르기로 돌아다닌다. 공격 횟수는 그대로이고, 몸에 부딪혀도 피해는 약하다 */
 function miniRoam(b, dt, k) {
   const g = game, p = g.p, half = b.w * .42, minX = TILE + half, maxX = WORLD_W - TILE - half;
   b.roamT = (b.roamT === undefined ? .3 : b.roamT) - dt;
   if (b.def.float) {
     // 뜨는 보스는 플레이어 양옆을 번갈아 스쳐 지나간다
-    if (b.roamT <= 0) { b.roamSide = -(b.roamSide || 1); b.roamX = clamp(p.x + b.slot * 70 + b.roamSide * (50 + Math.random() * 100), minX, maxX); b.roamY = b.floorY - 40 - Math.random() * Math.max(190, b.floorY - bossTopY() - (b.drawH || b.h) - 40); b.roamT = .38 + Math.random() * .3; }
+    if (b.roamT <= 0) { b.roamSide = -(b.roamSide || 1); b.roamX = clamp(p.x + b.slot * 70 + b.roamSide * (50 + Math.random() * 100), minX, maxX); b.roamY = b.floorY - (Math.random() < FLOAT.high ? 40 + Math.random() * Math.max(190, b.floorY - bossTopY() - (b.drawH || b.h) - 40) : FLOAT.low[0] + Math.random() * (FLOAT.low[1] - FLOAT.low[0])); if (b.upT > FLOAT.up) floatDown(b); b.roamT = .38 + Math.random() * .3; }
     if (b.roamX === undefined) return;
+    if (b.upT > FLOAT.up && b.roamY < floatLow(b)) floatDown(b);
     b.vx = approachSnap(b.vx, clamp((b.roamX - b.x) * 4, -320, 320) * k, 8, dt);
     b.x = clamp(b.x + b.vx * dt, minX, maxX); b.y = approachSnap(b.y, b.roamY, 3.2 * k, dt);
     return;

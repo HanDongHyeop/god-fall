@@ -5,11 +5,11 @@
 const PPT = {
   phoneW: 578, phoneH: 993,
   stick:  { left: 103, bottom: 121, knobR: 41 },
-  zone:   { x0: .043, x1: .300, y0: .107, y1: .967 },   // 조이스틱이 나타날 수 있는 x 범위(그대로)
+  zone:   { x0: .043, x1: .300, y0: .107, y1: 1 },   // 조이스틱이 나타날 수 있는 x 범위(그대로)
   touch:  { x0: 0, x1: .56 },                            // 조이스틱을 잡을 수 있는 x 범위: 화면 가운데까지 넓힌다(2026-11-06)
   // 2026-11-12 v30: 공격 버튼을 없애고 점프 버튼 하나로 합쳤다(v30.1: 점프 뒤 누르고 있으면 공격). 예전 공격 자리(right 188, bottom 123)보다 오른쪽으로 56, 살짝 아래로 3.
   // 판정: 버튼 반지름의 1.3배 원 + 버튼 왼쪽 끝(1.05r)·위(1.45r)부터 화면 오른쪽 끝·아래 끝까지의 빈 곳 전부(조이스틱 영역 밖만)
-  btn: { right: 132, bottom: 120, r: 70, hitR: 1.3, ext: { left: 1.05, up: 1.45 } },
+  btn: { right: 132, bottom: 120, r: 70, hitR: 1.3, ext: { left: 1.75, up: 3.2 } },   // v91 조이스틱 영역과 점프 영역 사이의 빈틈(폭 8%) · 버튼 바로 위 빈 곳도 점프로 받는다(빠르게 누르다 엄지가 조금 빗나가면 씹히던 것)
 };
 const STICK_RADIUS_RATIO = 2.45, STICK_DEAD_PX = 6;
 /* 테스트용 키. 화면에 글자로 쓰지 않는다(나중에 바꿀 값) */
@@ -40,7 +40,8 @@ try { const saved = JSON.parse(localStorage.getItem('gf_tune') || '{}'); delete 
 const HAND_X = 6;   // 던지는 손의 가로 위치(세계 단위)
 // v31: 점프 횟수 = 1(날개 신발 +1). 게이지 한 칸 = 점프 1회
 const jumpMax = () => 1 + (typeof has === 'function' && has('wings') ? 1 : 0), gaugeCost = () => 100 / jumpMax();
-const COYOTE = .08, BUFFER = .11;
+const COYOTE = .1, BUFFER = .16;   // v91 착지 직전 · 발판 끝에서 누른 점프를 조금 더 너그럽게(.08 · .11)
+const PRESS_KEEP = 180;   // v91 입력을 안 받는 짧은 순간(판 시작 · 카드 창 닫힌 직후)에 누른 점프를 이만큼(ms) 기억한다
 /* v50(2026-11-23 사용자 확정): 양쪽 벽면을 없앴다. 화면에 보이는 폭(VIEW_W 360)이 전부 플레이 영역이다(예전에는 양옆 40씩이 벽이라 280).
    벽 칸(맨 왼쪽 · 맨 오른쪽 칸)은 지우지 않고 화면 바로 바깥으로 밀어냈다: 칸 수 9 → 11, 세계 폭 440, 화면은 x 40~400을 비춘다(VIEW_X).
    그래서 '벽 안쪽'을 기준으로 쓰던 식(TILE + n, WORLD_W - TILE - n, 벽 턱, 벽 튕김, 벽 타는 괴물, 샛길 문)은 그대로 '화면 끝' 기준으로 동작한다 */
@@ -391,43 +392,69 @@ var layout = function () {
 /* ───── 입력 ───── */
 const input = {
   ptr: new Map(), axis: 0, attackHeld: false, jumpHeld: false, jumpEdge: false, attackEdge: false,
-  stick: { id: null, ox: 0, oy: 0, dx: 0, knobX: 0, knobY: 0, baseX: 0, baseY: 0, baseAlpha: 0, pop: 0, dirL: 0, dirR: 0, centerX: 0, centerY: 0 },
-  keys: { l: false, r: false, a: false, j: false }, blockUntil: 0,
+  stick: { id: null, tx: 0, bias: 0, ox: 0, oy: 0, dx: 0, knobX: 0, knobY: 0, baseX: 0, baseY: 0, baseAlpha: 0, pop: 0, dirL: 0, dirR: 0, centerX: 0, centerY: 0 },
+  keys: { l: false, r: false, a: false, j: false }, blockUntil: 0, lateTap: 0,
   resetStickVisual() { const s = this.stick; if (s.id !== null) return; s.knobX = s.centerX = s.baseX = ui.stickHome.x; s.knobY = s.centerY = s.baseY = ui.stickHome.y; },
   inZone(x, y) { const z = ui.zone; return x >= z.x0 && x <= z.x1 && y >= z.y0 && y <= z.y1; },
   hitJump(x, y, pad = 0) {
     const b = ui.btn, B = PPT.btn; if (Math.hypot(x - b.x, y - b.y) <= b.r * B.hitR + pad) return true;
     return x > ui.zone.x1 && x >= b.x - b.r * B.ext.left - pad && y >= b.y - b.r * B.ext.up - pad;
   },
+  /* v91(2026-12-23 오너 '이동 · 점프가 살짝 씹힘'): 화면에 닿은 손가락은 상태와 상관없이 모두 기억한다.
+     예전에는 ① 카드 창 · 판 시작 · 보스 등장 뒤에 누르고 있던 손가락을 잊어버려 뗐다 다시 눌러야 했고 ② 앞 손가락을 떼기 전에 닿은 새 손가락이 버려졌고
+     ③ 엄지가 옆으로 밀려나면 되돌아올 때 그만큼 헛돌았고 ④ 조이스틱 옆쪽을 톡 누르면 아무 일도 없었다 */
+  live() { return game.state === 'play' && performance.now() >= this.blockUntil; },
   down(e) {
     sfx.init();
-    if (performance.now() < this.blockUntil || game.state !== 'play') return;
     const r = stage.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-    let role = null;
-    if (this.hitJump(x, y)) role = 'jump';
-    else if (this.stick.id === null && this.inZone(x, y)) role = 'stick';
+    const role = this.hitJump(x, y) ? 'jump' : this.inZone(x, y) ? 'stick' : null;
     if (!role) return;
-    this.ptr.set(e.pointerId, { role, x, y });
-    if (role === 'stick') this.beginStick(e.pointerId, x, y);
-    else { this.jumpEdge = true; btnAnim.ring = 1; this.syncButtons(); }
+    this.ptr.set(e.pointerId, { role, x, y, x0: x, y0: y, at: performance.now(), wait: true });
+    if (this.live()) this.wake();
+  },
+  /* 기다리던 손가락을 쓰기 시작한다(입력을 받는 때가 되면 매 프레임) */
+  wake() {
+    for (const [id, p] of this.ptr) {
+      if (!p.wait) continue;
+      if (p.role === 'stick') { if (this.stick.id !== null) continue; p.wait = false; this.beginStick(id, p.x0, p.y0); this.pull(p.x); }
+      else { p.wait = false; if (performance.now() - p.at < PRESS_KEEP) { this.jumpEdge = true; btnAnim.ring = 1; } this.syncButtons(); }
+    }
   },
   move(e) {
     const p = this.ptr.get(e.pointerId); if (!p) return;
     const r = stage.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
     p.x = x; p.y = y;
-    if (p.role === 'stick') this.stick.dx = x - this.stick.ox;
+    if (p.role === 'stick' && this.stick.id === e.pointerId) this.pull(x);
   },
-  up(e) { const p = this.ptr.get(e.pointerId); if (!p) return; this.ptr.delete(e.pointerId); if (p.role === 'stick') this.endStick(); else this.syncButtons(); },
+  /* 조이스틱 끌기. 톡 누름(bias): 쉬는 자리의 옆쪽을 누르면 그쪽으로 바로 간다. 끌기 시작하면 누른 점 기준.
+     끝까지 민 뒤 더 밀면 기준점이 따라온다 → 반대로 꺾을 때 헛도는 거리가 없다(그림 중심은 그대로) */
+  pull(x) {
+    const s = this.stick, d = x - s.tx;
+    if (s.bias && Math.abs(d) > STICK_DEAD_PX) { s.ox = Math.sign(d) === Math.sign(s.bias) ? s.tx - s.bias : s.tx; s.bias = 0; }
+    s.dx = s.bias || x - s.ox;
+    const m = ui.travel * 1.2; if (Math.abs(s.dx) > m) { s.ox = x - Math.sign(s.dx) * m; s.dx = x - s.ox; }
+  },
+  up(e) {
+    const p = this.ptr.get(e.pointerId); if (!p) return; this.ptr.delete(e.pointerId);
+    if (p.role !== 'stick') { if (p.wait && p.at && performance.now() - p.at < PRESS_KEEP) this.lateTap = p.at; this.syncButtons(); return; }   // 막힌 순간에 톡 눌렀다 뗀 점프도 기억
+    if (this.stick.id === e.pointerId) { this.endStick(); if (this.live()) this.wake(); }   // 먼저 닿아 있던 다른 손가락이 바로 이어받는다
+  },
   beginStick(id, x, y) {
     // 화면 맨 왼쪽 끝(16px 안)에 엄지를 대면 더 밀 자리가 없으므로, 시작점을 16px로 잡아 그 자리 그대로 왼쪽 입력이 되게 한다(2026-11-07)
-    const s = this.stick; s.id = id; s.ox = Math.max(x, 16); s.oy = y; s.dx = x - s.ox;
+    const s = this.stick; s.id = id; s.ox = Math.max(x, 16); s.oy = y; s.dx = x - s.ox; s.tx = s.ox; s.bias = 0;
+    { const h = ui.stickHome, b = s.ox - h.x; if (Math.abs(b) > ui.knobR * .5 && Math.abs(b) <= ui.baseR && Math.abs(y - h.y) <= ui.baseR) s.dx = s.bias = clamp(b, -ui.travel, ui.travel); }
     const ax = clamp(x, ui.knobR + 3, Math.max(ui.knobR + 3, ui.zone.sx1)), ay = clamp(y, ui.knobR + 3, view.H - ui.knobR - 3 - view.safeB * .5);
     s.centerX = s.baseX = s.knobX = ax; s.centerY = s.baseY = s.knobY = ay; s.baseAlpha = .35; s.pop = 0;
   },
   endStick() { const s = this.stick; s.id = null; s.dx = 0; s.centerX = ui.stickHome.x; s.centerY = ui.stickHome.y; },
-  syncButtons() { let j = false; for (const p of this.ptr.values()) if (p.role === 'jump') j = true; this.attackHeld = false; this.jumpHeld = j; },
-  clearAll() { this.ptr.clear(); this.attackHeld = this.jumpHeld = this.jumpEdge = this.attackEdge = false; if (this.stick.id !== null) this.endStick(); this.keys.l = this.keys.r = this.keys.a = this.keys.j = false; },
+  syncButtons() { let j = false; for (const p of this.ptr.values()) if (p.role === 'jump' && !p.wait) j = true; this.attackHeld = false; this.jumpHeld = j; },
+  /* 누름을 모두 멈춘다. 아직 화면에 닿아 있는 손가락은 '기다림'으로 남겨, 다시 받을 때 뗐다 누르지 않아도 이어진다(점프는 새로 눌러야 뛴다) */
+  clearAll() { for (const p of this.ptr.values()) { p.wait = true; p.at = 0; p.x0 = p.x; p.y0 = p.y; } this.lateTap = 0; this.attackHeld = this.jumpHeld = this.jumpEdge = this.attackEdge = false; if (this.stick.id !== null) this.endStick(); this.keys.l = this.keys.r = this.keys.a = this.keys.j = false; },
+  /* 폰이 알려 주는 실제 손가락 수(n)로 유령 손가락을 치운다: 뗀 소식(pointerup)을 놓쳐도 조이스틱이 잠기지 않게 */
+  sweep(n) { if (this.ptr.size <= n) return; const ids = [...this.ptr.keys()]; for (const id of ids.slice(0, ids.length - n)) { const st = this.stick.id === id; this.ptr.delete(id); if (st) this.endStick(); } this.syncButtons(); if (n && this.live()) this.wake(); },
+  reset() { this.ptr.clear(); this.clearAll(); },   // 손가락 기록까지 지움(창을 벗어남)
   update(dt) {
+    if (this.live()) { if (this.ptr.size) this.wake(); if (this.lateTap) { if (performance.now() - this.lateTap < PRESS_KEEP) { this.jumpEdge = true; btnAnim.ring = 1; } this.lateTap = 0; } }
     const s = this.stick; let axis = 0;
     if (s.id !== null) {
       const dx = s.dx, leftReach = Math.max(14, Math.min(ui.travel, s.ox - 2)), reach = dx < 0 ? leftReach : ui.travel;
@@ -449,9 +476,10 @@ const input = {
 };
 for (const [t, fn] of [['pointerdown', 'down'], ['pointermove', 'move'], ['pointerup', 'up'], ['pointercancel', 'up'], ['lostpointercapture', 'up']])
   cv.addEventListener(t, e => { e.preventDefault(); input[fn](e); }, { passive: false });
+for (const t of ['touchstart', 'touchend', 'touchcancel']) cv.addEventListener(t, e => { if (e.touches && e.touches.length < 2) input.sweep(e.touches.length); }, { passive: true });   // v91
 for (const t of ['touchstart', 'touchmove', 'touchend', 'gesturestart', 'dblclick', 'contextmenu']) cv.addEventListener(t, e => e.preventDefault(), { passive: false });
-addEventListener('blur', () => input.clearAll());
-document.addEventListener('visibilitychange', () => { if (document.hidden) { input.clearAll(); if (sfx.ctx) sfx.ctx.suspend(); if (game.state === 'play' && typeof UI !== 'undefined') UI.pause(); } else if (sfx.ctx) sfx.ctx.resume(); });
+addEventListener('blur', () => input.reset());
+document.addEventListener('visibilitychange', () => { if (document.hidden) { input.reset(); if (sfx.ctx) sfx.ctx.suspend(); if (game.state === 'play' && typeof UI !== 'undefined') UI.pause(); } else if (sfx.ctx) sfx.ctx.resume(); });
 addEventListener('keydown', e => {
   sfx.init();
   const k = KEYMAP[e.code];
