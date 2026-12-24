@@ -172,7 +172,7 @@ function drawZoneBanner() {
   const g = game, s = view.s, W = view.W, H = view.H; if (!g.zone || g.room || g.zoneT === undefined || g.zoneT > 2.6 || g.state === 'card') return;
   const Z = ZONE_INFO[g.zone], a = clamp(g.zoneT / .25, 0, 1) * clamp((2.6 - g.zoneT) / .4, 0, 1), y = H * .355;   // 판 알림 띠 바로 아래
   ctx.globalAlpha = a; if (inrOk()) inrPlate('plate', W / 2, y, Math.min(W - 40 * s, 400 * s), 58 * s); else { ctx.fillStyle = 'rgba(8,6,16,.78)'; ctx.fillRect(0, y - 30 * s, W, 60 * s); ctx.fillStyle = Z.col; ctx.fillRect(0, y - 30 * s, W, 2 * s); ctx.fillRect(0, y + 28 * s, W, 2 * s); }
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `${22 * s}px ${FONT}`; textOut(Z.title, W / 2, y - (inrOk() ? 6 : 8) * s, Z.col, 3.6); ctx.font = `${13 * s}px ${FONT}`; textOut(Z.rule, W / 2, y + (inrOk() ? 16 : 15) * s, '#fff', 2.8);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `${22 * s}px ${FONT}`; inkText(Z.title, W / 2, y - (inrOk() ? 6 : 8) * s, INK.zone[g.zone] || INK.body, Z.col, 3.6); ctx.font = `${13 * s}px ${FONT}`; inkText(Z.rule, W / 2, y + (inrOk() ? 16 : 15) * s, INK.body, '#fff', 2.8);
   ctx.globalAlpha = 1;
 }
 

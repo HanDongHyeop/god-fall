@@ -165,7 +165,14 @@ function buildMiniRoom(F) {
 const foeTop = b => b.y - (b.drawH || b.h) * .92;
 const floatLow = b => Math.min(b.floorY - 8, game.p.y + game.p.h / 2 + (b.drawH || b.h) * .92 + 12);   // 머리가 주인공 발보다 살짝 아래로 오는 높이(바닥까지)
 function floatDown(b) { const p = game.p, half = b.w * .42, sd = b.x < p.x ? -1 : 1; b.roamY = floatLow(b); let x = p.x + sd * (half + 46); if (x < TILE + half || x > WORLD_W - TILE - half) x = p.x - sd * (half + 46); b.roamX = clamp(x, TILE + half, WORLD_W - TILE - half); }   // 머리 위로 떨어지지 않게 옆으로 비켜 내려온다
-function floatWatch(b, dt) { b.upT = foeTop(b) < game.p.y + game.p.h / 2 - 26 && b.y < b.floorY - 12 ? (b.upT || 0) + dt : 0; }
+/* 2026-12-24 오너 '아래에서 노는 빈도 70%': 지금까지 아래 구역에 있던 몫(공격 · 쉼 · 사라짐까지 전부)을 재서, 몫이 share를 넘었을 때만 위로 올라간다 → 무작위가 아니라 '아래에서 놀다가 가끔 위로'가 된다 */
+function floatZone(b, dt) {
+  b.allT = (b.allT || 0) + dt; if (!b.hidden && b.floorY - b.y <= FLOAT.zone && b.y < b.floorY + 40) b.lowT = (b.lowT || 0) + dt;
+  b.segT = (b.segT || 0) - dt; if (b.segT > 0) return;
+  const s = b.lowT / Math.max(.1, b.allT), up = !b.isUp && b.allT > 1.2 && Math.random() < clamp((s - FLOAT.share + .06) / .1, 0, 1); b.isUp = up;
+  const [m, r] = FLOAT.seg[up ? 1 : 0]; b.segT = m + Math.random() * r; b.roamT = Math.min(b.roamT === undefined ? .3 : b.roamT, .05);
+}
+function floatWatch(b, dt) { floatZone(b, dt); b.upT = foeTop(b) < game.p.y + game.p.h / 2 - 26 && b.y < b.floorY - 12 ? (b.upT || 0) + dt : 0; }
 /* 내려앉아 쉬는 중. true면 이번 프레임은 이것만 한다 */
 function floatRest(b, dt) {
   if (!(b.rest > 0)) return false;
@@ -181,7 +188,7 @@ function miniRoam(b, dt, k) {
   b.roamT = (b.roamT === undefined ? .3 : b.roamT) - dt;
   if (b.def.float) {
     // 뜨는 보스는 플레이어 양옆을 번갈아 스쳐 지나간다
-    if (b.roamT <= 0) { b.roamSide = -(b.roamSide || 1); b.roamX = clamp(p.x + b.slot * 70 + b.roamSide * (50 + Math.random() * 100), minX, maxX); b.roamY = b.floorY - (Math.random() < FLOAT.high ? 40 + Math.random() * Math.max(190, b.floorY - bossTopY() - (b.drawH || b.h) - 40) : FLOAT.low[0] + Math.random() * (FLOAT.low[1] - FLOAT.low[0])); if (b.upT > FLOAT.up) floatDown(b); b.roamT = .38 + Math.random() * .3; }
+    if (b.roamT <= 0) { b.roamSide = -(b.roamSide || 1); b.roamX = clamp(p.x + b.slot * 70 + b.roamSide * (50 + Math.random() * 100), minX, maxX); b.roamY = b.floorY - (b.isUp ? FLOAT.zone + 50 + Math.random() * Math.max(120, b.floorY - bossTopY() - (b.drawH || b.h) - FLOAT.zone - 50) : FLOAT.low[0] + Math.random() * (FLOAT.low[1] - FLOAT.low[0])); if (b.upT > FLOAT.up) floatDown(b); b.roamT = .38 + Math.random() * .3; }
     if (b.roamX === undefined) return;
     if (b.upT > FLOAT.up && b.roamY < floatLow(b)) floatDown(b);
     b.vx = approachSnap(b.vx, clamp((b.roamX - b.x) * 4, -320, 320) * k, 8, dt);
@@ -331,7 +338,7 @@ function drawDoorPrompt() {
   ctx.font = `${12 * s}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const tw = ctx.measureText(lab).width + 18 * s, x = clamp(wx(d.x) + (d.side ? -1 : 1) * tw * .32, tw / 2 + 6 * s, view.W - tw / 2 - 6 * s), y = wy(d.y) - 62 * s;
   if (inrOk()) inrBub(x, y, tw + 6 * s, 25 * s, wx(d.x) - x); else { ctx.fillStyle = 'rgba(10,8,22,.92)'; rr(x - tw / 2, y - 11 * s, tw, 22 * s, 7 * s); ctx.fill(); ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = 1.6 * s; ctx.stroke(); }
-  ctx.fillStyle = '#ffe9b0'; ctx.fillText(lab, x, y + .5 * s);
+  ctx.fillStyle = inkCol(INK.body, '#ffe9b0'); ctx.fillText(lab, x, y + .5 * s);
 }
 function roomItemNear() { const g = game, p = g.p, r = g.room; if (!r) return null; for (const it of r.items) if (!it.sold && Math.abs(p.x - it.x) < 24 && Math.abs(p.y - it.y) < 60 && p.onGround) return it; return null; }
 function roomBuy(it) {
@@ -373,7 +380,7 @@ function drawRoomBack() {
     if (it.sold && !it.once) continue;
     const x = wx(it.x), y = wy(it.y);
     // 받침
-    if (inrOk()) { const pk = 'ped' + (it.tier === '일반' ? 1 : it.tier === '희귀' ? 2 : it.tier === '영웅' ? 3 : 0), pb = INR[pk], pw = 38 * s; inr(pk, x - pw / 2, y - 18 * s, pw, 18.6 * s); }   // v91 그린 받침(띠 색 = 등급)
+    if (inrOk()) { const pk = 'ped' + (it.tier === '일반' ? 1 : it.tier === '희귀' ? 2 : it.tier === '영웅' ? 3 : it.tier ? 0 : 'N'), pb = INR[pk], pw = 38 * s; inr(pk, x - pw / 2, y - 18 * s, pw, 18.6 * s); }   // v91 그린 받침(띠 색 = 등급)
     else { ctx.fillStyle = '#231d33'; rr(x - 18 * s, y - 16 * s, 36 * s, 16 * s, 3 * s); ctx.fill(); ctx.fillStyle = it.tier ? TIER[it.tier].col : '#c9a24a'; ctx.fillRect(x - 18 * s, y - 16 * s, 36 * s, 2.4 * s); }
     if (it.sold) continue;
     const bob = Math.sin(g.t * 3 + it.x) * 2 * s, im = IMG['c_' + it.icon];
@@ -388,7 +395,7 @@ function drawTrapWarn() {
   const vg = ctx.createRadialGradient(W / 2, H / 2, H * .22, W / 2, H / 2, H * .62); vg.addColorStop(0, 'rgba(255,30,40,0)'); vg.addColorStop(1, `rgba(255,30,40,${(.3 + .28 * blink) * a})`); ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
   const cy = H * .4, bh = 62 * s, sh = 13 * s;
   ctx.globalAlpha = a; ctx.fillStyle = 'rgba(14,4,8,.9)'; if (!inrOk()) ctx.fillRect(0, cy - bh / 2, W, bh);
-  if (inrOk()) for (const [y, dir] of [[cy - bh / 2 - sh, 1], [cy + bh / 2, -1]]) inrTape('tapeY', 0, y, W, sh, t * 90 * s * dir); if (inrOk()) inrPlate('plate', W / 2, cy, Math.min(W - 4 * s, 450 * s), bh * 1.04);   // v91 그린 화살 무늬 띠
+  if (inrOk()) for (const [y, dir] of [[cy - bh / 2 - sh, 1], [cy + bh / 2, -1]]) inrTape('tapeY', 0, y, W, sh, t * 90 * s * dir); if (inrOk()) inrPlate('plateR', W / 2, cy, Math.min(W - 4 * s, 450 * s), bh * 1.04);   // v91 그린 화살 무늬 띠
   else for (const [y, dir] of [[cy - bh / 2 - sh, 1], [cy + bh / 2, -1]]) {   // 흐르는 빗금 띠
     ctx.save(); ctx.beginPath(); ctx.rect(0, y, W, sh); ctx.clip(); ctx.fillStyle = '#ffcf2e'; ctx.fillRect(0, y, W, sh); ctx.fillStyle = '#1a0a0c';
     const st = 26 * s, off = (t * 90 * s * dir) % st;
@@ -416,12 +423,12 @@ function drawRoomFront() {
     // 설명 상자: 대상 바로 위, 줄바꿈 포함
     ctx.font = `${10.5 * s}px ${FONT}`; const noteL = near.note ? wrapText(near.note, 182 * s).slice(0, 2) : [];
     const bw = 196 * s, bh = (58 + noteL.length * 12) * s, x = clamp(wx(near.x) - bw / 2, 8 * s, view.W - bw - 8 * s), y = wy(near.y) - (150 + noteL.length * 12) * s;
-    if (inrOk()) inrPanel(x, y - 6 * s, bw, bh + 10 * s, s, near.tier ? ['일반', '희귀', '영웅', '전설'].indexOf(near.tier) + 1 : 0); else { ctx.fillStyle = 'rgba(10,8,22,.92)'; rr(x, y, bw, bh, 8 * s); ctx.fill(); ctx.strokeStyle = near.tier ? TIER[near.tier].col : '#c9a24a'; ctx.lineWidth = 2 * s; ctx.stroke(); }
-    ctx.textAlign = 'center'; ctx.font = `${13.5 * s}px ${FONT}`; ctx.fillStyle = inrOk() && near.tier ? TIER[near.tier].hi : '#ffe9b0'; ctx.fillText(near.name, x + bw / 2, y + 13 * s);
-    ctx.font = `${10.5 * s}px ${FONT}`; ctx.fillStyle = '#fff';
+    if (inrOk()) inrPanel(x, y - 12 * s, bw, bh + 16 * s, s, near.tier ? ['일반', '희귀', '영웅', '전설'].indexOf(near.tier) + 1 : 0); else { ctx.fillStyle = 'rgba(10,8,22,.92)'; rr(x, y, bw, bh, 8 * s); ctx.fill(); ctx.strokeStyle = near.tier ? TIER[near.tier].col : '#c9a24a'; ctx.lineWidth = 2 * s; ctx.stroke(); }
+    ctx.textAlign = 'center'; ctx.font = `${13.5 * s}px ${FONT}`; ctx.fillStyle = inkCol(near.tier ? INK.tier[near.tier] : INK.body, '#ffe9b0'); ctx.fillText(near.name, x + bw / 2, y + 13 * s);
+    ctx.font = `${10.5 * s}px ${FONT}`; ctx.fillStyle = inkCol(INK.body, '#fff');
     const lines = wrapText(near.sub, bw - 14 * s).slice(0, 2); lines.forEach((l, i) => ctx.fillText(l, x + bw / 2, y + 28 * s + i * 12 * s));
-    ctx.font = `${10 * s}px ${FONT}`; ctx.fillStyle = '#ffd24a'; ctx.fillText(lines.length > 1 ? '' : '버튼을 눌러 가져가기', x + bw / 2, y + 46 * s);
-    if (noteL.length) { ctx.font = `${10.5 * s}px ${FONT}`; ctx.fillStyle = '#ff7a7a'; noteL.forEach((l, i) => ctx.fillText(l, x + bw / 2, y + 58 * s + i * 12 * s)); }
+    ctx.font = `${10 * s}px ${FONT}`; ctx.fillStyle = inkCol(INK.sub, '#ffd24a'); ctx.fillText(lines.length > 1 ? '' : '버튼을 눌러 가져가기', x + bw / 2, y + 46 * s);
+    if (noteL.length) { ctx.font = `${10.5 * s}px ${FONT}`; ctx.fillStyle = inkCol(INK.red, '#ff7a7a'); noteL.forEach((l, i) => ctx.fillText(l, x + bw / 2, y + 58 * s + i * 12 * s)); }
   }
 }
 function wrapText(t, maxW) { const out = []; let cur = ''; for (const ch of t) { if (ctx.measureText(cur + ch).width > maxW) { out.push(cur); cur = ch; } else cur += ch; } if (cur) out.push(cur); return out; }

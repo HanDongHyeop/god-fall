@@ -330,11 +330,13 @@ const MON_SKILL = {
 const CLIFF = { shade2: [.3, .6, 1], shadeTaste: 1, wi2: [0, 0, 0, 1, 1, 1, 1, 2, 2], skill2: .6, dmg: [.65, .8],
   // v70(2026-12-02 밤, 오너 허락) 챕터 2 → 3 계단: 보통 챕터 3에만. [판 1 · 2, 판 4 · 5, 그 뒤] — dmg3 = 괴물 피해 배수, shade3 · urchin3 = 그림자 · 가시 성게 비율 배수, wall3 = 가시 장벽 확률 배수, space3 = 공중 괴물 간격 배수(클수록 성김, 1.4 = 챕터 2 첫 판 간격), wi3 = 판별 능력 · 강화 단계, skill3 = 첫 두 판 능력 개체 비율 배수
   // v74(2026-12-09, 오너 답 아이템 14) 판 1 · 2 몫만 예전(v70 전) 쪽으로 20% 되돌림 — 몬스터 피해 -10%(v72) 뒤 챕터 3 첫 두 판이 챕터 2 첫 판보다 쉬워서. 50%면 2판까지 통과 0/60이라 20%(stair.py 두 시드, 출시점검/계단_되돌림_2026-12-09.md). 판 4 · 5와 그 뒤는 그대로
-  dmg3: [.466, .5, 1], shade3: [.6, .5, 1], urchin3: [.4, .25, 1], wall3: [.36, .5, 1], space3: [1.4, 1.3, 1], wi3: [0, 0, 0, 1, 1, 1, 1, 2, 2], skill3: .6 };   // dmg = 보통 챕터 2~6에서 판 1 · 2 / 4 · 5의 괴물 피해 배수(그 뒤 1)
+  dmg3: [.466, .5, 1], shade3: [.6, .5, 1], urchin3: [.4, .25, 1], wall3: [.36, .5, 1], space3: [1.4, 1.3, 1], wi3: [0, 0, 0, 1, 1, 1, 1, 2, 2], skill3: .6,
+  // v93(2026-12-23 밤) 챕터 1: 가시 성게(못 밟는 괴물)가 모든 방식에서 피해 1위(21~29%)라 밟기로 놀 수가 없었다 → [판 1 · 2, 판 4 · 5, 그 뒤] 성게 비율 · 가시 장벽 확률 배수. 준 자리는 밟을 수 있는 괴물이 채운다
+  urchin1: [1, .5, 1], wall1: [1, .4, 1], space1: [1, 1, .9], space2: [1, 1, .9] };   // dmg = 보통 챕터 2~6에서 판 1 · 2 / 4 · 5의 괴물 피해 배수(그 뒤 1)
 const cliffStep = w => { const s = stageOf(w); return s <= 2 ? 0 : s <= 5 ? 1 : 2; };
 const cliffDmg = w => { const c = chapterOf(w), i = cliffStep(w); return c < 1 || c > 5 ? 1 : c === 2 ? CLIFF.dmg3[i] : i < 2 ? CLIFF.dmg[i] : 1; };
 const shadeRamp = w => chapterOf(w) === 1 ? CLIFF.shade2[cliffStep(w)] : chapterOf(w) === 2 ? CLIFF.shade3[cliffStep(w)] : 1;
-const urchinRamp = w => chapterOf(w) === 2 ? CLIFF.urchin3[cliffStep(w)] : 1, wallRamp = w => chapterOf(w) === 2 ? CLIFF.wall3[cliffStep(w)] : 1, spaceRamp = w => chapterOf(w) === 2 ? CLIFF.space3[cliffStep(w)] : 1;
+const urchinRamp = w => chapterOf(w) === 0 ? CLIFF.urchin1[cliffStep(w)] : chapterOf(w) === 2 ? CLIFF.urchin3[cliffStep(w)] : 1, wallRamp = w => chapterOf(w) === 0 ? CLIFF.wall1[cliffStep(w)] : chapterOf(w) === 2 ? CLIFF.wall3[cliffStep(w)] : 1, spaceRamp = w => { const k = ['space1', 'space2', 'space3'][chapterOf(w)]; return k ? CLIFF[k][cliffStep(w)] : 1; };   // v93 챕터 1 · 2 막판(8판)은 괴물 간격 0.9배(약 11% 더) — 막판에 몰아치게
 const MON_SKILL_RATE = [.3, .6, .9];          // 챕터 안 웨이브 1·2·3에서 능력을 가진 개체 비율. 챕터 1은 기본 행동만 익히는 챕터라 능력이 없다(MON_SKILL.b1은 심층 챕터 7에서 쓴다)
 const ELITE = { rate: [0, .08, .16], hp: 2.4, size: 1.3, gem: 3 };
 /* 재사용 대기(초)와 강화 개체일 때 바뀌는 값 */
@@ -381,11 +383,12 @@ const FORK = { at: [1, 2, 4], x: [.28, .72], eliteHp: 1.3, rooms: ['shop', 'trea
 /* 중간 보스: 그 챕터 보스의 작은 판. 움직임은 진짜 보스와 같은 속도, 공격은 약하다.
    power = 피해 배율, tempo = 공격 박자 배율(예고·탄속·대기), hp = 진짜 보스 체력 대비, minShots = 최소 몇 발을 맞혀야 잡히는지 */
 /* v91(2026-12-23 오너 '작은 티탄이 캐릭터보다 위에 있어 타격이 안 된다'): 떠 있는 보스(망자의 종 · 티탄의 심장 · 첫 번째 어둠과 그 작은 판)의 높이 규칙.
-   우리 공격은 '밟기 + 아래로 쏘기'뿐이므로 떠 있는 보스는 ① 평소 낮게 떠다니고(low = 발이 바닥에서 뜨는 높이 px) ② 가끔만 높이 오르고(high = 그 확률)
+   ★2026-12-24 오너: 늘 내려와 있는 것이 아니라 '아래 구역(맨 아래 줄 + 위로 2칸)'에서 노는 시간이 약 70%, 나머지 30%는 더 높이 올라가거나 무작위. 위에 있을 때는 치기 어렵고(뿔 · 황소가 있으면 쉬움), 숨 고를 때 아래로 내려온다.
+   zone = 아래 구역 높이(발이 바닥에서 zone px 안 = 2칸), share = 아래에서 보낼 몫(실제로 지난 시간을 재서 맞춘다. 공격이 위로 데려가는 시간이 있어 0.78로 두어야 실제 70% 이상이 된다), seg = [아래, 위]에 한 번 머무는 초 [최소, 더하기]
+   ① 아래에서는 낮게 떠다니고(low = 발이 바닥에서 뜨는 높이 px) ② 몫이 남을 때만 높이 오르고
    ③ 주인공보다 위에 up초 넘게 못 있고(내려온다) ④ 공격을 마치면 바닥에 내려앉아 rest초 쉰다(그동안 밟기 · 쏘기 1.25배, 부딪혀도 안 다침).
-   주소 ?atk=a(기본) | b(위로 뛰어 머리로 들이받아 떨어뜨리기) | c(보스가 위에 있으면 탄이 위로 나감) — 오너가 폰에서 비교하는 스위치, b · c는 a에 더한 것 */
-const FLOAT = { low: [6, 64], high: .22, up: 1, rest: { mini: 1.5, boss: 1.2 } };
-const ATK_MODE = (/[?&]atk=([abc])(?:&|$)/.exec(typeof location === 'object' ? location.search : '') || [0, 'a'])[1];
+   2026-12-24 오너가 a(보스가 내려옴)로 확정 → b(들이받기) · c(위로 쏘기) 시안 스위치는 없앴다. 뿔 · 황소 카드(들이받기)를 고르면 위에 있는 보스도 칠 수 있다(boss.js) */
+const FLOAT = { low: [6, 64], zone: 80, share: .78, seg: [[1.7, 1.3], [1.2, .9]], up: 2.4, rest: { mini: 1.5, boss: 1.2 } };
 const MINI = { power: .4, tempo: .55, hp: .55, minShots: 24,
   byBoss: [
     { n: 1, scale: .48, weights: { hop: 3, inhale: 2, spit: 2 } },
@@ -463,6 +466,10 @@ const chapterInfo = c => { const B = BIOMES[c % BIOMES.length], deep = c >= BIOM
 const DIFF_STEP = { ch: 3.4, deep: .6 };
 /* 몬스터 이동·탄 속도는 이 단계에서 멈춘다(6챕터 수준). 넘으면 그림자·외눈이 주인공(초당 235)보다 빨라져 피할 수 없다(bot_v21.py 측정, 2026-11-06) */
 const MOVE_L_CAP = 16;
+/* v93(2026-12-23 밤) 챕터 1 · 2의 중간 보스 · 보스가 너무 순했다(봇이 거기서 죽는 비율 0~1% · 5~12%, 목표 5~14% · 15~28%). 체력은 그대로 두고 공격 사이 쉼과 박자만. [챕터 1, 챕터 2], 없으면 1배
+   mid = 중간 보스(6판): cool 쉼 배수 · tempo 공격 박자 · power 피해, boss = 보스(9판): cool 쉼 배수 · tempo 박자 배수. 함정 방 · 도전 · 챕터 3부터는 그대로 */
+const BOSS_PACE = { midCool: [.3, .15], midTempo: [.9, 1.1], midPower: [.8, 1.2], cool: [.25, .15], tempo: [1.25, 1.1], rage: [.9, .9] };
+const paceOf = (k, d = 1) => { const v = game.mode ? undefined : BOSS_PACE[k][chapterOf(game.wave)]; return v === undefined ? d : v; };
 const FIRST_BOSS = { hp: .75, tempo: .85 };   // 챕터 1 보스만
 const SHADE = { sight: 300, leash: 360, maxSpd: 140 };   // 그림자: 알아채는 거리, 자기 자리에서 따라오는 한계, 최고 속도(주인공 235)
 /* 옛 6판 좌표로 환산: 첫 판=1, 마지막=6을 정확히 유지한다. */
@@ -513,6 +520,10 @@ const TIER = {
 const STOMP = { small: 1, normal: 3, elite: 5, mini: 18, boss: 45 };
 const stompN = e => e.child || e.kind === 'bat' ? STOMP.small : e.elite ? STOMP.elite : STOMP.normal;
 const stompDmg = e => Math.ceil((e.maxHp || e.hp) / stompN(e));
+/* v93(2026-12-23 밤) 밟은 직후 되맞기 고침: 제대로 밟았는데 아직 몸이 겹친 다음 1프레임에 같은 괴물에게 다치던 것(밟기의 14~28%, tools/sim/stomp_repro.py).
+   safe = 방금 밟은 괴물은 튀어 오르는 동안 이만큼(초) 닿아도 안 다침, near = 밟은 직후 이만큼은 옆 괴물도 발이 위에 있으면 안 다침. 같은 순간에 두 마리 위로 떨어지면 둘 다 밟는다. 예전 판정 = 주소 끝 ?stomp=old */
+const STOMP_FIX = { on: !/[?&]stomp=old/.test(typeof location === 'undefined' ? '' : location.search), safe: .25, near: .12, side: [.7] };
+const sideK = () => STOMP_FIX.on ? STOMP_FIX.side[chapterOf(game.wave)] || 1 : 1;   // 챕터 1(배우는 곳)만: 밟을 수 있는 괴물에 옆으로 부딪히면 30% 덜 아프다(가시 괴물 · 탄 · 보스는 그대로)
 /* v48(2026-11-23 사용자: "전설이 너무 자주 나온다 · 너무 빨리 강해진다"): 카드 1장이 전설일 확률 4.2% → 1.5%(보스 · 함정 전리품 18.6% → 5.9%). 카드 창(3장)에 전설이 끼는 비율 12% → 4.5%(전리품 46% → 17%)
    FIRST_SHOW = 첫 판 첫 카드 창에 확정으로 나오는 '바로 눈에 보이는' 영웅 카드 */
 const FIRST_SHOW = ['triple', 'orbit2', 'chain', 'strike', 'pet_laser', 'hawk'];

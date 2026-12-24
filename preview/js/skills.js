@@ -67,7 +67,7 @@ function steerBullet(b, dt) {
   b.sk = s.tier || 1;
   let t = null, d = s.r, tp = null;
   for (const e of game.enemies) if (e.alive && !e.hidden && !b.hits.includes(e)) { const q = Math.hypot(e.x - b.x, e.y - b.y) - e.r; if (q < d) { d = q; t = e; tp = e; } }
-  for (const o of bigFoes()) if (!b.hits.includes(o)) { const P = foePt(o), q = Math.hypot(P.x - b.x, P.y - b.y) - P.r; if (q < d) { d = q; t = o; tp = P; } }
+  for (const o of bigFoes()) if (!b.hits.includes(o)) { const P = foePt(o, b.x, b.y), q = Math.hypot(P.x - b.x, P.y - b.y) - P.r; if (q < d) { d = q; t = o; tp = P; } }
   b.tgt = t; if (!t) return; t = tp;
   // 꺾는 힘은 가까울수록 커진다(속도 ÷ 남은 거리): 반경 안에 들어온 적은 빗나가지 않고 휘어 들어가 맞는다. 등급 차이는 알아채는 반경
   const sp = Math.hypot(b.vx, b.vy), a = Math.atan2(t.y - b.y, t.x - b.x), c = Math.atan2(b.vy, b.vx), turn = s.turn + (s.prop ? 2.6 * sp / Math.max(8, d + t.r) : 0);
@@ -196,15 +196,15 @@ function legendFx(c) {
    유도(바람 길잡이~사냥 여신의 표식)·구슬·관통·번개 탄·낙뢰·천둥 폭풍·들이받기가 보스와 중간 보스에게도 든다.
    bigFoes = 지금 때릴 수 있는 보스(중간 보스 방에서는 살아 있는 중간 보스 전부). 등장·죽는 중·숨은 중에는 빠진다 */
 function bigFoes() {
-  const g = game;
+  const g = game; if (g.eel) return g.eel.alive && !g.eel.dead ? [g.eel] : [];   // v94 장어(eel.js)도 같은 길로 모든 카드가 듣는다
   if (g.minis) return g.minis.filter(m => m.alive && !m.hidden && m.state !== 'intro' && m.y - (m.drawH || m.h) * .4 < m.floorY + 4);
   const b = g.boss; return b && b.alive && !b.hidden && b.state !== 'intro' && b.state !== 'dead' && b.y - (b.drawH || b.h) * .4 < b.floorY + 4 ? [b] : [];
 }
 const isBig = o => !!(o && o.def && o.maxHp !== undefined && o.floorY !== undefined);
 /* 맞힐 점: 보스는 몸 가운데, 반지름은 몸 너비의 36% */
-function foePt(o) { if (isBig(o)) { const hh = o.drawH || o.h; return { x: o.x, y: o.y - hh * .5, r: o.w * .36 }; } return { x: o.x, y: o.y, r: o.r }; }
-function hitFoe(o, dmg, crit, x, y) { if (isBig(o)) { if (game.minis) game.boss = o; hitBoss(dmg, crit, x, y); } else hitEnemy(o, dmg, crit, x, y); }
-function overBig(b, x, y, pad) { const hh = b.drawH || b.h; return Math.abs(x - b.x) < b.w * .42 + pad && y > b.y - hh * .95 - pad && y < b.y + pad; }
+function foePt(o, x, y) { if (o.isEel) return eelNear(x === undefined ? game.p.x : x, y === undefined ? game.p.y : y); if (isBig(o)) { const hh = o.drawH || o.h; return { x: o.x, y: o.y - hh * .5, r: o.w * .36 }; } return { x: o.x, y: o.y, r: o.r }; }
+function hitFoe(o, dmg, crit, x, y) { if (o.isEel) eelHit(dmg, crit, x, y); else if (isBig(o)) { if (game.minis) game.boss = o; hitBoss(dmg, crit, x, y); } else hitEnemy(o, dmg, crit, x, y); }
+function overBig(b, x, y, pad) { if (b.isEel) return !!eelAt(x, y, pad); const hh = b.drawH || b.h; return Math.abs(x - b.x) < b.w * .42 + pad && y > b.y - hh * .95 - pad && y < b.y + pad; }
 
 /* ───── v33 콤보 = 몬스터를 밟은 횟수. 땅에 닿을 때만 0으로. 8번(HIGH.combo)마다 신성 폭주 ─────
    예전 콤보(공중 처치 수·착지 보상)와 파편을 이어 먹어 켜지던 신성 폭주는 없앴다(사용자: 개념이 너무 헷갈림).

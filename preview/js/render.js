@@ -2,10 +2,10 @@
 'use strict';
 
 function drawSky() {
-  const { W, H } = view, s = view.s, g = game, B = g.biome, d = clamp(g.cam / Math.max(g.levelH, 1), 0, 1), sky = bimg('bg_sky');
+  const bgCam = game.cam + (game.eel && game.eel.bgOff || 0), { W, H } = view, s = view.s, g = game, B = g.biome, d = clamp(g.cam / Math.max(g.levelH, 1), 0, 1), sky = bimg('bg_sky');
   ctx.fillStyle = B.ink; ctx.fillRect(0, 0, W, H);
   if (ok(sky)) {
-    const h = Math.ceil(sky.naturalHeight * W / sky.naturalWidth), y0 = -Math.round(g.cam * .12 * s) % h;
+    const h = Math.ceil(sky.naturalHeight * W / sky.naturalWidth), y0 = -Math.round(bgCam * .12 * s) % h;
     for (let y = y0; y < H; y += h) ctx.drawImage(sky, 0, y, W, h + 1);
   }
   // 몬스터와 구분되도록 가운데에 옅은 안개를 깐다. 깊어질수록 가장자리가 어두워진다
@@ -14,7 +14,7 @@ function drawSky() {
   const dk = ctx.createLinearGradient(0, 0, 0, H); dk.addColorStop(0, `rgba(6,6,16,${.04 + d * .1})`); dk.addColorStop(1, `rgba(6,6,16,${.12 + d * .2})`);
   ctx.fillStyle = dk; ctx.fillRect(0, 0, W, H);
   // 먼 조각: 가운데를 비우고 양옆에만
-  const par = g.cam * .3 * s, gap = 280 * s;
+  const par = bgCam * .3 * s, gap = 280 * s;
   for (let i = Math.floor(par / gap) - 1; i * gap - par < H + 80 * s; i++) {
     const R = rng(i * 733 + 5 + B.id.charCodeAt(1) * 91), im = bimg('bg_r' + (1 + Math.floor(R() * 4))), left = R() < .5;
     if (!ok(im)) continue;
@@ -22,7 +22,7 @@ function drawSky() {
     ctx.save(); ctx.translate(x, y); ctx.globalAlpha = .34; ctx.drawImage(im, -w / 2, -h / 2, w, h); ctx.restore();
   }
   ctx.globalAlpha = 1;
-  const dustScroll = g.cam * s; ctx.fillStyle = B.fog.replace(/[\d.]+\)$/, '.5)');
+  const dustScroll = bgCam * s; ctx.fillStyle = B.fog.replace(/[\d.]+\)$/, '.5)');
   for (const m of g.dust) {
     const dy = ((m.y * s - dustScroll * m.z) % H + H) % H, stretch = g.p ? clamp(g.p.vy / T.maxFall, 0, 1) : 0;
     ctx.fillRect(m.x * s, dy, m.r * s, m.r * s + stretch * 13 * m.z * s);
@@ -85,7 +85,7 @@ function drawDoors() {
       const bob = Math.sin(g.t * 4) * 2 * s, lab = ROOM_LABEL[d.fake || d.kind], bx = clamp(x + (d.side ? -34 : 34) * s, 44 * s, view.W - 44 * s), by = y - 34 * s + bob;
       ctx.font = `${11 * s}px ${FONT}`; const tw = ctx.measureText(lab).width + 12 * s;
       if (inrOk()) inrBub(bx, by, tw + 6 * s, 21 * s, x - bx); else { ctx.fillStyle = 'rgba(12,12,26,.86)'; rr(bx - tw / 2, by - 9 * s, tw, 18 * s, 6 * s); ctx.fill(); }
-      ctx.fillStyle = BIOME_DOOR(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(lab, bx, by + .5 * s);
+      ctx.fillStyle = inkCol(INK.body, BIOME_DOOR()); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(lab, bx, by + .5 * s);
     }
   }
 }
@@ -116,8 +116,8 @@ function drawForkLabel(f) {
   ctx.font = `${13 * s}px ${FONT}`; const w1 = ctx.measureText(lab).width; ctx.font = `${11 * s}px ${FONT}`; const tw = Math.max(w1, ctx.measureText(sub).width) + 16 * s;
   if (inrOk()) inrBub(x, by + 1 * s, tw + 4 * s, 36 * s); else { ctx.fillStyle = 'rgba(12,12,26,.88)'; rr(x - tw / 2, by - 15 * s, tw, 32 * s, 7 * s); ctx.fill(); }
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.font = `${13 * s}px ${FONT}`; ctx.fillStyle = f.kind === 'elite' ? '#ffb4a6' : BIOME_DOOR(); ctx.fillText(lab, x, by - 5 * s);
-  ctx.font = `${11 * s}px ${FONT}`; ctx.fillStyle = '#ffe27a'; ctx.fillText(sub, x, by + 9 * s);
+  ctx.font = `${13 * s}px ${FONT}`; ctx.fillStyle = f.kind === 'elite' ? inkCol(INK.red, '#ffb4a6') : inkCol(INK.body, BIOME_DOOR()); ctx.fillText(lab, x, by - 5 * s);
+  ctx.font = `${11 * s}px ${FONT}`; ctx.fillStyle = inkCol(INK.sub, '#ffe27a'); ctx.fillText(sub, x, by + 9 * s);
 }
 function drawJar(j) {
   const s = view.s, im = bimg('o_jar'), y = wy(j.y); if (!ok(im) || y < -60 || y > view.H + 60) return;
@@ -363,7 +363,7 @@ function heroFrame(p) {
   if (p.attackPose > 0) return p.throwT > 0 ? 'throw_b' : 'throw_a';
   if (p.landT > 0) return 'land';
   if (p.onGround) {
-    if (Math.abs(p.vx) > 30 && !(p.moveV <= 12)) return walkNew(p) ? `w${WALK_N}_${Math.floor(p.walk / 6.4 * WALK_N) % WALK_N}` : ['run_a', 'run_pass', 'run_b', 'run_pass'][Math.floor(p.walk / 1.6) % 4];
+    if (Math.abs(p.vx) > 30 && !(p.moveV <= 12)) return walkNew(p) ? `w8_${Math.floor(p.walk / 6.4 * WALK_N) % WALK_N}` : ['run_a', 'run_pass', 'run_b', 'run_pass'][Math.floor(p.walk / 1.6) % 4];
     return 'idle';
   }
   if (p.vy < -130) return 'jump';
@@ -599,8 +599,8 @@ function drawBanner() {
   ctx.strokeStyle = b.hard ? 'rgba(255,90,106,.45)' : 'rgba(242,187,78,.45)'; ctx.lineWidth = 1.2 * s; ctx.setLineDash([5 * s, 4 * s]); ctx.beginPath(); ctx.moveTo(W * (1 - ease), y - h / 2 + 6 * s); ctx.lineTo(W * (2 - ease), y - h / 2 + 6 * s); ctx.moveTo(W * (ease - 1), y + h / 2 - 6 * s); ctx.lineTo(W * ease, y + h / 2 - 6 * s); ctx.stroke(); ctx.setLineDash([]);
   }
   ctx.globalAlpha = outA * clamp(inA * 1.6, 0, 1);   // v77 흐름서 M-04 검토: 띠 바탕이 들어오기 전 첫 프레임에 글자만 허공에 떠 보이던 것
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `${13 * s}px ${FONT}`; textOut(b.a, W / 2 + (1 - ease) * 80 * s, y - (inrOk() ? 11 : 13) * s, '#ffe9b0', 2.6);
-  ctx.font = `${22 * s}px ${FONT}`; textOut(b.b, W / 2 - (1 - ease) * 80 * s, y + (inrOk() ? 11 : 10) * s, '#fff', 3.4);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `${13 * s}px ${FONT}`; if (b.hard) textOut(b.a, W / 2 + (1 - ease) * 80 * s, y - (inrOk() ? 11 : 13) * s, '#ffe9b0', 2.6); else inkText(b.a, W / 2 + (1 - ease) * 80 * s, y - (inrOk() ? 11 : 13) * s, INK.sub, '#ffe9b0', 2.6);
+  ctx.font = `${22 * s}px ${FONT}`; if (b.hard) textOut(b.b, W / 2 - (1 - ease) * 80 * s, y + (inrOk() ? 11 : 10) * s, '#fff', 3.4); else inkText(b.b, W / 2 - (1 - ease) * 80 * s, y + (inrOk() ? 11 : 10) * s, INK.body, '#fff', 3.4);
   ctx.globalAlpha = 1;
 }
 function drawHints() {
@@ -628,7 +628,9 @@ function render(dt) {
   if (g.room) drawRoomBg();   // v40 방마다 다른 배경 그림(발판 뒤)
   if (miniRoom) drawRoomBack();
   if (readLv() >= 3 && !miniRoom) { ctx.fillStyle = 'rgba(8,6,20,.30)'; ctx.fillRect(-20, -40, view.W + 40, view.H + 80); }   // v68 N08 배경만 한 단계 어둡게(발판 · 괴물은 이 뒤에 그린다)
-  drawSkillsBack(); drawTiles(); drawDoors(); drawRest(); drawPortal(); if (!g.minis) drawBossBits();
+  if (g.eel) drawEelBack();   // v94 공격하는 장어는 바 뒤(밟을 바가 늘 보이게)
+  const wob = g.eel ? g.eel.wob * view.s : 0;   // v94 씹는 동안 탑과 바 위의 주인공이 같이 떨린다
+  drawSkillsBack(); if (wob) { ctx.save(); ctx.translate(wob, 0); drawTiles(); ctx.restore(); } else drawTiles(); drawDoors(); drawRest(); drawPortal(); if (!g.minis) drawBossBits();
   if (g.room && !miniRoom) drawRoomBack();
   // 중간 보스는 발판과 어두운 막 앞에 그린다. 바닥 아래만 잘라 땅에서 올라오는 모습은 그대로 둔다
   if (g.minis) { ctx.save(); ctx.beginPath(); ctx.rect(0, -view.H, view.W, view.H + wy((g.midStage || g.room).floorY)); ctx.clip(); drawMinis(); ctx.restore(); drawBossBits(); }
@@ -639,9 +641,10 @@ function render(dt) {
   drawHaz();
   for (const e of g.enemies) if (e.alive) drawEnemy(e);
   drawEnemyShots(); drawBullets();
-  if (g.state !== 'dying' && g.state !== 'continue') { drawHero(); drawSkillsFront(); }
+  if (g.eel) drawEelRay();   // v94 빔은 주인공 뒤(맞아도 주인공이 보이게)
+  if (g.state !== 'dying' && g.state !== 'continue') { if (wob && g.p.onGround) { ctx.save(); ctx.translate(wob, 0); drawHero(); ctx.restore(); } else drawHero(); drawSkillsFront(); }
   drawFx(); drawFx2();
-  if (g.mode) drawModeFront();   // v42 장어는 주인공보다 앞 레이어
+  if (g.mode) drawModeFront();   // v94 씹는 장어 · 빔은 주인공보다 앞 레이어
   if (g.room) drawRoomFront();
   drawDoorPrompt(); drawRestPrompt();
   ctx.restore();
@@ -656,6 +659,7 @@ function render(dt) {
     const q = ctx.createRadialGradient(view.W / 2, view.H / 2, view.H * .28, view.W / 2, view.H / 2, view.H * .68);
     q.addColorStop(0, 'rgba(255,20,50,0)'); q.addColorStop(1, `rgba(220,10,40,${v * .72})`); ctx.fillStyle = q; ctx.fillRect(0, 0, view.W, view.H);
   }
+  if (g.eel) drawEelScreen();   // v94 분노 테두리 · 클리어!
   if (g.cine > 0) drawCine();
   if (g.state !== 'result') { drawHUD(); if (g.state !== 'dying' && g.state !== 'continue') drawComboFx(); if (g.state === 'play' || g.state === 'guide') { drawButtons(dt); drawStick(); } drawBanner(); drawHints(); drawDebug(); }
   if (g.fade > 0) { ctx.fillStyle = `rgba(4,4,12,${g.fade})`; ctx.fillRect(0, 0, view.W, view.H); }

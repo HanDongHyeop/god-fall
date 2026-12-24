@@ -31,13 +31,21 @@ loadImg('r_ruby', 'assets/ui/cur_shard.webp');
 const runFxArt = ['fx_letter_w', 'fx_letter', 'fx_feather1', 'fx_feather2', 'fx_scrap', 'fx_seal', 'o_gold', 'o_rose', 'o_portal_ring', 'o_portal_in']
   .map(n => loadImg(n, `assets/ui/${n}.png`, true));
 const HERO_FRAMES = ['idle', 'run_a', 'run_pass', 'run_b', 'jump', 'apex', 'tuck', 'fall_a', 'fall_b', 'throw_a', 'throw_b', 'land', 'hurt'];
-/* ★시안 스위치(2026-12-23, 오너 확정 전 · 기본 꺼짐): 주소에 ?walk=new = 헤르메스 걷기 새 그림 8장, ?walk=6 = 6장. 꺼져 있으면 그림도 받지 않는다.
-   GAIT_NEW = 새 그림의 한 바퀴 거리(px): 영상에서 디딘 발이 뒤로 밀린 빠르기(장마다 88px × 16장 × 배율)로 잰 값 — 이 값이라야 발이 안 미끄러진다 */
-const WALK_N = ({ new: 8, 8: 8, 6: 6 })[(location.search.match(/[?&]walk=(\w+)/) || [])[1]] || 0, GAIT_NEW = 58;
-const walkNew = p => WALK_N > 0 && p.god === 'hermes' && ok(IMG[`h_hermes_w${WALK_N}_0`]);
+/* v93 걷기 그림 8장(오너 확정 2026-12-23 밤: 헤르메스 새 8장, 나머지 신도 같은 방법으로 시안. 아폴론 · 헤라클레스는 두 번 만들었지만 윙크 · 몽둥이가 달라져 예전 그림 그대로). 발 닿는 두 장의 앞다리가 번갈아 나온다. 예전 달리기 3장 = 주소 ?walk=old(비교용)
+   WALK_GAIT = 신마다 한 바퀴에 나아가는 거리(px, 그림의 두 발 벌림에서 잰 값) — 이 값이라야 발이 안 미끄러진다. 굽기 = _기획/GOD FALL/출시점검/신걷기_2026-12-23/build_gods.py
+   판 필수 그림을 다 받은 뒤에 받고(첫 판을 늦추지 않음), 8장이 다 올 때까지는 예전 3장으로 뛴다 */
+const WALK_ALL = /[?&]walk=all(?:&|$)/.test(location.search), WALK_PASS = ['hermes', 'zeus'];   // 채점에서 얼굴 · 장비가 그대로라고 통과한 신만 기본. 나머지 8명은 시안(?walk=all) — 활 · 방패 · 등불 · 지팡이가 장마다 달라짐
+const WALK_N = 8, WALK_GAIT = { hermes: 58, zeus: 48, artemis: 52, aphrodite: 55, athena: 48, dionysus: 59, hades: 64, hephaestus: 51, hera: 48, poseidon: 48 }, WALK_OLD = /[?&]walk=old(?:&|$)/.test(location.search);
+const walkNew = p => { const a = !WALK_OLD && WALK_ART[p.god]; return !!a && (a.ok || (a.ok = a.every(ok))); };
+const WALK_ART = {};
+function loadWalk(id) {
+  if (WALK_OLD || !WALK_GAIT[id] || !(WALK_ALL || WALK_PASS.includes(id))) return [];
+  if (!WALK_ART[id]) WALK_ART[id] = Array.from({ length: WALK_N }, (_, i) => { const n = `w8_${i}`; HERO_META[id].frames[n] = { ...HERO_META[id].frames.run_a, bottom: 225 }; loadImg(`h_${id}_${n}_w`, `assets/god/${id}/walk/${n}_w.webp`, true); return loadImg(`h_${id}_${n}`, `assets/god/${id}/walk/${n}.webp`, true); });
+  return WALK_ART[id];
+}
+const startWalk = id => loadWalk(id).forEach((im, i) => { imageLoads.get(im).start(); imageLoads.get(IMG[`h_${id}_w8_${i}_w`]).start(); });
 function loadGod(id) {
   const names = HERO_FRAMES.map(f => [f, `${f}.png`, `${f}_w.png`]);
-  if (WALK_N && id === 'hermes') for (let i = 0; i < WALK_N; i++) { const n = `w${WALK_N}_${i}`; names.push([n, `walk/${n}.webp`, `walk/${n}_w.webp`]); HERO_META.hermes.frames[n] = { ...HERO_META.hermes.frames.run_a, bottom: 225 }; }
   return names.flatMap(([f, a, w]) => [
     loadImg(`h_${id}_${f}`, `assets/god/${id}/${a}`),
     loadImg(`h_${id}_${f}_w`, `assets/god/${id}/${w}`),
@@ -92,13 +100,14 @@ async function preloadGame(skipIntro) {
   const critical = runArt(BIOMES[Meta.s.chapter % BIOMES.length], Meta.s.god);
   runFxArt.forEach(im => imageLoads.get(im).start());
   await Promise.all(critical.map(load => load.ready));
-  FX_ART.forEach(im => imageLoads.get(im).start());   // v88 이펙트 그림(약 370KB)은 판 필수 그림을 다 받은 뒤에(같이 받으면 느린 4G에서 첫 판이 4초 늦어졌음)
+  startWalk(Meta.s.god); FX_ART.forEach(im => imageLoads.get(im).start());   // v88 이펙트 그림(약 370KB)은 판 필수 그림을 다 받은 뒤에(같이 받으면 느린 4G에서 첫 판이 4초 늦어졌음)
   await loadAssetPack('sfx');
   if (sfx.ctx) sfx.loadPack();
   BIOMES.forEach(loadBiomeArt);
-  GODS.forEach(g => { if (Meta.godLv(g.id)) loadGod(g.id); });
+  GODS.forEach(g => { if (Meta.godLv(g.id)) { loadGod(g.id); loadWalk(g.id); } });
   const rest = [...imageLoads.values()].filter(load => load.deferred);
   rest.forEach(load => load.start());
+  preloadGame.done = true;   // 이제부터는 새로 고른 신의 걷기 그림을 바로 받는다
   await Promise.all([intro, UI.warm(), ...rest.map(load => load.ready)]);
 }
 
@@ -121,6 +130,7 @@ function startRun(opt = {}, afterStart) {
   sfx.init();   // 터치나 클릭 안에서 오디오를 깨운다.
   const chapter = opt.chapter ?? Meta.s.chapter, god = opt.god || Meta.s.god;
   const assets = runArt(biomeOf(opt.wave || (1 + chapter * STAGES)), god);
+  if (opt.mode === 'eel') for (const im of [...EEL_ART, ...EELPK_ART, IMG.fx2_inrun, IMG.fx2_kill]) { const l = imageLoads.get(im); if (l) { l.start(); assets.push(l); } }   // v94 장어 그림은 판 시작 전에
   const begin = () => { startRunNow({ ...opt, chapter, god }); if (afterStart) afterStart(); };
   if (window.__manual || noIntro() || assets.every(load => load.done)) { begin(); return; }
   runPending = true;
@@ -134,6 +144,7 @@ function startRun(opt = {}, afterStart) {
     if (titleRestore) titleRestore();
     runPending = false;
     UI.cover();
+    if (opt.mode === 'eel' && !EEL_ART.every(ok)) { eelNoArt(); return; }   // v94 안 보이는 장어와 싸우지 않게
     begin();
   };
   cap = setTimeout(finish, 20000);
@@ -163,11 +174,12 @@ function startRun(opt = {}, afterStart) {
 }
 
 function startRunNow(opt) {
+  eelPickClose();
   if (opt.startSound) sfx.start();
   const g = game;
   g.godId = opt.god; g.chapter = opt.chapter;
   if (typeof GFLog === 'function') GFLog('판 시작', `챕터 ${g.chapter + 1}, 판 ${opt.wave || (1 + g.chapter * STAGES)}`);
-  loadGod(g.godId);
+  loadGod(g.godId); if (typeof preloadGame.done !== 'undefined') startWalk(g.godId);
   const st = runStats();
   g.p = newPlayer();
   const p = g.p; p.god = g.godId; p.atk = st.atk; p.maxHp = p.hp = st.hp; p.maxAmmo = p.ammo = g.god_.ammo + st.ammo;
@@ -448,7 +460,7 @@ function killEnemy(e, byStomp) {
   monDeath(e);
 }
 // v34 티폰의 굶주린 발: 충격파 전후 적·보스 체력 합으로 실제 피해를 잰다(쓰러진 적은 남은 체력만큼)
-function foeHpSum() { const g = game; let n = 0; for (const e of g.enemies) if (e.alive) n += Math.max(0, e.hp); if (g.minis) for (const m of g.minis) if (m.alive) n += Math.max(0, m.hp); if (g.boss && g.boss.alive) n += Math.max(0, g.boss.hp); return n; }
+function foeHpSum() { const g = game; let n = 0; for (const e of g.enemies) if (e.alive) n += Math.max(0, e.hp); if (g.minis) for (const m of g.minis) if (m.alive) n += Math.max(0, m.hp); if (g.boss && g.boss.alive) n += Math.max(0, g.boss.hp); if (g.eel) n += Math.max(0, g.eel.hp); return n; }
 function explode(x, y, r, opt = {}) {
   const g = game;
   g.fx.push({ type: 'burst', x, y, r, t: 0, life: .16, ink: opt.ink || '#ff8a3a', fire: 1 });
@@ -459,6 +471,7 @@ function explode(x, y, r, opt = {}) {
   const dmg = opt.dmg !== undefined ? opt.dmg : Math.round(atkNow() * 1.2);
   if (g.minis) for (const m of g.minis) if (m.alive && Math.abs(m.x - x) < r + m.w * .4 && y > m.y - m.h && y < m.y + 12) { g.boss = m; hitBoss(Math.round(dmg * .6), false, x, y); }
   for (const e of g.enemies) if (e.alive && Math.hypot(e.x - x, e.y - y) < r + e.r) hitEnemy(e, dmg, false, e.x, e.y);
+  if (g.eel && eelAt(x, y, r)) { const q = eelNear(x, y); eelHit(Math.round(dmg * .6), false, q.x, q.y - q.r * .5); }   // v94 장어
   if (!g.minis && g.boss && g.boss.alive && Math.abs(g.boss.x - x) < r + g.boss.w * .4 && y > g.boss.y - g.boss.h && y < g.boss.y + 12) hitBoss(Math.round(dmg * .6), false, x, y);
   for (const j of g.jars) if (j.alive && Math.hypot(j.x - x, j.y - y) < r + j.r) breakJar(j);
   if (opt.tiles !== false) {
@@ -506,7 +519,7 @@ function monGait(e, k, d, dt) {
 function hurt(from, dmg0, source = 'monster') {
   const g = game, p = g.p, st = g.st;
   if (p.inv > 0 || g.god) return;
-  if (g.minis) dmg0 = Math.max(1, Math.round(dmg0 * MINI.power));
+  if (g.minis) dmg0 = Math.max(1, Math.round(dmg0 * (g.midStage ? paceOf('midPower', MINI.power) : MINI.power)));
   if (source === 'monster') dmg0 = Math.max(1, Math.round(dmg0 * .9));
   if (st.dodge && Math.random() < st.dodge) { p.inv = .5; popup(p.x, p.y - 26, '흘림', '#e5b8ff', true); sfx.flap(); return; }
   if (g.midStage) g.midHit = true;   // v81 N10 무피격 보너스: 중간 보스전에서 맞으면 보너스 없음(흘림 · 무적은 안 맞은 것)
@@ -624,9 +637,7 @@ const SHOT = {
   wave: { v: 1400, r: 6, range: 330 }, feather: { v: 1250, r: 5, range: 320 }, lion: { v: 760, r: 11, range: 290 },
   gaze: { v: 1650, r: 6, range: 360 }, note: { v: 1000, r: 6, range: 310 }, rose: { v: 1050, r: 4.5, range: 270 },
 };
-/* v91 c안(?atk=c): 보스가 머리 위 160px 폭 안에 있으면 그 보스 */
-function upTarget() { const p = game.p; return bigFoes().find(o => o.y < p.y - 6 && Math.abs(o.x - p.x) < o.w * .42 + 60 && p.y - o.y < 460) || null; }
-/* v91 사거리 아래 끝(신과 상관없이): 장어 = 화면 끝까지(장어는 화면 맨 아래에 있는데 헤르메스 탄은 300이라 화면 위 절반에서는 절대 안 닿았다), 보스 · 중간 보스 = 420(위층 발판에서도) */
+/* v91 사거리 아래 끝(신과 상관없이): 장어 모드 = 화면 끝까지('탄 길이 증가!' 자동 능력, 모드가 끝나면 g.mode와 함께 저절로 원래대로), 보스 · 중간 보스 = 420(위층 발판에서도) */
 const minRange = () => { const g = game; return g.mode === 'eel' ? view.worldH : g.minis || g.boss ? 420 : 0; };
 function fireBullet(x, y, vx, vy, up = false, ox = 0, o = {}) {
   const g = game, p = g.p, kind = o.kind || g.god_.shot, S = SHOT[kind], { dmg, crit } = rollDamage(o.mul || 1);
@@ -678,7 +689,7 @@ function step(dt0) {
   if (g.state === 'card') { if (g.bonusWait) bonusWaitTick(dt0); input.update(dt0); return; }
   g.t += dt0;
   input.update(dt0);
-  fxUpdate(dt0);
+  fxUpdate(dt0 * (g.eel && g.eel.dead ? g.timeScale : 1));   // v94 장어 처치: 조각 · 먼지까지 전부 느려진다
   if (g.banner) { g.banner.t += dt0; if (g.banner.t > g.banner.life) g.banner = null; }
   g.vign = Math.max(0, g.vign - dt0 * 2.2); g.whiteout = Math.max(0, g.whiteout - dt0 * 2.4);
   g.shake = approachSnap(g.shake, 0, 16, dt0, .05); g.kick = approachSnap(g.kick, 0, 26, dt0, .02);
@@ -761,9 +772,7 @@ function tick(dt) {
     const by = p.y + p.h / 2 + 3, hand = -p.flip * HAND_X * (g.god_.hand || 1);
     const buff = (st.every8 && p.shots % 8 === 0) || (st.lastShot && wasLast);
     const mul = (g.st.unarmed ? .7 : 1) * (buff ? 2.4 : 1);
-    const nb0 = g.bullets.length, upTo = ATK_MODE === 'c' ? upTarget() : null;
     fireVolley(p.x, by, hand, mul, buff);
-    if (upTo) for (const q of g.bullets.slice(nb0)) { q.vy *= -1; q.y = q.py = q.y0 = p.y - p.h / 2 - 3; q.up = true; }   // v91 c안: 보스가 위에 있고 아래에 칠 것이 없으면 위로
     if (has('echo') && p.shots % 3 === 0) fireVolley(p.x, by - 18, hand, mul * famMul('shot'), buff);   // v73 계열 강화(탄 모양)   // v33: 갈래 탄도 통째로 한 번 더
     if (has('bounce')) fireBullet(p.x, by, (p.shotN % 2 ? 1 : -1) * 640, 960, false, hand, { mul: mul * .6 * famMul('shot'), bounce: 3 });
     if (has('owl')) { const [ox, oy] = petPos(0); fireBullet(ox, oy, 0, 1150, false, 0, { mul: mul * CARD_K.owl * petMul() * famMul('pet'), seekR: 60, seekTurn: 10 }); if (game.petS && game.petS.pos && game.petS.pos[0]) petKick(0, ox, oy + 200, 'rgba(255,240,190,.9)'); }   // 올빼미 탄 피해 CARD_K.owl; 탄에 공격력·치명·관통·번개·불꽃·독니·유도가 붙는다
@@ -813,7 +822,7 @@ function tick(dt) {
   p.inv = Math.max(0, p.inv - dt);
   if (p.spin > 0) p.spin = Math.max(0, p.spin - dt * 3.2);
   // v90 걸음 맞추기(흐름서 0-7 · M-31): 달리기 그림은 시간이 아니라 '실제로 움직인 거리'로 넘긴다(느려짐 · 수중 · 벽에 막힘에서도 발이 안 미끄러짐). walk 6.4 = 4장 한 바퀴 = GAIT.hero px
-  { const wd = Math.abs(p.x - (p.wx0 ?? p.x)); p.wx0 = p.x; p.moveV = dt > 0 ? wd / dt : 0; if (p.onGround && p.moveV > 12 && wd < 20) p.walk += wd / (walkNew(p) ? GAIT_NEW : GAIT.hero) * 6.4; else if (p.onGround && p.moveV <= 12) p.walk = 0; }
+  { const wd = Math.abs(p.x - (p.wx0 ?? p.x)); p.wx0 = p.x; p.moveV = dt > 0 ? wd / dt : 0; if (p.onGround && p.moveV > 12 && wd < 20) p.walk += wd / (walkNew(p) ? WALK_GAIT[p.god] : GAIT.hero) * 6.4; else if (p.onGround && p.moveV <= 12) p.walk = 0; }
   if (p.sndT > 0) p.sndT -= dt;
   // 포탈
   const po = g.portal;
@@ -882,11 +891,12 @@ function tick(dt) {
   if (g.mode) modeTick(dt);   // v42 도전 모드(장어 · 봉인전 시계, 카메라)
 }
 function updateEnemies(dt, jumpHeld) {
-  const g = game, p = g.p, top = g.cam - 160, bot = g.cam + view.worldH + 200, spd0 = DIFF.speed(g.wave);
+  const g = game, p = g.p, top = g.cam - 160, bot = g.cam + view.worldH + 200, spd0 = DIFF.speed(g.wave); let stN = 0;   // v93 이 프레임에 밟은 수
+  p.stT = Math.max(0, (p.stT || 0) - dt);
   for (const e of g.enemies) {
     if (!e.alive || e.y < top || e.y > bot) continue;
     const spd = spd0 * (e.rage ? HARDM.rageSpd : 1);   // v46 분노 개체는 더 빠르다
-    e.flash = Math.max(0, e.flash - dt); e.pop = Math.max(0, e.pop - dt * 9); e.hbT = Math.max(0, e.hbT - dt); if (e.buttT > 0) e.buttT -= dt;
+    e.flash = Math.max(0, e.flash - dt); e.pop = Math.max(0, e.pop - dt * 9); e.hbT = Math.max(0, e.hbT - dt); if (e.buttT > 0) e.buttT -= dt; if (e.stT > 0) e.stT -= dt;
     if (e.burn > 0) { e.burn -= dt; if (Math.floor(e.burn * 3) !== Math.floor((e.burn + dt) * 3)) hitEnemy(e, Math.max(1, Math.round(p.atk * .1 * famMul('elem', 'fire'))), false, e.x, e.y); if (!e.alive) continue; }
     if (e.frz > 0) { e.frz -= dt; continue; }   // 원소 구슬(얼음): 잠깐 얼어 움직이지도 닿지도 않는다
     const tt = g.t + (e.ph || 0), k = e.kind, ox0 = e.x, oy0 = e.y;
@@ -960,16 +970,18 @@ function updateEnemies(dt, jumpHeld) {
     const hx = Math.abs(p.x - e.x) < e.r + p.w / 2 + (e.stomp ? 3 : -2), hy = Math.abs(p.y - e.y) < e.r + p.h / 2 - 1;
     if (!hx || !hy) continue;
     const feet = p.y + p.h / 2;
-    const tLv = famLv('titan');   // v34 타이탄 묶음: 2단계부터 못 밟던 적도 밟는다
-    if (p.vy > -60 && feet - e.y < e.r * 1.0) {
-      if (e.stomp || tLv >= 2 || (e.charmU || 0) > g.t) {
+    const tLv = famLv('titan'), can = e.stomp || tLv >= 2 || (e.charmU || 0) > g.t;   // 밟을 수 있는가(타이탄 2단계 · 매혹 포함)
+    if (STOMP_FIX.on && !stN && (e.stT > 0 && (p.vy < 0 || feet - e.y >= e.r) || (p.vy < 0 && p.stT > 0 && can && feet - e.y < e.r))) continue;   // v93 방금 밟고 튀어 오르는 중: 아직 겹쳐 있어도 다치지 않는다(data.js STOMP_FIX)
+    // v34 타이탄 묶음: 2단계부터 못 밟던 적도 밟는다
+    if ((p.vy > -60 || (stN && STOMP_FIX.on && can)) && feet - e.y < e.r * 1.0) {
+      if (can) {
         // 밟기: 약한 적은 한 번에, 체력이 많아진 뒤에는 크게 깎는다
         const sd = stompDmg(e);   // v32: 몬스터 크기별 정해진 횟수(data.js STOMP). 공격력·카드로 세지지 않는다
         p.vy = (jumpHeld ? -T.stompHoldV : -T.stompV) * (1 + (g.st.stompBounce || 0));
         refill(p); p.jumpState = true; p.squash = -.3; p.spin = 1; g.kick = 5; feathers(p.x, p.y + 6, 3, 110); sfx.flap();
         const hp0 = Math.max(0, e.hp);
         e.hp -= sd; e.flash = .09; e.pop = 1; e.hbT = 1.2;
-        addCombo();   // v33 콤보 = 밟은 횟수
+        addCombo(); e.stT = STOMP_FIX.safe; p.stT = STOMP_FIX.near; stN++;   // v33 콤보 = 밟은 횟수
         if (e.hp <= 0) killEnemy(e, true);
         else { dmgNum(e.x, e.y - e.r, Math.round(sd), true); inkBurst(e.x, e.y, e.r * .7, ENEMY[k].col, false); sfx.stomp(p.combo); if (e.elite) { g.hitStop = Math.max(g.hitStop, 4 / 60); g.shake = Math.max(g.shake, 7); } }   // v89 M-29 크기 단계: 보통 밟기는 멈춤 · 흔들림 없음
         if (tLv) {
@@ -993,7 +1005,7 @@ function updateEnemies(dt, jumpHeld) {
       if (lv >= 3) { const n = Math.max(1, Math.round(Math.min(sd, (e.maxHp || sd)) * .2)); healBy(n); popup(p.x, p.y - 40, '+' + n, '#ff8aa0'); }
       if (e.hp <= 0) killEnemy(e, true);
       else { dmgNum(e.x, e.y - e.r, Math.round(sd), true); sfx.stomp(p.combo); if (e.elite) { g.hitStop = Math.max(g.hitStop, 4 / 60); g.shake = Math.max(g.shake, 6); } }   // v89 M-29 크기 단계
-    } else if (p.inv <= 0 && !((e.charmU || 0) > g.t)) { refill(p); hurt(e.x, e.dmg); if (g.state === 'dying') return; }
+    } else if (p.inv <= 0 && !((e.charmU || 0) > g.t)) { refill(p); hurt(e.x, e.stomp ? Math.max(1, Math.round(e.dmg * sideK())) : e.dmg); if (g.state === 'dying') return; }
   }
   if (g.enemies.length > 60) g.enemies = g.enemies.filter(e => e.alive);
 }
@@ -1041,7 +1053,7 @@ function updateBullets(dt) {
     }
     if (b.dead) continue;
     // 보스·중간 보스: 맞힌 보스는 hits에 넣어 같은 탄이 두 번 맞히지 않는다. 관통이 남았으면 뚫고 지나간다(v33)
-    const bigHit = g.minis ? miniBulletHit(b) : g.boss && g.boss.alive && !b.hits.includes(g.boss) && bossHitTest(b) ? (hitBoss(b.dmg, b.crit, b.x, b.y), g.boss) : null;
+    const bigHit = g.eel ? eelBullet(b) : g.minis ? miniBulletHit(b) : g.boss && g.boss.alive && !b.hits.includes(g.boss) && bossHitTest(b) ? (hitBoss(b.dmg, b.crit, b.x, b.y), g.boss) : null;
     if (bigHit) { onBulletHit(b, bigHit); b.hits.push(bigHit); if (b.pierce > 0) b.pierce--; else { b.dead = true; continue; } }
     if (g.room && g.room.crystal && g.room.crystal.hp > 0 && seg(g.room.crystal.x, g.room.crystal.y) < 26) { crystalHit(b); b.dead = true; continue; }
     for (const j of g.jars) if (j.alive && seg(j.x, j.y) < j.r + b.r) { breakJar(j); b.dead = true; break; }
