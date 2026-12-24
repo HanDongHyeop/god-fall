@@ -74,24 +74,26 @@ function hitBoss(dmg, crit, x, y, raw) {
   chunks(x, y, 3, [b.def.col[0], b.def.col[1]], 200, 3.4);
   g.shake = Math.max(g.shake, crit ? 3.5 : 2); g.hitStop = Math.max(g.hitStop, 1 / 60); sfx.hit(); if (b.hitC % 3 === 0) sfx.bossHit();
   if (b.mini) { if (b.hp <= 0) miniDie(b); return; }
-  if (b.phase === 1 && b.hp < b.maxHp * paceOf('rage', .5)) { b.phase = 2; if (['erupt', 'dive', 'sweep', 'split', 'laser', 'inhale', 'spiral', 'toll', 'geyser', 'icicle', 'blink', 'spore'].includes(b.state)) b.pendRage = true; else bossSet('rage'); sfx.roar(); g.whiteout = .3; g.shake = 14; popup(WORLD_W / 2, g.cam + view.worldH * .3, '분노!', '#ff5068', true); }
+  if (b.phase === 1 && b.hp < b.maxHp * paceOf('rage', .5)) { b.phase = 2; if (['erupt', 'dive', 'sweep', 'split', 'laser', 'inhale', 'spiral', 'toll', 'geyser', 'icicle', 'blink', 'spore', 'fury'].includes(b.state)) b.pendRage = true; else bossSet('rage'); sfx.roar(); g.whiteout = .3; g.shake = 14; popup(WORLD_W / 2, g.cam + view.worldH * .3, '분노!', '#ff5068', true); }
   if (b.hp <= 0) bossDie();
 }
 function bossDie() {
   const g = game, b = g.boss;
   if (g.mode === 'seal' && g.seal) { g.seal.dmg += b.maxHp; b.hp = b.maxHp; g.whiteout = .25; popup(b.x, b.y - b.h - 20, '봉인이 다시 조여든다', '#ffd28a', true); return; }   // v42 봉인전: 보스는 쓰러지지 않고 체력이 다시 찬다(준 피해는 계속 센다)
-  g.bossDone = true; b.hp = 0; b.hidden = false; b.alpha = 1; g.darkT = 0; g.haz = []; b.state = 'dead'; b.t = 0; g.state = 'bossdead'; g.timeScale = .28; g.bosses++; input.clearAll(); g.ebul = []; for (const e of g.enemies) if (e.alive) killEnemy(e, false);
+  g.bossDone = true; b.hp = 0; b.rest = 0; b.landed = false; b.hidden = false; b.alpha = 1; g.darkT = 0; g.haz = []; b.state = 'dead'; b.t = 0; g.state = 'bossdead'; g.timeScale = .28; g.bosses++; input.clearAll(); g.ebul = []; for (const e of g.enemies) if (e.alive) killEnemy(e, false);
   sfx.roar(); g.whiteout = .6; g.shake = 18; vibrate(120);
 }
-function bossWarn(b, x0, x1, y0, y1, life) { b.path = { x0, x1, y0, y1 }; game.fx.push({ type: 'warn', x0, x1, y0, y1, x: 0, y: 0, t: 0, life }); }
+function bossWarn(b, x0, x1, y0, y1, life, up) { b.path = { x0, x1, y0, y1 }; game.fx.push({ type: 'warn', x0, x1, y0, y1, x: 0, y: 0, t: 0, life, up, back: true }); }
 function bossSet(st) { const b = game.boss; if (!b || b.state === 'dead') return;   // v75 쓰러진 보스는 다른 상태로 못 돌아간다: 머리 밟기 · 들이받기로 마지막 한 방을 치면 bossTick 안에서 죽고, 같은 틱 끝의 기본 bossSet('idle')이 'dead'를 덮어써 처치 연출 · 포탈이 영영 안 나와 판이 멈췄다(시뮬레이터 챕터 3 보통 seed 7002 30분 정체로 발견, stuck_probe.py · qa_v75_bossdead)
     // v36: 중간 보스가 공격 중에 죽어 game.boss가 비는 드문 순간(qa_v16에서 한 번 멈춤)
   if (st === 'idle' && b.pendRage) { st = 'rage'; b.pendRage = false; }
   if (st === 'idle' && b.def.float && !['intro', 'idle', 'rage'].includes(b.state)) { b.rest = FLOAT.rest[b.mini ? 'mini' : 'boss']; b.landed = false; }   // v91 떠 있는 보스는 공격을 마치면 내려앉아 쉰다
+  if (st === 'rage' || st === 'fury') { b.rest = 0; b.landed = false; }   // v97 쉬던 중에 분노 · 이어치기로 넘어가면 '부딪혀도 안 다침'과 '지금 밟아' 표시를 끈다
   b.state = st; b.t = 0; b.step = 0; }
 function pickAttack(b) {
   const w = Object.assign({}, b.def.weights), pool = [];
   if (b.phase === 2 && !b.mini && b.def.p2) for (const k in b.def.p2) w[k] = (w[k] || 0) + b.def.p2[k];
+  if (b.def.fury && !b.mini && b.hp < b.maxHp * (b.def.furyAt || FURY.at)) { if (!b.furyN) { b.furyN = 1; b.last = 'fury'; return 'fury'; } if (b.last !== 'fury') w.fury = FURY.w; }   // v97 M-42
   if (b.mini || game.darkT > 0) delete w.dark; for (const k in w) { if (k === b.last && pool.length) continue; for (let i = 0; i < w[k]; i++) pool.push(k); }
   const a = pool[Math.floor(Math.random() * pool.length)] || 'erupt'; b.last = a; return a;
 }
@@ -137,8 +139,10 @@ function bossTick(dt) {
   }
   // 몸통 판정
   const feet = p.y + p.h / 2, topB = b.y - hh * .92, overX = Math.abs(p.x - b.x) < b.w * .42 + p.w / 2, overY = p.y + p.h / 2 > topB && p.y - p.h / 2 < b.y - 4;
-  if (overX && overY && b.y - hh * .5 < floorY && !b.hidden) {
-    if (p.vy > -40 && feet - topB < 26) {
+  const lunge = FURY.lunge && (b.state === 'erupt' && b.step === 2 || b.state === 'fury' && b.up);   // v97 입을 벌리고 솟구치는 동안에는 위에서 닿아도 물린다(전에는 가만히 서 있으면 60번 중 60번 '머리 밟기'가 됐다)
+  const slip = b.state === 'fury' && (b.step === 0 || b.step === 4);   // 자리로 빠져나가는 동안(예고 띠 없음)은 닿아도 아무 일 없음
+  if (overX && overY && b.y - hh * .5 < floorY && !b.hidden && !slip) {
+    if (!lunge && p.vy > -40 && feet - topB < 26) {
       // 머리 밟기(v32): 밟기만으로는 보스 45번, 중간 보스 무리 전체 18번(data.js STOMP). 재장전은 없다(탄이 주 공격)
       p.stT = STOMP_FIX.near; if (!(b.stompT > 0)) { b.stompT = .2; const n = b.mini ? Math.max(1, Math.round(STOMP.mini / ((g.minis && g.minis.length) || 1))) : STOMP.boss; addCombo(); hitBoss(Math.ceil(b.maxHp / n), false, p.x, p.y + p.h / 2, true); }
       p.vy = (input.jumpHeld || input.keys.j ? -T.stompHoldV : -T.stompV) * (1 + (g.st.stompBounce || 0)); p.squash = -.3; p.spin = 1; g.kick = 5; feathers(p.x, p.y + 6, 3, 110); sfx.land(); g.shake = Math.max(g.shake, 4);
@@ -152,7 +156,7 @@ function bossTick(dt) {
         hitBoss(Math.round(sd), false, p.x, p.y - p.h / 2, true);
       }
       if (p.vy < 60) p.vy = 60; p.squash = .22; g.kick = -4;
-    } else if (p.inv <= 0 && !(b.rest > 0) && !(STOMP_FIX.on && (b.stompT > 0 || p.stT > 0) && p.vy < 0)) {   /* v93 머리를 밟고 튀어 오르는 동안 아직 겹쳐 있어도 되맞지 않는다 */ refill(p); hurt(b.x, Math.round(28 * DIFF.dmg(g.wave))); if (g.state === 'dying') return; }   // v91 내려앉아 쉬는 보스에는 부딪혀도 안 다친다
+    } else if (p.inv <= 0 && !(b.rest > 0) && !(STOMP_FIX.on && (b.stompT > 0 || p.stT > 0) && p.vy < 0)) {   /* v93 머리를 밟고 튀어 오르는 동안 아직 겹쳐 있어도 되맞지 않는다 */ refill(p); hurt(b.x, Math.round(28 * DIFF.dmg(g.wave) * (b.state === 'fury' ? FURY.dmg : 1))); if (g.state === 'dying') return; }   // v91 내려앉아 쉬는 보스에는 부딪혀도 안 다친다
   }
   const s = b.state;
   if (b.def.float) floatWatch(b, dt);
@@ -184,7 +188,7 @@ function bossTick(dt) {
         } else {
           b.x = clamp(p.x + (Math.random() - .5) * 40, minX, maxX);
           if (s === 'dive') b.y = g.cam - off;
-          bossWarn(b, b.x - half, b.x + half, g.cam - off, floorY, life);
+          bossWarn(b, b.x - half, b.x + half, g.cam - off, floorY, life, s === 'erupt');
         }
       }
     } else if (b.step === 1) {
@@ -207,6 +211,35 @@ function bossTick(dt) {
     } else {
       b.y -= 1000 * dt;
       if (b.y <= floorY) { b.y = floorY; b.open = 0; b.sy = .82; b.sx = 1.16; g.shake = 12; sfx.boom(); if (!b.def.float) shockwave(b.x, floorY, b); bossSet('idle'); }
+    }
+    return;
+  }
+  if (s === 'fury') {
+    /* v97 후반 이어치기(흐름서 M-42): 심연의 입 = 땅에서 세 번 물어 올라온다, 망자의 종 = 하늘에서 세 번 내려찍는다 → 마지막에 바닥에 박혀 지친다(갚을 기회) */
+    const bite = b.def.fury === 'bite', half = b.w * .42, minX = TILE + half, maxX = WORLD_W - TILE - half, off = 8, W_ = FURY.warn[b.def.fury], first = !!g.firstRun;
+    const aim = down => { b.x = clamp(p.x, minX, maxX); b.y = down ? g.cam - off : floorY + hh + 16; const life = first ? FURY.firstWarn : W_[b.k ? 1 : 0]; b.wT = life; bossWarn(b, b.x - half, b.x + half, g.cam - off, floorY, life, !down); sfx.rumble(); };
+    if (b.step === 0) {   // 예고: 포효하며 사라진다(입 = 땅속, 종 = 하늘)
+      if (!b.k0) { b.k0 = 1; b.k = 0; b.n = first ? FURY.firstN : FURY.n; b.up = false; sfx.roar(); g.shake = Math.max(g.shake, 8); b.sy = 1.2; b.sx = .88; }
+      b.open = 1; if (bite) b.y = approachSnap(b.y, floorY + hh + 16, 7, dt); else b.y -= 1100 * Math.min(1, b.t / .3) * dt;
+      if (b.t > .45 && (bite || b.y < g.cam - off || b.t > 1.5)) { b.step = 1; b.t = 0; aim(!bite); }   // 종은 화면 위로 다 나간 뒤에
+    } else if (b.step === 1) {   // 예고 띠. 뜬 뒤로는 자리가 안 움직인다
+      if (Math.random() < .5) puff(b.x + (Math.random() - .5) * b.w * .8, floorY - 3, 1, 6, 7);
+      if (b.t > b.wT) { b.step = 2; b.t = 0; b.up = bite && !b.fin; b.open = 1; b.sy = 1.3; b.sx = .82; sfx.roar(); g.shake = Math.max(g.shake, 8); if (b.up) { puff(b.x, floorY - 4, 6, 26, 12); chunks(b.x, floorY - 8, 14, [g.biome.bits, b.def.col[0], '#ffffff'], 380, 5); } }
+    } else if (b.step === 2) {
+      b.sy = 1.26; b.sx = .84;
+      if (b.up) { b.y -= 1450 * dt; if (b.y < g.cam - off) { b.up = false; b.k++; b.fin = b.k >= b.n; b.step = 1; b.t = 0; aim(b.fin); } }
+      else {
+        b.y += 1450 * dt;
+        if (b.y >= floorY) {
+          b.y = floorY; b.sy = .72; b.sx = 1.26; g.shake = 16; sfx.bigBoom(); g.hitStop = Math.max(g.hitStop, 3 / 60); shockwave(b.x, floorY, b, FURY.waveWait); vibrate(20);
+          if (bite || ++b.k >= b.n) { b.step = 3; b.t = 0; b.rest = FURY.rest; b.landed = true; b.open = 1; } else { b.step = 4; b.t = 0; }
+        }
+      }
+    } else if (b.step === 4) {   // 종: 튕겨 올라가 다시
+      b.open = 1; if (b.t > .12) b.y -= 1700 * dt; if (b.y < g.cam - off) { b.step = 1; b.t = 0; aim(true); }
+    } else {   // 지침: 바닥에 박혀 입을 벌린 채
+      b.rest -= dt; b.y = floorY; b.open = 1; const sh = b.rest < .35 ? Math.sin(b.t * 60) * .05 : 0; b.sy = .8 + Math.sin(b.t * 5) * .045 + sh; b.sx = 1.14 - Math.sin(b.t * 5) * .03 - sh;   /* 납작하게 퍼져 헐떡이다가, 끝나기 0.35초 전에 부르르 */
+      if (b.rest <= 0) { b.rest = 0; b.landed = false; b.open = 0; b.k0 = 0; b.fin = false; b.up = false; b.sy = 1.2; b.sx = .86; bossSet('idle'); if (b.def.float) b.rest = 0; }
     }
     return;
   }
@@ -414,10 +447,10 @@ function bossTick(dt) {
   }
   bossSet('idle');
 }
-function shockwave(x, floorY, b) {
+function shockwave(x, floorY, b, wait = 0) {   // v97 wait = 보스 옆에서 이만큼 뭉쳐 있다가 달린다(바로 옆에 비켜 선 사람도 보고 뛸 틈)
   // 양쪽으로 달려가는 충격파: 뛰어서 피한다
   const g = game;
-  for (const dir of [-1, 1]) g.fx.push({ type: 'wave', x: x + dir * b.w * .4, y: floorY, vx: dir * 420, t: 0, life: 1.4, col: b.def.col[2], wave: true });
+  for (const dir of [-1, 1]) g.fx.push({ type: 'wave', x: x + dir * b.w * .4, y: floorY, vx: dir * 420, t: 0, life: 1.4 + wait, col: b.def.col[2], wave: true, wait });
   for (let i = 0; i < 8; i++) puff(x + (i - 4) * 18, floorY - 3, 1, 8, 9);
   g.fx.push({ type: 'hit', x, y: floorY - 6, r: 46, t: 0, life: .14, rot: 0 }, { type: 'ring', x, y: floorY - 4, r: 110, col: 'rgba(255,236,200,.95)', t: 0, life: .3 });   // v89 M-29 바닥 섬광 + 고리 충격파 + 파편
   chunks(x, floorY - 6, 12, [b.def.col[2], '#ffffff', b.def.col[0]], 300, 4);
@@ -426,6 +459,7 @@ function tickWaves(dt) {
   const g = game, p = g.p;
   for (const f of g.fx) {
     if (f.wave) {
+      if (f.wait > 0) { f.wait -= dt; continue; }
       f.x += f.vx * dt; if (f.x < TILE || f.x > WORLD_W - TILE) { f.t = f.life; continue; }
       if (p.onGround && Math.abs(p.x - f.x) < 18 && Math.abs(p.y + p.h / 2 - f.y) < 8 && p.inv <= 0) { refill(p); hurt(f.x, Math.round(20 * DIFF.dmg(g.wave))); p.vy = -380; if (g.state === 'dying') return; }
     }

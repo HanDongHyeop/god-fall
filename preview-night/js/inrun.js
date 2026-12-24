@@ -68,8 +68,9 @@ const PUF_K = [.95, .94, .98, .8];
 function inrFx(f, k, x, y, s) {
   const t = f.type; if (!inrOk()) return false;
   if (t === 'warn') {
-    const X = wx(f.x0), Y = wy(f.y0), w = (f.x1 - f.x0) * s, h = (f.y1 - f.y0) * s; ctx.globalAlpha = .3 + Math.abs(Math.sin(f.t * 16)) * .38;
-    if (w >= h) inrChev('chev', X, Y, w, h, f.t * 60 * s); else { ctx.save(); ctx.translate(X + w, Y); ctx.rotate(Math.PI / 2); inrChev('chev', 0, 0, h, w, f.t * 60 * s); ctx.restore(); }   // 세로 띠 = 아래로
+    const X = wx(f.x0), Y = wy(f.y0), w = (f.x1 - f.x0) * s, h = (f.y1 - f.y0) * s; ctx.globalAlpha = f.back && f.life - f.t < .22 ? .95 : .3 + Math.abs(Math.sin(f.t * 16)) * .38;   /* v97 보스 띠는 오기 직전 0.22초 동안 가장 진하게 멈춘다 */
+    if (f.up) { ctx.save(); ctx.translate(X, Y + h); ctx.rotate(-Math.PI / 2); inrChev('chev', 0, 0, h, w, f.t * 60 * s); ctx.restore(); }   // v97 아래에서 위로 올라오는 공격 = 화살표도 위로
+    else if (w >= h) inrChev('chev', X, Y, w, h, f.t * 60 * s); else { ctx.save(); ctx.translate(X + w, Y); ctx.rotate(Math.PI / 2); inrChev('chev', 0, 0, h, w, f.t * 60 * s); ctx.restore(); }   // 세로 띠 = 아래로
     ctx.globalAlpha = 1; return true;
   }
   if (t === 'warnRay') { ctx.save(); ctx.translate(x, y); ctx.rotate(f.a); ctx.globalAlpha = .32 + Math.abs(Math.sin(f.t * 16)) * .4; inrChev('chev', 0, -f.w / 2 * s, f.len * s, f.w * s, f.t * 90 * s); ctx.restore(); return true; }

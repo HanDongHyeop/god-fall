@@ -36,7 +36,7 @@ const HERO_FRAMES = ['idle', 'run_a', 'run_pass', 'run_b', 'jump', 'apex', 'tuck
 /* v93 걷기 그림 8장(오너 확정 2026-12-23 밤: 헤르메스 새 8장, 나머지 신도 같은 방법으로 시안. 아폴론 · 헤라클레스는 두 번 만들었지만 윙크 · 몽둥이가 달라져 예전 그림 그대로). 발 닿는 두 장의 앞다리가 번갈아 나온다. 예전 달리기 3장 = 주소 ?walk=old(비교용)
    WALK_GAIT = 신마다 한 바퀴에 나아가는 거리(px, 그림의 두 발 벌림에서 잰 값) — 이 값이라야 발이 안 미끄러진다. 굽기 = _기획/GOD FALL/출시점검/신걷기_2026-12-23/build_gods.py
    판 필수 그림을 다 받은 뒤에 받고(첫 판을 늦추지 않음), 8장이 다 올 때까지는 예전 3장으로 뛴다 */
-const WALK_ALL = /[?&]walk=all(?:&|$)/.test(location.search), WALK_PASS = ['hermes', 'zeus'];   // 채점에서 얼굴 · 장비가 그대로라고 통과한 신만 기본. 나머지 8명은 시안(?walk=all) — 활 · 방패 · 등불 · 지팡이가 장마다 달라짐
+const WALK_ALL = /[?&]walk=all(?:&|$)/.test(location.search), WALK_PASS = ['hermes', 'zeus', 'hades', 'hephaestus', 'poseidon'];   // 채점에서 얼굴 · 장비가 그대로라고 통과한 신만 기본(하데스 · 헤파이스토스 · 포세이돈 = 2026-12-25 새벽, 얼굴 · 등불을 확정 그림에서 떼어 붙임, 신걷기_2026-12-24/lock.py). 나머지 5명은 시안(?walk=all)
 const WALK_N = 8, WALK_GAIT = { hermes: 58, zeus: 48, artemis: 52, aphrodite: 55, athena: 48, dionysus: 59, hades: 64, hephaestus: 51, hera: 48, poseidon: 48 }, WALK_OLD = /[?&]walk=old(?:&|$)/.test(location.search);
 const walkNew = p => { const a = !WALK_OLD && WALK_ART[p.god]; return !!a && (a.ok || (a.ok = a.every(ok))); };
 const WALK_ART = {};
@@ -442,7 +442,7 @@ function killEnemy(e, byStomp) {
   e.alive = false; g.kills++; if (g.fall) fallKill(e, byStomp);
   if (!g.tut) spawnShards(e.x, e.y, Math.round(e.gem * (godMode() ? 2 : 1) * p.gemMul));   // v31 연습 방: 재화 없음
   if (!g.tut && !g.noXp) {   // v40 경험치 · 하트
-    if (!g.room) g.xp += xpOf(e);
+    if (!g.room && !(g.fall && g.fall.cur.carded)) g.xp += xpOf(e);
     if (Math.random() < (e.elite ? HEART.elite : e.child || e.kind === 'bat' ? HEART.small : HEART.chance) * (g.deep ? HARDM.heart : 1)) g.hearts.push({ x: e.x, y: e.y, vx: (Math.random() - .5) * 90, vy: -170, t: 0 });
   }
   // 처치: 하얗게 커졌다가 터진다
@@ -457,7 +457,7 @@ function killEnemy(e, byStomp) {
   vibrate(byStomp ? 22 : 10);
   if (byStomp) sfx.stomp(p.combo); else sfx.kill(p.combo);
   if (st.leech) healBy(st.leech);
-  if (has('feast') && ++p.feastN >= 8) { p.feastN = 0; const n = Math.round(p.maxHp * .08); healBy(n); popup(p.x, p.y - 30, '+' + n, '#7dffa8'); }
+  if (has('feast') && ++p.feastN >= 8) { p.feastN = 0; const n = Math.round(p.maxHp * surv().feast); healBy(n); popup(p.x, p.y - 30, '+' + n, '#7dffa8'); }
   if (has('corpse')) g.fx.push({ type: 'delay', x: e.x, y: e.y, t: 0, life: .3, boom: 56 });
   monDeath(e);
 }
@@ -572,9 +572,9 @@ function finishRun(gaveUp) {
 /* v33: 파편은 돈일 뿐이다(이어 먹어 신성 폭주가 켜지던 것은 없앴다). sndChain은 이어 먹을 때 소리가 올라가게만 쓴다 */
 /* v62 사냥 막대가 찼다: 이 판 끝 카드 창이 빛나는 선물이 된다(멈추지 않는다) */
 function huntFull() {
-  const g = game, p = g.p; g.huntFull = true;
-  g.fx.push({ type: 'ring', x: p.x, y: p.y - 8, r: 90, col: 'rgba(255,214,120,.95)', t: 0, life: .45 }); sparks(p.x, p.y - 10, 14, '#ffd98a', 260, .45);
-  popup(p.x, p.y - 50, '빛나는 선물!', '#ffd98a', true); sfx.reward && sfx.reward();
+  const g = game, p = g.p; g.huntFull = true; if (g.fall) g.fall.fullT = g.t;
+  g.fx.push({ type: 'ring', x: p.x, y: p.y - 8, r: g.fall ? 62 : 90, col: 'rgba(255,214,120,.95)', t: 0, life: .45 }); sparks(p.x, p.y - 10, 14, '#ffd98a', 260, .45);
+  if (g.fall) popup(p.x, p.y - 108, '구역 끝에 선물!', '#ffd98a', true, null, 108); else popup(p.x, p.y - 50, '빛나는 선물!', '#ffd98a', true); sfx.reward && sfx.reward();
 }
 /* v62 판 끝 카드 창(다운웰처럼 판 사이에서 고른다). 고르면 다음 판으로(openCards 기본 동작) */
 /* v81 N10 무피격 보너스(흐름서 M-24): 전리품 카드를 고른 뒤 판을 '카드 중'으로 붙잡고 게임 시간으로 기다린다 — 0.38초(카드 빛기둥이 지난 뒤) '무피격! 한 장 더' 글 → 1.1초 둘째 창.
@@ -881,7 +881,7 @@ function tick(dt) {
   g.shards = g.shards.filter(s => !s.dead);
   heartTick(dt); zoneTick(dt); trapTick(dt);
   // v62 판 안 레벨업 없음(오너: 카드 창이 너무 잦아 방해). 사냥 막대가 차면 알려만 주고, 카드는 판 끝(포탈)에서 고른다
-  if (g.xpNeed > 0 && !g.huntFull && g.xp >= g.xpNeed && g.state === 'play' && !g.tut && (!g.mode || g.fall)) huntFull();
+  if (g.xpNeed > 0 && !g.huntFull && g.xp >= g.xpNeed && g.state === 'play' && !g.tut && (!g.mode || g.fall && !g.fall.cur.carded)) huntFull();
   // 카메라
   if (g.bossCam !== undefined && g.isBossWave && g.camLock) g.cam = approachSnap(g.cam, g.bossCam, 7, dt, .05);
   else {

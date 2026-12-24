@@ -16,17 +16,17 @@ const CARDS = [
   { id: 'seek1', name: '바람 길잡이', tier: '일반', fam: 'seek', lv: 1, w: 1.2, desc: '탄이 가까운 적 쪽으로 살짝 휘어 갑니다.' },
   { id: 'apollo', name: '헬리오스의 시야', tier: '일반', desc: '탄이 1.6배 멀리 날아가고 30% 커집니다.' },
   { id: 'mag', name: '탄창 확장', tier: '일반', desc: '탄창이 3칸 늘어납니다.', repeat: true, apply: p => { p.maxAmmo += 3; p.ammo = p.maxAmmo; } },
-  { id: 'ambrosia', name: '암브로시아', tier: '일반', desc: '최대 체력이 20% 늘어납니다.', repeat: true, apply: p => { p.maxHp = Math.round(p.maxHp * 1.2); } },
-  { id: 'hebe', name: '헤베의 잔', tier: '일반', desc: '최대 체력의 30%만큼 체력을 회복합니다.', noMini: true, apply: p => { healBy(p.maxHp * .3); } },
+  { id: 'ambrosia', name: '암브로시아', tier: '일반', desc: '최대 체력이 20% 늘어납니다.', repeat: true, apply: p => { const h = Math.round(p.maxHp * surv().hp); p.maxHp += h; if (surv().fill) healBy(h); } },
+  { id: 'hebe', name: '헤베의 잔', tier: '일반', desc: '최대 체력의 30%만큼 체력을 회복합니다.', noMini: true, apply: p => { healBy(p.maxHp * surv().hebe); } },
   { id: 'aegis', name: '아이기스 잔광', tier: '일반', desc: '맞은 뒤 무적 시간이 80% 늘어납니다.' },
   { id: 'magnet', name: '자석 신상', tier: '일반', desc: '가까이 있는 하트를 끌어당깁니다.', noMini: true },   // v40 파편이 저절로 날아오게 되어 하트를 끄는 카드로 바꿨다
   { id: 'overload', name: '신성 과부하', tier: '일반', desc: '신성 폭주 시간이 80% 늘어납니다.', noMini: true },
   // v39 기본기 5장(조금씩 세지는 카드를 늘린다: "좋은 것만 나와 너무 금방 세진다"는 의견) + 동료 신수(pets.js) 일반 3장
   { id: 'keen', name: '날 선 촉', tier: '일반', desc: '치명타 확률 +6%.', repeat: true, apply: () => { game.st.crit += .06; } },
-  { id: 'hide', name: '두꺼운 가죽', tier: '일반', desc: '받는 피해 -8%.', repeat: true, apply: () => { game.st.dmgCut = Math.min(.6, (game.st.dmgCut || 0) + .08); } },
+  { id: 'hide', name: '두꺼운 가죽', tier: '일반', desc: '받는 피해 -8%.', repeat: true, apply: () => { game.st.dmgCut = Math.min(.6, (game.st.dmgCut || 0) + surv().hide); } },
   { id: 'swift', name: '가벼운 샌들', tier: '일반', desc: '이동 속도 +12%.', apply: () => { game.st.runPct = (game.st.runPct || 0) + .12; } },
   { id: 'purse', name: '파편 주머니', tier: '일반', desc: '얻는 파편 +20%.', noMini: true, apply: p => { p.gemMul = (p.gemMul || 1) * 1.2; } },
-  { id: 'snack', name: '넥타르 한 모금', tier: '일반', desc: '웨이브를 시작할 때마다 체력 6% 회복.', repeat: true, noMini: true, apply: () => { game.st.waveHeal = (game.st.waveHeal || 0) + .06; } },
+  { id: 'snack', name: '넥타르 한 모금', tier: '일반', desc: '웨이브를 시작할 때마다 체력 6% 회복.', repeat: true, noMini: true, apply: () => { game.st.waveHeal = (game.st.waveHeal || 0) + surv().snack; } },
   { id: 'pet_fire', name: '불씨 도롱뇽', tier: '일반', pet: true, desc: '도롱뇽이 따라다니며 가까운 적에게 불씨를 뱉습니다(피해 90%).' },
   { id: 'pet_snake', name: '새끼 히드라', tier: '일반', pet: true, desc: '새끼 히드라가 따라다니며 독을 뱉습니다(피해 60%). 맞은 적은 3초 동안 중독됩니다.' },
   { id: 'pet_bolt', name: '아기 독수리', tier: '일반', pet: true, desc: '아기 독수리가 번개를 모았다가 가까운 적에게 한 번에 내리칩니다(피해 220%).' },
@@ -69,7 +69,7 @@ const CARDS = [
   { id: 'ares', name: '아레스의 창끝', tier: '영웅', desc: '치명타 확률 +12%, 치명타 피해 +40%.', apply: () => { game.st.crit += CARD_K.aresCrit; game.st.critDmg += .4; } },
   { id: 'wings', name: '날개 신발', tier: '영웅', desc: '탄을 다 쓰면 공중에서 한 번 더 뛸 수 있습니다.' },
   { id: 'cell', name: '신성 회로', tier: '영웅', desc: '파편을 먹을 때마다 탄이 1 찹니다.', noMini: true },
-  { id: 'nike', name: '니케의 월계관', tier: '영웅', desc: '지금 체력 30% 회복. 웨이브를 시작할 때마다 체력 15% 회복.', noMini: true, apply: p => { healBy(p.maxHp * .3); game.st.waveHeal = (game.st.waveHeal || 0) + .15; } },
+  { id: 'nike', name: '니케의 월계관', tier: '영웅', desc: '지금 체력 30% 회복. 웨이브를 시작할 때마다 체력 15% 회복.', noMini: true, apply: p => { healBy(p.maxHp * .3); game.st.waveHeal = (game.st.waveHeal || 0) + surv().nike; } },
   // v34 타이탄 밟기 묶음(titan, 카드표 문서 제안): 영웅 = 가시·그림자처럼 못 밟던 적도 밟는다, 전설 = 거기에 흡혈
   { id: 'titan2', name: '히페리온의 발구름', tier: '영웅', fam: 'titan', lv: 2, desc: '가시 달린 적·그림자처럼 못 밟던 적도 밟아서 잡고, 밟으면 큰 충격파(공격력 150%)가 터집니다.', noMini: true },
   { id: 'giant', name: '거인의 피', tier: '영웅', desc: '최대 체력 +40%. 체력이 모두 찹니다.', apply: p => { p.maxHp = Math.round(p.maxHp * 1.4); p.hp = p.maxHp; } },
@@ -116,12 +116,19 @@ const CARD_GROUP = {
   stomp: { name: '밟기', ids: ['titan', 'titan2', 'titan3', 'horn', 'bull', 'wings', 'overload', 'avatar', 'swift'] },
   ammo: { name: '탄창', ids: ['rapid1', 'rapid', 'mag', 'atlas', 'cell', 'might', 'keen', 'ares'] },
 };
-const cardPool = () => CARDS.filter(c => (c.repeat || !game.cards.has(c.id)) && !(c.fam && famLv(c.fam) >= c.lv) && !(c.need && !c.need()) && !(c.zone && c.zone !== game.zone));   // v39 need = 조건이 맞을 때만 나온다(동료 강화는 동료가 있을 때)   // 사다리: 같은 묶음의 같거나 낮은 등급은 뺀다
+const cardPool = () => CARDS.filter(c => !(game.fall && FALL_NO.has(c.id)) && (c.repeat || !game.cards.has(c.id)) && !(c.fam && famLv(c.fam) >= c.lv) && !(c.need && !c.need()) && !(c.zone && c.zone !== game.zone));   // v39 need = 조건이 맞을 때만 나온다(동료 강화는 동료가 있을 때)   // 사다리: 같은 묶음의 같거나 낮은 등급은 뺀다
+const SURV_IDS = new Set(['ambrosia', 'hebe', 'aegis', 'hide', 'giant', 'nike', 'olive', 'feast', 'snack', 'thanatos']);   // 생존 카드(data.js SURV)
+{ /* 문구는 값(SURV)에서 만든다. desc0 = 예전 문구(장어 모드) */
+  const P = x => Math.round(x * 100) + '%', T0 = { ambrosia: `최대 체력 +${P(SURV.hp)}, 늘어난 만큼 회복.`, hebe: `체력 ${P(SURV.hebe)} 회복.`, aegis: '맞은 뒤 무적 시간 +80%.', hide: `받는 피해 -${P(SURV.hide)}.`, snack: `웨이브를 시작할 때마다 체력 ${P(SURV.snack)} 회복.`, feast: `적을 8마리 쓰러뜨릴 때마다 체력 ${P(SURV.feast)} 회복.`,
+    olive: '웨이브마다 피해를 한 번 막아 줍니다.', nike: `지금 체력 30% 회복. 웨이브를 시작할 때마다 체력 ${P(SURV.nike)} 회복.`, giant: '최대 체력 +40%. 체력이 모두 찹니다.', thanatos: '판마다 한 번, 죽는 순간 체력을 모두 채워 되살아나며 주변 적을 쓸어 버립니다.' };
+  if (SURV.atk) for (const id in T0) { const c = CARDS.find(c => c.id === id); c.desc0 = c.desc; c.desc = `${T0[id]} 공격력${String.fromCharCode(160)}+${P(SURV.atk)}.`; }
+}
 function applyCard(c) {
   const g = game;
   if (!c.repeat) g.cards.add(c.id);
   g.cardList.push(c.id);
   if (c.apply) c.apply(g.p);
+  if (surv().atk && SURV_IDS.has(c.id)) g.st.cardAtkPct = (g.st.cardAtkPct || 0) + surv().atk;
 }
 const TIER_SEQ = ['일반', '희귀', '영웅', '전설'];
 /* 등급 사다리: from 등급에서 시작해 확률에 걸릴 때마다 한 칸 오른다 */

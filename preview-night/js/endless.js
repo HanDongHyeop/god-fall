@@ -10,7 +10,8 @@ const FALL = {
   lv: [1, 2.6, 5, 7.8, 10.8, 14, 17.5], lvStep: 4.5,   // 구역 시작 난이도 단계(data.js DIFF_L). 구역 안에서 다음 값까지 이어서 오른다(경계에 계단 없음). 7구역부터 한 구역에 lvStep씩
 dmg: [.75, .9, 1.05, 1.25, 1.5, 1.85], dmgDeep: 1.4,   // 구역마다 괴물이 주는 피해 배수(처음 둘은 순하게). 7구역부터는 구역마다 dmgDeep배씩 더 → 아주 많이 키워도 언젠가는 쓰러진다
   calm: 14, lead: 11, blend: 26, ahead: 64,  // 구역 끝의 쉬는 칸 · 새 구역 첫머리의 빈 칸 · 지형이 섞이는 칸 · 몇 칸 앞에서 다음 구역을 짓나
-  hunt: .5, heal: .2,                       // 사냥 막대(가득 = 선물 두 장)에 드는 몫 · 구역을 넘을 때 회복
+  hunt: .6, stompXp: 1, heal: .2,           // v96 선물 막대를 채우는 데 드는 몫(그 구역 괴물의 0.6. 봇: 잡으며 노는 방식은 거의 다 채우고, 서두르면 30%쯤, 피해 가면 0%) · 밟기 한 번이 채우는 양 · 구역을 넘을 때 회복
+  gift: { boost: true },                    // v96 막대를 채웠을 때만 구역 끝에 카드 한 장(좋은 카드 사다리). 못 채우면 없음(오너 2026-12-24: 안 잡고 내려가기만 하면 불리하게)
   bandH: .46,                               // 경계 그림 높이(화면 폭 비율)
   // 점수
   m: 10, kill: { small: 30, normal: 60, elite: 200 }, stomp: 40, stompKill: 1.5, gem: 1, high: 200, pass: 1000,
@@ -28,6 +29,7 @@ const FALL_MAP = [
   { ledge: .10, brk: .12, one: .36, blk: .24, gap: [4, 2], ow: [2, 1], bw: [1, 2], lw: [1, 2], spike: .8, walk: .7, bat: .05 },   // 에레보스: 발판이 드문 허공
 ];
 const FALL_BAND = BIOMES.map(b => loadImg('fall_' + b.id, `assets/map/fall/${b.id}.webp`, true));
+const FALL_NO = new Set(['member', 'interest', 'purse']);   // v96 이 모드에는 좌판 · 샛길 · 판 넘김이 없어 효과가 없는 카드 → 카드 창에서 뺀다(카드가 귀해졌으니)
 const fallLv = q => { const A = FALL.lv, z = Math.max(0, Math.floor(q)), t = q - z, at = i => i < A.length ? A[i] : A[A.length - 1] + (i - A.length + 1) * FALL.lvStep; return at(z) + (at(z + 1) - at(z)) * t; };
 /* 구역 순서: 첫 바퀴는 올림포스 → 스틱스(순한 둘) 다음 네 곳을 섞고, 둘째 바퀴부터는 여섯 곳을 모두 섞는다(바로 앞과 같은 맵은 안 나옴) */
 function fallOrder(seed, n) {
@@ -133,15 +135,15 @@ function fallRows(Z, ra, rb, R, head) {
 function fallTick(dt) {
   const g = game, p = g.p, F = g.fall; if (g.state !== 'play') return;
   F.t += dt; F.zt += dt; F.bump = Math.max(0, F.bump - dt * 5);
-  if (!F.first) { F.first = true; modeCard('끝없는 낙하', '능력 하나를 고르고 뛰어내리세요!'); return; }
+  if (!F.first) { F.first = true; modeCard('끝없는 낙하', '괴물을 잡아 선물 막대를 채우면 능력을 또 얻어요!'); return; }
   const row = Math.floor(p.y / TILE), Z = F.cur;
   if (row > F.row) { fallScore((row - F.row) * FALL.m); F.row = row; }
   F.L = fallLv(Z.z + clamp((F.row - Z.r0) / (Z.r1 - Z.r0), 0, 1)); g.lv = F.L; g.lvM = Math.min(F.L, MOVE_L_CAP);
   if (g.deep && g.deepK < 1) g.deepK = Math.min(1, g.deepK + dt / 1.2); else if (!g.deep) g.deepK = 0;
   const end = F.zones[F.zones.length - 1];
   if (end === Z && row > Z.r1 - FALL.ahead) { if (fallReady(fallOrder(F.seed, Z.z + 1))) fallAddZone(); else fallMore(); }
-  // 쉬는 칸에 들어서면 선물 한 장(사냥 막대를 채웠으면 두 장)
-  if (!Z.carded && row >= Z.r1 - FALL.calm + 1) { Z.carded = true; g.runLv++; const sub = `${Z.z + 1}구역 끝! 능력을 고르고 더 깊이 내려가세요`; if (g.huntFull) openCards(true, { title: '빛나는 선물 1/2', sub, after: () => modeCard('빛나는 선물 2/2', '한 장 더 고르세요!', true) }); else modeCard('구역의 선물', sub); return; }
+  // 쉬는 칸에 들어서면 선물: 막대를 채웠을 때만 카드 한 장. 못 채우면 창 없이 막대가 붉게 알린다(흐름서 M-36)
+  if (!Z.carded && row >= Z.r1 - FALL.calm + 1) { Z.carded = true; if (g.huntFull) { g.runLv++; modeCard('구역의 선물', `${Z.z + 1}구역 끝! 능력을 고르고 더 깊이 내려가세요`, FALL.gift.boost); return; } F.missT = g.t; popup(p.x, p.y - 58, '막대를 못 채워 선물이 없어요', '#ffb3a6', true, null, 58); sfx.empty(); }
   if (row >= Z.r1) fallEnter(F.zones[Z.z + 1]);
   // 지나온 것 치우기
   const top = g.cam - 700; if ((F.sweep = (F.sweep || 0) + dt) > 1) { F.sweep = 0; for (const k of ['enemies', 'jars', 'decor']) g[k] = g[k].filter(o => o.y > top); g.decals = g.decals.filter(d => d.blobs[0][1] > top); }
@@ -149,7 +151,7 @@ function fallTick(dt) {
 /* 새 구역에 들어섬: 이름 띠 · 배경음 · 통과 점수 · 회복. 그림과 괴물은 이미 화면 아래에서 올라오고 있다 */
 function fallEnter(Z) {
   const g = game, p = g.p, F = g.fall, old = F.cur; let pass = '떨어질수록 점수가 쌓여요'; F.cur = Z; g.biome = Z.B; g.deep = Z.deep; if (Z.deep && !(g.deepK > 0)) g.deepK = .01;
-  g.xp = 0; g.huntFull = false; g.xpNeed = Math.max(XP.min, Math.round(Z.xp * FALL.hunt)); g.hudXp = 0;
+  F.missT = F.fullT = undefined; g.xp = 0; g.huntFull = false; g.xpNeed = Math.max(XP.min, Math.round(Z.xp * FALL.hunt)); g.hudXp = 0;
   loadBiomeArt(BIOMES[fallOrder(F.seed, Z.z + 1)]).forEach(im => imageLoads.get(im).start());
   FALL_BAND.forEach(im => imageLoads.get(im).start());
   waveBgm();
@@ -165,7 +167,7 @@ function fallEnter(Z) {
 function fallScore(n) { const F = game.fall; n = Math.round(n); F.score += n; if (n >= 20) F.bump = 1; return n; }
 function fallChain() { const F = game.fall, m0 = fallMul(); F.chain++; F.bestChain = Math.max(F.bestChain, F.chain); const m = fallMul(); if (m > m0) { F.mulT = game.t; sfx.ping(); } return m; }
 function fallKill(e, byStomp) { const F = game.fall, m = byStomp ? fallMul() : fallChain(), K = FALL.kill; F.chainPts += fallScore((byStomp ? FALL.stompKill : 1) * (e.elite ? K.elite : e.child || e.kind === 'bat' ? K.small : K.normal) * (1 + FALL.zoneUp * F.cur.z) * m); }
-function fallStomp() { const F = game.fall, m = fallChain(); F.chainPts += fallScore(FALL.stomp * (1 + FALL.zoneUp * F.cur.z) * m); return F.chain; }
+function fallStomp() { const F = game.fall, m = fallChain(); if (!F.cur.carded) game.xp += FALL.stompXp; F.chainPts += fallScore(FALL.stomp * (1 + FALL.zoneUp * F.cur.z) * m); return F.chain; }
 function fallLand() {   // 땅에 닿으면 연속이 끝난다. 5 이상이면 이번 연속으로 번 점수를 보여 준다
   const F = game.fall, p = game.p; if (!F.chain) return;
   if (F.chain >= FALL.step) { popup(p.x, p.y - 58, `${F.chain} 연속 +${fallNum(F.chainPts)}`, '#ffe27a', true); sfx.reward(); vibrate(15); }

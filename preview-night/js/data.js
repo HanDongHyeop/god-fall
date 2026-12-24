@@ -332,9 +332,11 @@ const CLIFF = { shade2: [.3, .6, 1], shadeTaste: 1, wi2: [0, 0, 0, 1, 1, 1, 1, 2
   // v74(2026-12-09, 오너 답 아이템 14) 판 1 · 2 몫만 예전(v70 전) 쪽으로 20% 되돌림 — 몬스터 피해 -10%(v72) 뒤 챕터 3 첫 두 판이 챕터 2 첫 판보다 쉬워서. 50%면 2판까지 통과 0/60이라 20%(stair.py 두 시드, 출시점검/계단_되돌림_2026-12-09.md). 판 4 · 5와 그 뒤는 그대로
   dmg3: [.466, .5, 1], shade3: [.6, .5, 1], urchin3: [.4, .25, 1], wall3: [.36, .5, 1], space3: [1.4, 1.3, 1], wi3: [0, 0, 0, 1, 1, 1, 1, 2, 2], skill3: .6,
   // v93(2026-12-23 밤) 챕터 1: 가시 성게(못 밟는 괴물)가 모든 방식에서 피해 1위(21~29%)라 밟기로 놀 수가 없었다 → [판 1 · 2, 판 4 · 5, 그 뒤] 성게 비율 · 가시 장벽 확률 배수. 준 자리는 밟을 수 있는 괴물이 채운다
-  urchin1: [1, .5, 1], wall1: [1, .4, 1], space1: [1, 1, .9], space2: [1, 1, .9] };   // dmg = 보통 챕터 2~6에서 판 1 · 2 / 4 · 5의 괴물 피해 배수(그 뒤 1)
+  urchin1: [1, .5, 1], wall1: [1, .4, 1], space1: [1, 1, .9], space2: [1, 1, .9],
+  // v97 챕터 1이 목표(40~60%)보다 쉬워져(67%) 4판 · 8판 괴물 피해만 조금 올림. 괴물을 더 촘촘히 놓는 것은 밟을 것이 늘어 오히려 쉬워진다(재 봄)
+  dmg1: { 4: 1.1, 8: 1.2 }, dmg2: { 8: 1.2, 9: 1.3 } };   // v97 챕터 2 8판 · 보스 피해(보스에서 지는 비율 10 → 19%, 목표 15~28%)   // dmg = 보통 챕터 2~6에서 판 1 · 2 / 4 · 5의 괴물 피해 배수(그 뒤 1)
 const cliffStep = w => { const s = stageOf(w); return s <= 2 ? 0 : s <= 5 ? 1 : 2; };
-const cliffDmg = w => { const c = chapterOf(w), i = cliffStep(w); return c < 1 || c > 5 ? 1 : c === 2 ? CLIFF.dmg3[i] : i < 2 ? CLIFF.dmg[i] : 1; };
+const cliffDmg = w => { const c = chapterOf(w), i = cliffStep(w); const m = !!game.mode;   /* v97 새로 올린 몫(dmg1 · dmg2)은 도전 모드(봉인전 · 장어 · 끝없는 낙하)에 넣지 않는다 */ return c === 0 ? !m && CLIFF.dmg1[stageOf(w)] || 1 : c === 1 && !m && CLIFF.dmg2[stageOf(w)] ? CLIFF.dmg2[stageOf(w)] : c < 1 || c > 5 ? 1 : c === 2 ? CLIFF.dmg3[i] : i < 2 ? CLIFF.dmg[i] : 1; };
 const shadeRamp = w => chapterOf(w) === 1 ? CLIFF.shade2[cliffStep(w)] : chapterOf(w) === 2 ? CLIFF.shade3[cliffStep(w)] : 1;
 const urchinRamp = w => chapterOf(w) === 0 ? CLIFF.urchin1[cliffStep(w)] : chapterOf(w) === 2 ? CLIFF.urchin3[cliffStep(w)] : 1, wallRamp = w => chapterOf(w) === 0 ? CLIFF.wall1[cliffStep(w)] : chapterOf(w) === 2 ? CLIFF.wall3[cliffStep(w)] : 1, spaceRamp = w => { const k = ['space1', 'space2', 'space3'][chapterOf(w)]; return k ? CLIFF[k][cliffStep(w)] : 1; };   // v93 챕터 1 · 2 막판(8판)은 괴물 간격 0.9배(약 11% 더) — 막판에 몰아치게
 const MON_SKILL_RATE = [.3, .6, .9];          // 챕터 안 웨이브 1·2·3에서 능력을 가진 개체 비율. 챕터 1은 기본 행동만 익히는 챕터라 능력이 없다(MON_SKILL.b1은 심층 챕터 7에서 쓴다)
@@ -364,8 +366,8 @@ const BIOMES = [
 /* 보스(2026-11-06 개편): 보스마다 대표 기술(sig)이 따로 있고, 공통 기술은 조금만 섞는다. p2 = 체력 절반 아래에서 더해지는 기술(궁수의 전설 2: 2단계에 소환·패턴 추가).
    minion = 소환할 때 부르는 몬스터. 대표 기술: inhale 빨아들이기 / spiral 회전 탄막 / toll 틈 있는 고리 3겹 / geyser 용암 기둥 박동 / icicle 고드름 비 / spore 포자 장판 / brood 새끼 낳기 / blink 순간이동 폭발 / orbs 유도 구슬 / dark 어둠 */
 const BOSSES = [
-  { name: '심연의 입', sub: '올림포스를 삼킨 것', frames: ['b1_shut', 'b1_open'], w: 150, h: 112, col: ['#2b1626', '#e8dfc9', '#e88a80'], sig: '빨아들이기', weights: { inhale: 4, hop: 3, spit: 2, erupt: 2 }, p2: { summon: 2, inhale: 1 }, minion: 'mound', hpMul: 1 },
-  { name: '망자의 종', sub: '스틱스 밑바닥을 떠도는 것', frames: ['b2_shut', 'b2_open'], w: 150, h: 130, col: ['#123036', '#a8ffd8', '#5ad8a8'], sig: '종소리', weights: { toll: 4, spiral: 3, laser: 2, dive: 1 }, p2: { summon: 2, spiral: 1 }, minion: 'shade', hpMul: 1.25, float: true, laser: 'v', split: 'star' },
+  { name: '심연의 입', sub: '올림포스를 삼킨 것', frames: ['b1_shut', 'b1_open'], w: 150, h: 112, col: ['#2b1626', '#e8dfc9', '#e88a80'], sig: '빨아들이기', weights: { inhale: 4, hop: 3, spit: 2, erupt: 2 }, p2: { summon: 2, inhale: 1 }, fury: 'bite', minion: 'mound', hpMul: 1 },
+  { name: '망자의 종', sub: '스틱스 밑바닥을 떠도는 것', frames: ['b2_shut', 'b2_open'], w: 150, h: 130, col: ['#123036', '#a8ffd8', '#5ad8a8'], sig: '종소리', weights: { toll: 4, spiral: 3, laser: 2, dive: 1 }, p2: { summon: 2, spiral: 1 }, fury: 'slam', furyAt: .7, minion: 'shade', hpMul: 1.25, float: true, laser: 'v', split: 'star' },
   { name: '티탄의 심장', sub: '아직도 뛰고 있다', frames: ['b3_shut', 'b3_open'], w: 150, h: 130, col: ['#3a1212', '#ff9a50', '#c23c1e'], sig: '박동', weights: { geyser: 4, laser: 3, floor: 2, ring: 2 }, p2: { split: 3, geyser: 1 }, minion: 'bat', hpMul: 1.55, laser: 'h', split: 'cross', float: true },   // v31: 바닥에만 있지 않고 떠서 오르내린다(뛰기 hop → 박동 고리 ring)
   { name: '얼어붙은 왕', sub: '코키토스 얼음 속에서 눈을 뜬 것', frames: ['b4_shut', 'b4_open'], w: 150, h: 130, col: ['#12263a', '#bfeaff', '#5ad0f0'], sig: '고드름 비', weights: { icicle: 4, sweep: 3, ring: 2, erupt: 1 }, p2: { split: 3, icicle: 1 }, minion: 'bat', hpMul: 1.3, laser: 'h', split: 'cross' },
   { name: '썩은 어머니', sub: '낙원을 먹어 치운 곰팡이', frames: ['b5_shut', 'b5_open'], w: 160, h: 130, col: ['#1e2610', '#e4f08a', '#b8d040'], sig: '포자', weights: { spore: 4, spit: 2, hop: 2, brood: 2 }, p2: { brood: 2, spore: 1 }, minion: 'sac', hpMul: 1.4, split: 'star' },
@@ -470,6 +472,8 @@ const MOVE_L_CAP = 16;
    mid = 중간 보스(6판): cool 쉼 배수 · tempo 공격 박자 · power 피해, boss = 보스(9판): cool 쉼 배수 · tempo 박자 배수. 함정 방 · 도전 · 챕터 3부터는 그대로 */
 const BOSS_PACE = { midCool: [.3, .15], midTempo: [.9, 1.1], midPower: [.8, 1.2], cool: [.25, .15], tempo: [1.25, 1.1], rage: [.9, .9] };
 const paceOf = (k, d = 1) => { const v = game.mode ? undefined : BOSS_PACE[k][chapterOf(game.wave)]; return v === undefined ? d : v; };
+/* v97 후반 이어치기(흐름서 M-42, 오너 카드 1): 체력 at(보스 표의 furyAt이 먼저) 아래에서 처음 한 번은 꼭, 그 뒤로는 무게 w로 섞인다. n = 번 수, warn = 예고 띠 [첫 번째, 그 뒤] 초, rest = 끝나고 지치는 초, 처음 하는 사람의 첫 판은 firstN · firstWarn */
+const FURY = { at: .6, w: 4, n: 3, warn: { bite: [.95, .85], slam: [.95, .85] }, rest: 1.9, waveWait: .35, dmg: 1.5, firstN: 2, firstWarn: 1.1, lunge: true };
 const FIRST_BOSS = { hp: .75, tempo: .85 };   // 챕터 1 보스만
 const SHADE = { sight: 300, leash: 360, maxSpd: 140 };   // 그림자: 알아채는 거리, 자기 자리에서 따라오는 한계, 최고 속도(주인공 235)
 /* 옛 6판 좌표로 환산: 첫 판=1, 마지막=6을 정확히 유지한다. */
@@ -543,5 +547,9 @@ const CARD_THEME = { chance: .2 };
 const CARD_EARLY = [];   // v39 초반 후한 확률을 없앴다(예전 [[1, [.85, .70, .50]], [3, [.72, .56, .42]]]: 챕터 1을 깨기 전 카드 창의 63%에 전설 → 보스가 한 방). 이제 첫 판만 '첫 카드 창 전설 1장 확정 + 그 뒤 영웅까지'(cards.js firstRun), 두 번째 판부터 기본 확률
 /* v38 챕터별 권장 전투력: 성장 시뮬레이션(tools/test/econ_v38.py)에서 '이 전투력이면 60판쯤 해 본 실력으로 60% 깬다'로 뽑은 값. 전투 화면에 내 전투력과 견주어 보여 준다 */
 const REC_POWER = [440, 990, 1600, 2020, 2260, 2730, 1800, 2250, 2550, 3050, 3750, 4400];   // v46 어려움 6개: 새 난이도 단계를 보통 값에 견주어 잡고 몬스터 · 기믹 몫 12%를 얹었다(추정, 성장 시뮬은 다시 안 돌림)   // econ_v38 무과금 하루 10판 프로필, 클리어율 60% 지점
+/* v97 생존 카드(오너 2026-12-24 '생존 카드 살리기도 해도 됨'): 체력 · 회복 카드를 먼저 고르면 챕터 1 · 3에서 꼴찌였다(33% · 20%). 후보 3가지를 210판씩 재서(이긴 판 71 → 값만 86 · 공격만 95 · 섞기 +8% 105 · 섞기 +5% 92) 순한 '섞기 +5%'를 넣음.
+   hp 암브로시아(fill = 늘어난 만큼 바로 회복) · hebe 헤베의 잔 · hide 두꺼운 가죽 · snack 넥타르 · nike 월계관(웨이브마다) · feast 포식의 제단 · atk = 생존 카드 10종에 붙는 공격력. 주소 ?surv=old = 예전 세기. 장어 모드는 오너 확정 값이라 늘 예전 세기 */
+const SURV_OLD = { hp: .2, fill: 0, hebe: .3, hide: .08, snack: .06, nike: .15, feast: .08, atk: 0 }, SURV_NEW = { hp: .2, fill: 1, hebe: .4, hide: .11, snack: .08, nike: .18, feast: .1, atk: .05 };
+const SURV = { .../[?&]surv=old(?:&|$)/.test(location.search) ? SURV_OLD : SURV_NEW }, surv = () => game.mode === 'eel' ? SURV_OLD : SURV;
 const CARD_K = { chain: .28, chainN: 1, corpse: .18, pierceN: 1, hydra: .1, avatarPct: .35, side: .2, fanIn: .22, fanOut: .16, owl: .24, strike: .85, heavyPct: .25, aresCrit: .12, seek: [36, 70, 120, 180] };   // v67a 카드 숫자 한곳(문구와 같은지 qa_v67a가 본다): 번개 탄 옮겨 가는 피해 · 마리 수, 망자의 폭죽 폭발, 관통 횟수, 히드라 독니, 신의 현현 공격력 %. v67b(오너 '아직 세, 더 낮춰', 31번 문서 2-5) 더 낮추고 세 갈래 양옆 · 부채 안쪽/바깥 · 올빼미 · 낙뢰 · 무거운 일격(+20%로 내리면 발사 간격 +20%와 상쇄돼 이득이 0 → +25% 그대로) · 아레스 치명 · 유도 거리(일반 ~ 전설)도 여기로 모았다
 const CARD_PITY = { after: 4, hero: .12, legend: .05, specialLegendOnly: true };   // v67a 전설 연속 보정은 중간 보스·빛나는 선물에만

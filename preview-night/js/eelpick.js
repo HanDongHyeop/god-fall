@@ -53,7 +53,7 @@ function openEelPick(list, done) {
 }
 /* 판을 떠나거나 새 판을 시작할 때: 화면이 남지 않게 */
 function eelPickClose() { const P = eelPickUI; if (!P.on) return; P.on = false; P.done = null; clearTimeout(P.timer); const r = $('mEel'); r.className = 'eelpk'; r.innerHTML = ''; }
-function eelPickInfo(c) { const P = eelPickUI, el = $('mEel').querySelector('.ek-info'); el.innerHTML = c ? `<b style="color:${TIER[c.tier].hi}">${c.name}</b> ${EEL_DESC[c.id] || c.desc}` : `이 세 능력으로 끝까지 싸웁니다. 고른 능력은 다시 눌러 바꿀 수 있어요.`; }
+function eelPickInfo(c) { const P = eelPickUI, el = $('mEel').querySelector('.ek-info'); el.innerHTML = c ? `<b style="color:${TIER[c.tier].hi}">${c.name}</b> ${EEL_DESC[c.id] || c.desc0 || c.desc}` : `이 세 능력으로 끝까지 싸웁니다. 고른 능력은 다시 눌러 바꿀 수 있어요.`; }
 function eelPickFx(el, k) { const root = $('mEel'), R = root.getBoundingClientRect(), r = el.getBoundingClientRect(), f = document.createElement('canvas'); f.className = 'ek-fx'; f.dataset.pk = 'fx'; f.dataset.of = 8; f.dataset.n = 0; eelPkPaint(f); f.style.cssText = `left:${r.left + r.width / 2 - R.left}px;top:${r.top + r.height / 2 - R.top}px;--s:${k}`; root.appendChild(f); for (let n = 1; n < 8; n++) setTimeout(() => { if (f.isConnected) { f.dataset.n = n; eelPkPaint(f); } }, n * 62); setTimeout(() => f.remove(), 500); }
 function eelPickTap(i) {
   const P = eelPickUI, root = $('mEel'), b = root.querySelector(`.ek[data-i="${i}"]`), c = P.list[i]; if (!P.on || P.lock || !b) return;
