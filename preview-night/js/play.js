@@ -25,8 +25,10 @@ function loadBiomeArt(b) {
 const WATER_MON = ['bat_a', 'bat_b', 'eye_a', 'eye_b', 'sac_a', 'shade_a', 'shade_b', 'leech_a', 'leech_b', 'mound_a', 'mound_b', 'tick_a', 'spit_a', 'spit_b'];   // v65 거머리 자리 = 곰치, 무덤 자리 = 게. v70 진드기 자리 = 바다 소라, 침 뱉기 자리 = 심연 멍게
 for (const n of WATER_MON) { loadImg('m_water_' + n, `assets/mon/water/${n}.png`, true); loadImg('m_water_' + n + '_w', `assets/mon/water/${n}_w.png`, true); }
 const waterMon = (n, w) => { if (game.zone !== 'water' || game.room || !WATER_MON.includes(n)) return null; const v = IMG['m_water_' + n + (w ? '_w' : '')]; return v && ok(v) ? v : null; };
-const monImg = n => { const wv = waterMon(n); if (wv) return wv; const id = game.biome && game.biome.id, v = id && id !== 'b1' ? IMG[`m_${id}_${n}`] : null; return v && ok(v) ? v : IMG['m_' + n]; };
-const monWhite = n => { const wv = waterMon(n, true); if (wv) return wv; const id = game.biome && game.biome.id, v = id && OWN_SHAPE.includes(id) ? IMG[`m_${id}_${n}_w`] : null; return v && ok(v) ? v : IMG['m_' + n + '_w']; };
+let artB = null;   // v95 끝없는 낙하: 지금 그리는 것(칸 · 괴물 · 장식)의 맵. 비어 있으면 지금 판의 맵
+const artBiome = () => artB || game.biome;
+const monImg = n => { const wv = waterMon(n); if (wv) return wv; const id = artBiome() && artBiome().id, v = id && id !== 'b1' ? IMG[`m_${id}_${n}`] : null; return v && ok(v) ? v : IMG['m_' + n]; };
+const monWhite = n => { const wv = waterMon(n, true); if (wv) return wv; const id = artBiome() && artBiome().id, v = id && OWN_SHAPE.includes(id) ? IMG[`m_${id}_${n}_w`] : null; return v && ok(v) ? v : IMG['m_' + n + '_w']; };
 loadImg('r_ruby', 'assets/ui/cur_shard.webp');
 const runFxArt = ['fx_letter_w', 'fx_letter', 'fx_feather1', 'fx_feather2', 'fx_scrap', 'fx_seal', 'o_gold', 'o_rose', 'o_portal_ring', 'o_portal_in']
   .map(n => loadImg(n, `assets/ui/${n}.png`, true));
@@ -51,7 +53,7 @@ function loadGod(id) {
     loadImg(`h_${id}_${f}_w`, `assets/god/${id}/${w}`),
   ]);
 }
-const bimg = n => IMG[game.biome.id + '_' + n];
+const bimg = n => IMG[artBiome().id + '_' + n];
 
 /* ───── 런 상태 ───── */
 /* 챕터는 시작 웨이브(1 + 챕터×3)로 이미 반영되어 있다. 여기서 또 더하면 맵이 어긋난다 */
@@ -189,7 +191,7 @@ function startRunNow(opt) {
   g.contN = 0; g.timeScale = 1; g.overT = 0; g.fade = 0; g.room = null; g.saved = null; g.boss = null; g.decals = []; g.ebul = []; g.vign = 0; g.whiteout = 0; g.orbits = 0; g.cine = 0; g.banner = null; g.forkNext = null; g.forks = null; g.fk = null; g.midHit = false; g.bonusWait = null;
   g.hurtN = 0; g.bossHurtN = 0; g.runT = 0;   // v90 챕터 별(흐름서 M-16): 맞은 횟수 · 챕터 보스에게 맞은 횟수 · 도전 시간(초, 카드 · 일시정지 빼고)
   g.hudHp = p.hp;
-  g.minis = null; g.hpFlash = 0; g.tut = false; g.pity = { hero: 0, legend: 0 }; g.petS = null; g.zone = null; g.torches = []; g.mode = opt.mode || null; g.eel = null; g.seal = null; g.runLv = 0;   // v42 도전 모드(modes.js)
+  g.minis = null; g.hpFlash = 0; g.tut = false; g.pity = { hero: 0, legend: 0 }; g.petS = null; g.zone = null; g.torches = []; g.mode = opt.mode || null; g.fall = null; g.fallSeed = opt.fallSeed; g.deepK = undefined; g.eel = null; g.seal = null; g.runLv = 0;   // v42 도전 모드(modes.js)
   g.xp = 0; g.xpNeed = 0; g.lvPend = 0; g.hearts = []; g.themeLast = false;
   g.firstRun = !!Meta.s.ftue && !(Meta.s.total.runs > 0) && !opt.debug; g.firstLegend = false;   // v39 첫 판 = 튜토리얼을 거친 새 계정이 처음 하는 판(한 판이라도 끝냈으면 아님)
   g.giftOwed = 0; g.reroll = g.firstRun ? 0 : Meta.masterySum(g.godId, 'reroll');   // v76 숙련 8 · 17: 판마다 카드 창 다시 고르기
@@ -437,14 +439,14 @@ function addDecal(x, y, r) {
 }
 function killEnemy(e, byStomp) {
   const g = game, p = g.p, E = ENEMY[e.kind], st = g.st;
-  e.alive = false; g.kills++;
+  e.alive = false; g.kills++; if (g.fall) fallKill(e, byStomp);
   if (!g.tut) spawnShards(e.x, e.y, Math.round(e.gem * (godMode() ? 2 : 1) * p.gemMul));   // v31 연습 방: 재화 없음
   if (!g.tut && !g.noXp) {   // v40 경험치 · 하트
     if (!g.room) g.xp += xpOf(e);
     if (Math.random() < (e.elite ? HEART.elite : e.child || e.kind === 'bat' ? HEART.small : HEART.chance) * (g.deep ? HARDM.heart : 1)) g.hearts.push({ x: e.x, y: e.y, vx: (Math.random() - .5) * 90, vy: -170, t: 0 });
   }
   // 처치: 하얗게 커졌다가 터진다
-  g.fx.push({ type: 'corpse', name: E.frames[0], x: e.x, y: e.y, h: E.h, flip: e.face, t: 0, life: .07 });
+  g.fx.push({ type: 'corpse', B: e.B, name: E.frames[0], x: e.x, y: e.y, h: E.h, flip: e.face, t: 0, life: .07 });
   // v77 흐름서 M-01 E2: 강화 몬스터는 터짐 1.3배 + 멈춤 +2/60초(상한 7/60) + 낮은 터짐 소리 한 겹, 신성 폭주 중에는 조각 색 하나를 금빛으로
   const elT = !!e.elite, hiT = !!p.high;
   inkBurst(e.x, e.y, e.r * (elT ? 1.3 : 1), hiT ? [E.col[0], '#ffd24a'] : E.col, byStomp, elT ? 2 : 1);   // v88 그림 크기: 정예만 크게(밟기 · 탄 일반 처치는 작게)
@@ -490,7 +492,7 @@ function imageBits(name, x, y, world, n = 3, sp = 210) {
 function breakTile(c, r) {
   lvl.set(c, r, EMPTY);
   const x = (c + .5) * TILE, y = (r + .5) * TILE;
-  imageBits(game.biome.id + '_t_break2', x, y, TILE, 3, 220);
+  imageBits((game.fall ? fallRowBiome(r) : game.biome).id + '_t_break2', x, y, TILE, 3, 220);
   game.fx.push({ type: 'hit', x, y, r: 24, t: 0, life: .1, rot: 0 });
   puff(x, y + 8, 4, 12, 7);
   game.shake = Math.max(game.shake, 3.5); game.hitStop = Math.max(game.hitStop, 1 / 60); sfx.brk();
@@ -499,7 +501,7 @@ function breakTile(c, r) {
 function breakJar(j) {
   j.alive = false; spawnShards(j.x, j.y, Math.round(24 * game.p.gemMul));
   if (game.rand() < .3) { healBy(10); popup(j.x, j.y - 18, '+10', '#7dffa8'); }
-  imageBits(game.biome.id + '_o_jar', j.x, j.y - 2, 26, 3, 190);
+  imageBits((j.B || game.biome).id + '_o_jar', j.x, j.y - 2, 26, 3, 190);
   game.fx.push({ type: 'hit', x: j.x, y: j.y, r: 18, t: 0, life: .1, rot: 0 }); puff(j.x, j.y + 8, 2, 10, 6); sfx.brk();
 }
 /* v90 몬스터 걸음(흐름서 0-7 · M-31). e.gait = 걸음 바퀴 수(1 = 두 발). 땅 · 벽 몬스터는 움직인 거리로만, 떠다니는 몬스터는 제자리 날갯짓 + 움직인 거리만큼 더 빨리. e.fk = 바라보는 쪽(-1~1, 통째로 뒤집지 않고 0.12초에 돈다) */
@@ -622,7 +624,7 @@ function heartTick(dt) {
 }
 function gainShard(s) {
   const p = game.p;
-  p.shards += s.v; game.shardTotal += s.v; p.sndChain = (p.sndT > 0 ? p.sndChain || 0 : 0) + s.v; p.sndT = .5; sfx.gem(p.sndChain);
+  p.shards += s.v; game.shardTotal += s.v; if (game.fall) fallScore(s.v * FALL.gem); p.sndChain = (p.sndT > 0 ? p.sndChain || 0 : 0) + s.v; p.sndT = .5; sfx.gem(p.sndChain);
   const L = game.bossLoot; if (s.bl && L) {   // v78 흐름서 M-04 ⑥(F05): 보스 파편마다 위쪽 숫자 1.12배 톡, 마지막 파편 = 1.35배 + 머리 위 '+받은 양' + reward
     L.v += s.v; L.n--; game.hudBump = Math.max(game.hudBump || 0, .6);   /* v79 F09: 하나마다 1.27배(위쪽 칸 1 + 0.6 × 0.45) */
     if (L.n <= 0) { game.bossLoot = null; game.hudBump = 1; popup(p.x, p.y - 40, '+' + L.v, '#ff8db4', 2, 'o_rose', 40);   /* v79 F09: 위쪽 칸과 같은 파편 그림을 글 왼쪽에 */ /* 검토(2026-12-14): 작고 연함 → 큰 글(2) · 진한 분홍 · 두꺼운 테 */  sfx.reward(); }
@@ -806,13 +808,13 @@ function tick(dt) {
   if (g.room || (g.isBossWave && g.camLock) || g.tut || g.mode === 'eel') { const top = g.cam + 6; if (p.y - p.h / 2 < top) { p.y = top + p.h / 2; if (p.vy < 0) p.vy = 0; } }
   if (hit !== null && p.vy >= 0) {
     // 무적 시간에는 가시를 바닥처럼 밟는다. 좁은 틈에서 계속 튕기며 맞는 일을 막는다
-    if (hit === SPIKE && p.inv <= 0 && !g.god) { hurt(p.x + (p.x % TILE < TILE / 2 ? 30 : -30), Math.round(25 * DIFF.dmg(g.wave)), 'environment'); p.vy = -400; if (g.state === 'dying') return; }
+    if (hit === SPIKE && p.inv <= 0 && !g.god) { hurt(p.x + (p.x % TILE < TILE / 2 ? 30 : -30), Math.round(25 * DIFF.dmg(g.wave) * (g.fall ? fallDmg(g.fall.cur.z) : 1)), 'environment'); p.vy = -400; if (g.state === 'dying') return; }
     else {
       if (!wasGround) { p.squash = .34; p.spin = 0; if (p.vy > 200) { p.landT = .11; puff(p.x, p.y + p.h / 2 - 2, 6, 10, 5); } sfx.land(); }
       p.vy = 0; p.onGround = true;
     }
   }
-  if (p.onGround) { refill(p); p.jumpState = false; if (!ftueEasyHigh()) { if (p.combo && comboEndless()) comboLand(p); p.combo = 0; p.comboNext = 0; } }   // v33: 콤보(밟은 횟수)는 땅에 닿아야만 끊긴다
+  if (p.onGround) { refill(p); p.jumpState = false; if (g.fall) fallLand(); if (!ftueEasyHigh()) { if (p.combo && comboEndless()) comboLand(p); p.combo = 0; p.comboNext = 0; } }   // v33: 콤보(밟은 횟수)는 땅에 닿아야만 끊긴다
   p.squash = approachSnap(p.squash, 0, 14, dt);
   p.hurtT = Math.max(0, p.hurtT - dt); p.landT = Math.max(0, p.landT - dt); p.hitFlash = Math.max(0, (p.hitFlash || 0) - dt);
   p.flip = approachSnap(p.flip, p.face > 0 ? 1 : -1, 60, dt);
@@ -879,7 +881,7 @@ function tick(dt) {
   g.shards = g.shards.filter(s => !s.dead);
   heartTick(dt); zoneTick(dt); trapTick(dt);
   // v62 판 안 레벨업 없음(오너: 카드 창이 너무 잦아 방해). 사냥 막대가 차면 알려만 주고, 카드는 판 끝(포탈)에서 고른다
-  if (g.xpNeed > 0 && !g.huntFull && g.xp >= g.xpNeed && g.state === 'play' && !g.tut && !g.mode) huntFull();
+  if (g.xpNeed > 0 && !g.huntFull && g.xp >= g.xpNeed && g.state === 'play' && !g.tut && (!g.mode || g.fall)) huntFull();
   // 카메라
   if (g.bossCam !== undefined && g.isBossWave && g.camLock) g.cam = approachSnap(g.cam, g.bossCam, 7, dt, .05);
   else {

@@ -474,7 +474,7 @@ const FIRST_BOSS = { hp: .75, tempo: .85 };   // 챕터 1 보스만
 const SHADE = { sight: 300, leash: 360, maxSpd: 140 };   // 그림자: 알아채는 거리, 자기 자리에서 따라오는 한계, 최고 속도(주인공 235)
 /* 옛 6판 좌표로 환산: 첫 판=1, 마지막=6을 정확히 유지한다. */
 const wEq = w => chapterOf(w) * 6 + 1 + (stageOf(w) - 1) * 5 / (STAGES - 1);
-const dlv = w => { const c = chapterOf(w), s = wEq(w) - c * 6 - 1, k = c < 6 ? 1 : HARDM.lvK, base = c < 6 ? c * DIFF_STEP.ch : DIFF_STEP.ch * (HARDM.lvFrom + (c - 6) * k); return base + 1 + s * DIFF_STEP.ch / 7.5 * k; };   // v46 어려움은 보통 6 뒤가 아니라 보통 4쯤에서 다시 시작한다
+const dlv = w => { if (game.fall && game.state !== 'title') return game.fall.L; const c = chapterOf(w), s = wEq(w) - c * 6 - 1, k = c < 6 ? 1 : HARDM.lvK, base = c < 6 ? c * DIFF_STEP.ch : DIFF_STEP.ch * (HARDM.lvFrom + (c - 6) * k); return base + 1 + s * DIFF_STEP.ch / 7.5 * k; };   // v46 어려움은 보통 6 뒤가 아니라 보통 4쯤에서 다시 시작한다
 /* ───── 난이도 곡선: 단계 L이 오를수록 적과 보스가 강해진다. DIFF는 판 번호를 받아 단계로 바꿔 쓴다 ───── */
 const DIFF_L = {
   hp: L => (1 + .24 * (L - 1)) * Math.pow(1.045, L - 1),

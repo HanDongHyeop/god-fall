@@ -230,6 +230,7 @@ function comboLand(p) {
 function addCombo() {
   const g = game, p = g.p; if (!p) return;
   if (g.tut && g.tutS) g.tutS.stomps++;
+  const cn = g.fall ? fallStomp() : 0, cw = g.fall ? ' 연속' : ' 콤보';   // v95 끝없는 낙하: 글은 '연속'(점수 배수를 만드는 수) 하나로 통일
   if (p.high && !has('avatar') && !comboEndless()) return;   // v34.1 신성 폭주 중에는 콤보를 세지 않는다(사용자). v34.2: 콤보는 5까지만, 폭주가 끝나면 0부터. 신의 현현(판 내내 폭주)은 1~5를 돌며 센다
   p.combo++; g.maxCombo = Math.max(g.maxCombo, p.combo);
   if (g.st.comboStrike && p.combo >= HIGH.combo) smite();   // 제우스: 콤보 5(HIGH.combo)마다 낙뢰
@@ -245,10 +246,10 @@ function addCombo() {
   }
   if (p.combo >= highNeed()) {
     { const f = Meta.s.ftue; if (!g.tut && f && (f.high || 0) < FTUE.highEasy.n && !has('avatar')) { f.high = (f.high || 0) + 1; if (f.high >= FTUE.highEasy.n) g.ftueHighTip = true; } }
-    list.push({ kind: 'max', text: p.combo + ' 콤보!', t: 0, life: 1.05 }); g.highN = (g.highN || 0) + 1;   // v34.2 임무·결과 화면의 '신성 폭주 n번'
+    list.push({ kind: 'max', text: (cn || p.combo) + cw + '!', t: 0, life: 1.05 }); g.highN = (g.highN || 0) + 1; if (g.fall) fallScore(FALL.high);   // v34.2 임무·결과 화면의 '신성 폭주 n번'
     if (!has('avatar')) startHigh(p.high ? 'refresh' : 'on');   // 신의 현현은 이미 판 내내 켜져 있다
     else p.combo = 0;   // 신의 현현: 콤보는 1~5만 돈다
-  } else list.push({ kind: 'n', n: p.combo, text: p.combo + ' 콤보', t: 0, life: .8 });
+  } else list.push({ kind: 'n', n: p.combo, text: (cn || p.combo) + cw, t: 0, life: .8 });
   g.cfx = list.filter(f => !f.dead);
 }
 /* 신성 폭주 켜기. mode: 'on' = 처음 켜짐(빠빰), 'refresh' = 켜진 채로 5콤보를 또 채움(시간을 다시 가득), 'free' = 보물 동굴 수정 */
