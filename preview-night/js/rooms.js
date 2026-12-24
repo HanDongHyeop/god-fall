@@ -426,7 +426,7 @@ function drawRoomFront() {
     if (inrOk()) inrPanel(x, y - 12 * s, bw, bh + 16 * s, s, near.tier ? ['일반', '희귀', '영웅', '전설'].indexOf(near.tier) + 1 : 0); else { ctx.fillStyle = 'rgba(10,8,22,.92)'; rr(x, y, bw, bh, 8 * s); ctx.fill(); ctx.strokeStyle = near.tier ? TIER[near.tier].col : '#c9a24a'; ctx.lineWidth = 2 * s; ctx.stroke(); }
     ctx.textAlign = 'center'; ctx.font = `${13.5 * s}px ${FONT}`; ctx.fillStyle = inkCol(near.tier ? INK.tier[near.tier] : INK.body, '#ffe9b0'); ctx.fillText(near.name, x + bw / 2, y + 13 * s);
     ctx.font = `${10.5 * s}px ${FONT}`; ctx.fillStyle = inkCol(INK.body, '#fff');
-    const lines = wrapText(near.sub, bw - 14 * s).slice(0, 2); lines.forEach((l, i) => ctx.fillText(l, x + bw / 2, y + 28 * s + i * 12 * s));
+    const lines = wrapText(near.sub, bw - 14 * s).slice(0, 3); lines.forEach((l, i) => ctx.fillText(l, x + bw / 2, y + 28 * s + i * 12 * s));
     ctx.font = `${10 * s}px ${FONT}`; ctx.fillStyle = inkCol(INK.sub, '#ffd24a'); ctx.fillText(lines.length > 1 ? '' : '버튼을 눌러 가져가기', x + bw / 2, y + 46 * s);
     if (noteL.length) { ctx.font = `${10.5 * s}px ${FONT}`; ctx.fillStyle = inkCol(INK.red, '#ff7a7a'); noteL.forEach((l, i) => ctx.fillText(l, x + bw / 2, y + 58 * s + i * 12 * s)); }
   }

@@ -120,7 +120,7 @@ const cardPool = () => CARDS.filter(c => !(game.fall && FALL_NO.has(c.id)) && (c
 const SURV_IDS = new Set(['ambrosia', 'hebe', 'aegis', 'hide', 'giant', 'nike', 'olive', 'feast', 'snack', 'thanatos']);   // 생존 카드(data.js SURV)
 { /* 문구는 값(SURV)에서 만든다. desc0 = 예전 문구(장어 모드) */
   const P = x => Math.round(x * 100) + '%', T0 = { ambrosia: `최대 체력 +${P(SURV.hp)}, 늘어난 만큼 회복.`, hebe: `체력 ${P(SURV.hebe)} 회복.`, aegis: '맞은 뒤 무적 시간 +80%.', hide: `받는 피해 -${P(SURV.hide)}.`, snack: `웨이브를 시작할 때마다 체력 ${P(SURV.snack)} 회복.`, feast: `적을 8마리 쓰러뜨릴 때마다 체력 ${P(SURV.feast)} 회복.`,
-    olive: '웨이브마다 피해를 한 번 막아 줍니다.', nike: `지금 체력 30% 회복. 웨이브를 시작할 때마다 체력 ${P(SURV.nike)} 회복.`, giant: '최대 체력 +40%. 체력이 모두 찹니다.', thanatos: '판마다 한 번, 죽는 순간 체력을 모두 채워 되살아나며 주변 적을 쓸어 버립니다.' };
+    olive: '웨이브마다 피해를 한 번 막아 줍니다.', nike: `지금 체력 30% 회복. 웨이브를 시작할 때마다 체력 ${P(SURV.nike)} 회복.`, giant: '최대 체력 +40%. 체력이 모두 찹니다.', thanatos: '판마다 한 번, 죽는 순간 체력을 채워 되살아나며 주변 적을 쓸어 버립니다.' };
   if (SURV.atk) for (const id in T0) { const c = CARDS.find(c => c.id === id); c.desc0 = c.desc; c.desc = `${T0[id]} 공격력${String.fromCharCode(160)}+${P(SURV.atk)}.`; }
 }
 function applyCard(c) {
@@ -337,5 +337,5 @@ function learnedHTML() {
   const ids = game.cardList || [];
   if (!ids.length) return '<p class="muted">아직 얻은 능력이 없습니다</p>';
   const cnt = {}; ids.forEach(i => cnt[i] = (cnt[i] || 0) + 1);
-  return `<div class="learned">${Object.keys(cnt).map(i => { const c = CARD_BY[i]; return `<div class="lc" style="--c:${TIER[c.tier].col}"><img src="assets/card/${i}.webp" alt=""><div><b>${c.name}${cnt[i] > 1 ? ' ×' + cnt[i] : ''}</b><span>${c.desc}</span>${c.note ? `<span class="nt">${c.note}</span>` : ''}</div></div>`; }).join('')}</div>`;
+  return `<div class="learned">${Object.keys(cnt).map(i => { const c = CARD_BY[i]; return `<div class="lc" style="--c:${TIER[c.tier].col}"><img src="assets/card/${i}.webp" alt=""><div><b>${c.name}${cnt[i] > 1 ? ' ×' + cnt[i] : ''}</b><span>${game.mode === 'eel' ? EEL_DESC[i] || c.desc0 || c.desc : c.desc}</span>${c.note ? `<span class="nt">${c.note}</span>` : ''}</div></div>`; }).join('')}</div>`;
 }
