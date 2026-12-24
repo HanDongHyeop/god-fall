@@ -41,7 +41,7 @@ function petKick(i, tx, ty, col) { const g = game, q = g.petS.pos[i]; if (!q) re
 function petTarget(x, y, range = PET_RANGE) {
   const g = game, top = g.cam - 10, bot = g.cam + view.worldH + 10; let best = null, bd = range;
   for (const e of g.enemies) { if (!e.alive || e.hidden || e.y < top || e.y > bot) continue; const d = Math.hypot(e.x - x, e.y - y) - e.r; if (d < bd) { bd = d; best = e; } }
-  for (const o of bigFoes()) { const P = foePt(o); if (P.y < top || P.y > bot) continue; const d = Math.hypot(P.x - x, P.y - y) - P.r; if (d < bd) { bd = d; best = o; } }
+  for (const o of bigFoes()) { const P = foePt(o, x, y); if (P.y < top || P.y > bot) continue; const d = Math.hypot(P.x - x, P.y - y) - P.r; if (d < bd) { bd = d; best = o; } }
   return best;
 }
 const foeAlive = o => !!o && (isBig(o) ? o.alive !== false && o.hp > 0 : o.alive);
@@ -68,7 +68,7 @@ function petTick(dt) {
     if (st.t[id] < every) continue;
     const o = petTarget(x, y, P.el === 'laser' ? PET_RANGE + 80 : PET_RANGE); if (!o) continue;
     st.t[id] = 0;
-    const { dmg, crit } = rollDamage(P.mul * k * famMul('pet', P.el)), T = foePt(o);   // v73 계열 강화(동료)
+    const { dmg, crit } = rollDamage(P.mul * k * famMul('pet', P.el)), T = foePt(o, x, y);   // v73 계열 강화(동료)
     petKick(i, T.x, T.y, P.el === 'psn' ? 'rgba(190,120,255,.95)' : P.el === 'fire' ? 'rgba(255,170,90,.95)' : P.el === 'ice' ? 'rgba(160,230,255,.95)' : 'rgba(255,240,150,.95)');
     if (P.el === 'bolt') { g.fx.push({ type: 'arc', x, y, x2: T.x, y2: T.y, t: 0, life: .22 }); g.fx.push({ type: 'ring', x: T.x, y: T.y, r: 26, col: 'rgba(255,240,150,.95)', t: 0, life: .22 }); petHit(o, P, 'bolt', dmg, crit, T.x, T.y); sparks(T.x, T.y, 9, P.col[0], 220, .3); sfx.zap(); }
     else if (P.el === 'laser') { const a = Math.atan2(T.y - y, T.x - x); st.beams.push({ i, a, len: 460, t: 0, life: .42, n: 0, dmg, crit, col: P.col }); sfx.zap(); }
@@ -78,7 +78,7 @@ function petTick(dt) {
   for (const s of st.shots) {
     s.t += dt;
     if (!foeAlive(s.o)) { s.o = petTarget(s.x, s.y, 200); if (!s.o) { s.dead = true; sparks(s.x, s.y, 3, s.P.col[0], 90, .2); continue; } }
-    const T = foePt(s.o), dx = T.x - s.x, dy = T.y - s.y, d = Math.hypot(dx, dy) || 1, mv = s.v * dt;
+    const T = foePt(s.o, s.x, s.y), dx = T.x - s.x, dy = T.y - s.y, d = Math.hypot(dx, dy) || 1, mv = s.v * dt;
     if (d <= T.r + mv + 4) { petHit(s.o, s.P, s.el, s.dmg, s.crit, T.x - dx / d * T.r * .6, T.y - dy / d * T.r * .6); s.dead = true; continue; }
     s.x += dx / d * mv; s.y += dy / d * mv; s.a = Math.atan2(dy, dx); if (s.t > 2.5) s.dead = true;
     s.tr = (s.tr || 0) + dt; if (s.tr > .035) { s.tr = 0; g.fx.push({ type: 'dot', x: s.x + (Math.random() - .5) * 5, y: s.y + (Math.random() - .5) * 5, vx: -dx / d * 30 + (Math.random() - .5) * 20, vy: -dy / d * 30 + (s.el === 'psn' ? 40 : s.el === 'fire' ? -30 : 0), t: 0, life: .32, r: s.el === 'ice' ? 2 : 2.8, col: s.el === 'ice' ? '#e8fbff' : s.P.col[0], g: 0 }); }

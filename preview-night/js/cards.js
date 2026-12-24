@@ -290,6 +290,7 @@ function chooseCard(i) {
     const after = modal.after; modal.after = null;
     if (after) after(c); else nextWave();
     const p = game.p; popup(p.x, p.y - 44, c.name, TIER[c.tier].hi, 2, null, 44);   /* v79d 검토(2026-12-15) 또렷함 1: 17px · 얇은 테 → 21px · 굵은 테 */ cardFx(c); if (c.tier === '전설') legendFx(c);
+    if (game.state === 'card') { game.shake = game.kick = game.whiteout = 0; }   // v94 바로 다음 카드 창이 이어 열린 동안에는 판이 멈춰 있어 흔들림 · 흰빛이 안 가라앉는다
   }, 620);
 }
 /* v78b F07(흐름서 M-02 ⑤ 연결): 0~0.25초는 지금처럼 위로 뜨며 1.1배(.picked), 0.25~0.62초 캐릭터 몸 쪽으로 날아가며 0.18배 · 투명도 0.85 → 0.62초 닿는 순간 cardFx 빛기둥.
@@ -315,6 +316,7 @@ function cardFx(c) {
   g.whiteout = Math.max(g.whiteout || 0, .14 + r * .05); g.shake = Math.max(g.shake, 3 + r * 2); sfx.reward();
 }
 function modalKey(k) {
+  if (eelPickUI.on) return;   // v94 장어 시작 능력 화면(eelpick.js)은 누르기로만
   const s = game.state;
   if (s === 'card') {
     const n = modal.list.length;

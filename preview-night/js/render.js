@@ -2,10 +2,10 @@
 'use strict';
 
 function drawSky() {
-  const { W, H } = view, s = view.s, g = game, B = g.biome, d = clamp(g.cam / Math.max(g.levelH, 1), 0, 1), sky = bimg('bg_sky');
+  const bgCam = game.cam + (game.eel && game.eel.bgOff || 0), { W, H } = view, s = view.s, g = game, B = g.biome, d = clamp(g.cam / Math.max(g.levelH, 1), 0, 1), sky = bimg('bg_sky');
   ctx.fillStyle = B.ink; ctx.fillRect(0, 0, W, H);
   if (ok(sky)) {
-    const h = Math.ceil(sky.naturalHeight * W / sky.naturalWidth), y0 = -Math.round(g.cam * .12 * s) % h;
+    const h = Math.ceil(sky.naturalHeight * W / sky.naturalWidth), y0 = -Math.round(bgCam * .12 * s) % h;
     for (let y = y0; y < H; y += h) ctx.drawImage(sky, 0, y, W, h + 1);
   }
   // 몬스터와 구분되도록 가운데에 옅은 안개를 깐다. 깊어질수록 가장자리가 어두워진다
@@ -14,7 +14,7 @@ function drawSky() {
   const dk = ctx.createLinearGradient(0, 0, 0, H); dk.addColorStop(0, `rgba(6,6,16,${.04 + d * .1})`); dk.addColorStop(1, `rgba(6,6,16,${.12 + d * .2})`);
   ctx.fillStyle = dk; ctx.fillRect(0, 0, W, H);
   // 먼 조각: 가운데를 비우고 양옆에만
-  const par = g.cam * .3 * s, gap = 280 * s;
+  const par = bgCam * .3 * s, gap = 280 * s;
   for (let i = Math.floor(par / gap) - 1; i * gap - par < H + 80 * s; i++) {
     const R = rng(i * 733 + 5 + B.id.charCodeAt(1) * 91), im = bimg('bg_r' + (1 + Math.floor(R() * 4))), left = R() < .5;
     if (!ok(im)) continue;
@@ -22,7 +22,7 @@ function drawSky() {
     ctx.save(); ctx.translate(x, y); ctx.globalAlpha = .34; ctx.drawImage(im, -w / 2, -h / 2, w, h); ctx.restore();
   }
   ctx.globalAlpha = 1;
-  const dustScroll = g.cam * s; ctx.fillStyle = B.fog.replace(/[\d.]+\)$/, '.5)');
+  const dustScroll = bgCam * s; ctx.fillStyle = B.fog.replace(/[\d.]+\)$/, '.5)');
   for (const m of g.dust) {
     const dy = ((m.y * s - dustScroll * m.z) % H + H) % H, stretch = g.p ? clamp(g.p.vy / T.maxFall, 0, 1) : 0;
     ctx.fillRect(m.x * s, dy, m.r * s, m.r * s + stretch * 13 * m.z * s);
@@ -628,7 +628,9 @@ function render(dt) {
   if (g.room) drawRoomBg();   // v40 방마다 다른 배경 그림(발판 뒤)
   if (miniRoom) drawRoomBack();
   if (readLv() >= 3 && !miniRoom) { ctx.fillStyle = 'rgba(8,6,20,.30)'; ctx.fillRect(-20, -40, view.W + 40, view.H + 80); }   // v68 N08 배경만 한 단계 어둡게(발판 · 괴물은 이 뒤에 그린다)
-  drawSkillsBack(); drawTiles(); drawDoors(); drawRest(); drawPortal(); if (!g.minis) drawBossBits();
+  if (g.eel) drawEelBack();   // v94 공격하는 장어는 바 뒤(밟을 바가 늘 보이게)
+  const wob = g.eel ? g.eel.wob * view.s : 0;   // v94 씹는 동안 탑과 바 위의 주인공이 같이 떨린다
+  drawSkillsBack(); if (wob) { ctx.save(); ctx.translate(wob, 0); drawTiles(); ctx.restore(); } else drawTiles(); drawDoors(); drawRest(); drawPortal(); if (!g.minis) drawBossBits();
   if (g.room && !miniRoom) drawRoomBack();
   // 중간 보스는 발판과 어두운 막 앞에 그린다. 바닥 아래만 잘라 땅에서 올라오는 모습은 그대로 둔다
   if (g.minis) { ctx.save(); ctx.beginPath(); ctx.rect(0, -view.H, view.W, view.H + wy((g.midStage || g.room).floorY)); ctx.clip(); drawMinis(); ctx.restore(); drawBossBits(); }
@@ -639,9 +641,10 @@ function render(dt) {
   drawHaz();
   for (const e of g.enemies) if (e.alive) drawEnemy(e);
   drawEnemyShots(); drawBullets();
-  if (g.state !== 'dying' && g.state !== 'continue') { drawHero(); drawSkillsFront(); }
+  if (g.eel) drawEelRay();   // v94 빔은 주인공 뒤(맞아도 주인공이 보이게)
+  if (g.state !== 'dying' && g.state !== 'continue') { if (wob && g.p.onGround) { ctx.save(); ctx.translate(wob, 0); drawHero(); ctx.restore(); } else drawHero(); drawSkillsFront(); }
   drawFx(); drawFx2();
-  if (g.mode) drawModeFront();   // v42 장어는 주인공보다 앞 레이어
+  if (g.mode) drawModeFront();   // v94 씹는 장어 · 빔은 주인공보다 앞 레이어
   if (g.room) drawRoomFront();
   drawDoorPrompt(); drawRestPrompt();
   ctx.restore();
@@ -656,6 +659,7 @@ function render(dt) {
     const q = ctx.createRadialGradient(view.W / 2, view.H / 2, view.H * .28, view.W / 2, view.H / 2, view.H * .68);
     q.addColorStop(0, 'rgba(255,20,50,0)'); q.addColorStop(1, `rgba(220,10,40,${v * .72})`); ctx.fillStyle = q; ctx.fillRect(0, 0, view.W, view.H);
   }
+  if (g.eel) drawEelScreen();   // v94 분노 테두리 · 클리어!
   if (g.cine > 0) drawCine();
   if (g.state !== 'result') { drawHUD(); if (g.state !== 'dying' && g.state !== 'continue') drawComboFx(); if (g.state === 'play' || g.state === 'guide') { drawButtons(dt); drawStick(); } drawBanner(); drawHints(); drawDebug(); }
   if (g.fade > 0) { ctx.fillStyle = `rgba(4,4,12,${g.fade})`; ctx.fillRect(0, 0, view.W, view.H); }

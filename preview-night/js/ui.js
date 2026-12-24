@@ -498,7 +498,7 @@ const UI = {
     ], end);
   },
   enterGame() { $('lobby').classList.remove('on'); $('pause').classList.add('on'); $('mResult').classList.remove('on'); },
-  backToLobby() { if (runPending) return; verCheck(); this.unlN = 0; this.cover(); game.state = 'title'; game.p = null; { const nq = Meta.qsStep(); if (nq) setTimeout(() => { if (!Guide.running && !Guide.active) this.toast(`임무 탭에 [${{ begin: '새싹', attend: '출석', week: '주간', mail: '우편' }[nq]}] 칸이 생겼어요`); }, 1400); }   /* v86 N25 챕터 1 첫 클리어 뒤 돌아올 때마다 임무 탭 칸 하나씩 */ $('pause').classList.remove('on'); $('mResult').classList.remove('on'); $('mPause').classList.remove('on'); $('lobby').classList.add('on'); this.go('battle'); sfx.bgmFor && sfx.bgmFor('lobby'); ctx.clearRect(0, 0, view.W, view.H); if (Meta.s.ftue && Meta.s.ftue.stage === 1) setTimeout(() => this.ftueLobby(), 450); else setTimeout(() => this.unlockFlow(), 600); },
+  backToLobby() { if (runPending) return; eelPickClose(); verCheck(); this.unlN = 0; this.cover(); game.state = 'title'; game.p = null; { const nq = Meta.qsStep(); if (nq) setTimeout(() => { if (!Guide.running && !Guide.active) this.toast(`임무 탭에 [${{ begin: '새싹', attend: '출석', week: '주간', mail: '우편' }[nq]}] 칸이 생겼어요`); }, 1400); }   /* v86 N25 챕터 1 첫 클리어 뒤 돌아올 때마다 임무 탭 칸 하나씩 */ $('pause').classList.remove('on'); $('mResult').classList.remove('on'); $('mPause').classList.remove('on'); $('lobby').classList.add('on'); this.go('battle'); sfx.bgmFor && sfx.bgmFor('lobby'); ctx.clearRect(0, 0, view.W, view.H); if (Meta.s.ftue && Meta.s.ftue.stage === 1) setTimeout(() => this.ftueLobby(), 450); else setTimeout(() => this.unlockFlow(), 600); },
   pause() {
     const g = game; if (g.state !== 'play') return;
     g.state = 'pause'; input.clearAll(); sfx.tap();

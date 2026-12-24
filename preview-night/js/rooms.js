@@ -165,7 +165,14 @@ function buildMiniRoom(F) {
 const foeTop = b => b.y - (b.drawH || b.h) * .92;
 const floatLow = b => Math.min(b.floorY - 8, game.p.y + game.p.h / 2 + (b.drawH || b.h) * .92 + 12);   // 머리가 주인공 발보다 살짝 아래로 오는 높이(바닥까지)
 function floatDown(b) { const p = game.p, half = b.w * .42, sd = b.x < p.x ? -1 : 1; b.roamY = floatLow(b); let x = p.x + sd * (half + 46); if (x < TILE + half || x > WORLD_W - TILE - half) x = p.x - sd * (half + 46); b.roamX = clamp(x, TILE + half, WORLD_W - TILE - half); }   // 머리 위로 떨어지지 않게 옆으로 비켜 내려온다
-function floatWatch(b, dt) { b.upT = foeTop(b) < game.p.y + game.p.h / 2 - 26 && b.y < b.floorY - 12 ? (b.upT || 0) + dt : 0; }
+/* 2026-12-24 오너 '아래에서 노는 빈도 70%': 지금까지 아래 구역에 있던 몫(공격 · 쉼 · 사라짐까지 전부)을 재서, 몫이 share를 넘었을 때만 위로 올라간다 → 무작위가 아니라 '아래에서 놀다가 가끔 위로'가 된다 */
+function floatZone(b, dt) {
+  b.allT = (b.allT || 0) + dt; if (!b.hidden && b.floorY - b.y <= FLOAT.zone && b.y < b.floorY + 40) b.lowT = (b.lowT || 0) + dt;
+  b.segT = (b.segT || 0) - dt; if (b.segT > 0) return;
+  const s = b.lowT / Math.max(.1, b.allT), up = !b.isUp && b.allT > 1.2 && Math.random() < clamp((s - FLOAT.share + .06) / .1, 0, 1); b.isUp = up;
+  const [m, r] = FLOAT.seg[up ? 1 : 0]; b.segT = m + Math.random() * r; b.roamT = Math.min(b.roamT === undefined ? .3 : b.roamT, .05);
+}
+function floatWatch(b, dt) { floatZone(b, dt); b.upT = foeTop(b) < game.p.y + game.p.h / 2 - 26 && b.y < b.floorY - 12 ? (b.upT || 0) + dt : 0; }
 /* 내려앉아 쉬는 중. true면 이번 프레임은 이것만 한다 */
 function floatRest(b, dt) {
   if (!(b.rest > 0)) return false;
@@ -181,7 +188,7 @@ function miniRoam(b, dt, k) {
   b.roamT = (b.roamT === undefined ? .3 : b.roamT) - dt;
   if (b.def.float) {
     // 뜨는 보스는 플레이어 양옆을 번갈아 스쳐 지나간다
-    if (b.roamT <= 0) { b.roamSide = -(b.roamSide || 1); b.roamX = clamp(p.x + b.slot * 70 + b.roamSide * (50 + Math.random() * 100), minX, maxX); b.roamY = b.floorY - (Math.random() < FLOAT.high ? 40 + Math.random() * Math.max(190, b.floorY - bossTopY() - (b.drawH || b.h) - 40) : FLOAT.low[0] + Math.random() * (FLOAT.low[1] - FLOAT.low[0])); if (b.upT > FLOAT.up) floatDown(b); b.roamT = .38 + Math.random() * .3; }
+    if (b.roamT <= 0) { b.roamSide = -(b.roamSide || 1); b.roamX = clamp(p.x + b.slot * 70 + b.roamSide * (50 + Math.random() * 100), minX, maxX); b.roamY = b.floorY - (b.isUp ? FLOAT.zone + 50 + Math.random() * Math.max(120, b.floorY - bossTopY() - (b.drawH || b.h) - FLOAT.zone - 50) : FLOAT.low[0] + Math.random() * (FLOAT.low[1] - FLOAT.low[0])); if (b.upT > FLOAT.up) floatDown(b); b.roamT = .38 + Math.random() * .3; }
     if (b.roamX === undefined) return;
     if (b.upT > FLOAT.up && b.roamY < floatLow(b)) floatDown(b);
     b.vx = approachSnap(b.vx, clamp((b.roamX - b.x) * 4, -320, 320) * k, 8, dt);

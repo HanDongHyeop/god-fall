@@ -130,6 +130,7 @@ function startRun(opt = {}, afterStart) {
   sfx.init();   // 터치나 클릭 안에서 오디오를 깨운다.
   const chapter = opt.chapter ?? Meta.s.chapter, god = opt.god || Meta.s.god;
   const assets = runArt(biomeOf(opt.wave || (1 + chapter * STAGES)), god);
+  if (opt.mode === 'eel') for (const im of [...EEL_ART, ...EELPK_ART, IMG.fx2_inrun, IMG.fx2_kill]) { const l = imageLoads.get(im); if (l) { l.start(); assets.push(l); } }   // v94 장어 그림은 판 시작 전에
   const begin = () => { startRunNow({ ...opt, chapter, god }); if (afterStart) afterStart(); };
   if (window.__manual || noIntro() || assets.every(load => load.done)) { begin(); return; }
   runPending = true;
@@ -143,6 +144,7 @@ function startRun(opt = {}, afterStart) {
     if (titleRestore) titleRestore();
     runPending = false;
     UI.cover();
+    if (opt.mode === 'eel' && !EEL_ART.every(ok)) { eelNoArt(); return; }   // v94 안 보이는 장어와 싸우지 않게
     begin();
   };
   cap = setTimeout(finish, 20000);
@@ -172,6 +174,7 @@ function startRun(opt = {}, afterStart) {
 }
 
 function startRunNow(opt) {
+  eelPickClose();
   if (opt.startSound) sfx.start();
   const g = game;
   g.godId = opt.god; g.chapter = opt.chapter;
@@ -457,7 +460,7 @@ function killEnemy(e, byStomp) {
   monDeath(e);
 }
 // v34 티폰의 굶주린 발: 충격파 전후 적·보스 체력 합으로 실제 피해를 잰다(쓰러진 적은 남은 체력만큼)
-function foeHpSum() { const g = game; let n = 0; for (const e of g.enemies) if (e.alive) n += Math.max(0, e.hp); if (g.minis) for (const m of g.minis) if (m.alive) n += Math.max(0, m.hp); if (g.boss && g.boss.alive) n += Math.max(0, g.boss.hp); return n; }
+function foeHpSum() { const g = game; let n = 0; for (const e of g.enemies) if (e.alive) n += Math.max(0, e.hp); if (g.minis) for (const m of g.minis) if (m.alive) n += Math.max(0, m.hp); if (g.boss && g.boss.alive) n += Math.max(0, g.boss.hp); if (g.eel) n += Math.max(0, g.eel.hp); return n; }
 function explode(x, y, r, opt = {}) {
   const g = game;
   g.fx.push({ type: 'burst', x, y, r, t: 0, life: .16, ink: opt.ink || '#ff8a3a', fire: 1 });
@@ -468,6 +471,7 @@ function explode(x, y, r, opt = {}) {
   const dmg = opt.dmg !== undefined ? opt.dmg : Math.round(atkNow() * 1.2);
   if (g.minis) for (const m of g.minis) if (m.alive && Math.abs(m.x - x) < r + m.w * .4 && y > m.y - m.h && y < m.y + 12) { g.boss = m; hitBoss(Math.round(dmg * .6), false, x, y); }
   for (const e of g.enemies) if (e.alive && Math.hypot(e.x - x, e.y - y) < r + e.r) hitEnemy(e, dmg, false, e.x, e.y);
+  if (g.eel && eelAt(x, y, r)) { const q = eelNear(x, y); eelHit(Math.round(dmg * .6), false, q.x, q.y - q.r * .5); }   // v94 장어
   if (!g.minis && g.boss && g.boss.alive && Math.abs(g.boss.x - x) < r + g.boss.w * .4 && y > g.boss.y - g.boss.h && y < g.boss.y + 12) hitBoss(Math.round(dmg * .6), false, x, y);
   for (const j of g.jars) if (j.alive && Math.hypot(j.x - x, j.y - y) < r + j.r) breakJar(j);
   if (opt.tiles !== false) {
@@ -633,9 +637,7 @@ const SHOT = {
   wave: { v: 1400, r: 6, range: 330 }, feather: { v: 1250, r: 5, range: 320 }, lion: { v: 760, r: 11, range: 290 },
   gaze: { v: 1650, r: 6, range: 360 }, note: { v: 1000, r: 6, range: 310 }, rose: { v: 1050, r: 4.5, range: 270 },
 };
-/* v91 c안(?atk=c): 보스가 머리 위 160px 폭 안에 있으면 그 보스 */
-function upTarget() { const p = game.p; return bigFoes().find(o => o.y < p.y - 6 && Math.abs(o.x - p.x) < o.w * .42 + 60 && p.y - o.y < 460) || null; }
-/* v91 사거리 아래 끝(신과 상관없이): 장어 = 화면 끝까지(장어는 화면 맨 아래에 있는데 헤르메스 탄은 300이라 화면 위 절반에서는 절대 안 닿았다), 보스 · 중간 보스 = 420(위층 발판에서도) */
+/* v91 사거리 아래 끝(신과 상관없이): 장어 모드 = 화면 끝까지('탄 길이 증가!' 자동 능력, 모드가 끝나면 g.mode와 함께 저절로 원래대로), 보스 · 중간 보스 = 420(위층 발판에서도) */
 const minRange = () => { const g = game; return g.mode === 'eel' ? view.worldH : g.minis || g.boss ? 420 : 0; };
 function fireBullet(x, y, vx, vy, up = false, ox = 0, o = {}) {
   const g = game, p = g.p, kind = o.kind || g.god_.shot, S = SHOT[kind], { dmg, crit } = rollDamage(o.mul || 1);
@@ -687,7 +689,7 @@ function step(dt0) {
   if (g.state === 'card') { if (g.bonusWait) bonusWaitTick(dt0); input.update(dt0); return; }
   g.t += dt0;
   input.update(dt0);
-  fxUpdate(dt0);
+  fxUpdate(dt0 * (g.eel && g.eel.dead ? g.timeScale : 1));   // v94 장어 처치: 조각 · 먼지까지 전부 느려진다
   if (g.banner) { g.banner.t += dt0; if (g.banner.t > g.banner.life) g.banner = null; }
   g.vign = Math.max(0, g.vign - dt0 * 2.2); g.whiteout = Math.max(0, g.whiteout - dt0 * 2.4);
   g.shake = approachSnap(g.shake, 0, 16, dt0, .05); g.kick = approachSnap(g.kick, 0, 26, dt0, .02);
@@ -770,9 +772,7 @@ function tick(dt) {
     const by = p.y + p.h / 2 + 3, hand = -p.flip * HAND_X * (g.god_.hand || 1);
     const buff = (st.every8 && p.shots % 8 === 0) || (st.lastShot && wasLast);
     const mul = (g.st.unarmed ? .7 : 1) * (buff ? 2.4 : 1);
-    const nb0 = g.bullets.length, upTo = ATK_MODE === 'c' ? upTarget() : null;
     fireVolley(p.x, by, hand, mul, buff);
-    if (upTo) for (const q of g.bullets.slice(nb0)) { q.vy *= -1; q.y = q.py = q.y0 = p.y - p.h / 2 - 3; q.up = true; }   // v91 c안: 보스가 위에 있고 아래에 칠 것이 없으면 위로
     if (has('echo') && p.shots % 3 === 0) fireVolley(p.x, by - 18, hand, mul * famMul('shot'), buff);   // v73 계열 강화(탄 모양)   // v33: 갈래 탄도 통째로 한 번 더
     if (has('bounce')) fireBullet(p.x, by, (p.shotN % 2 ? 1 : -1) * 640, 960, false, hand, { mul: mul * .6 * famMul('shot'), bounce: 3 });
     if (has('owl')) { const [ox, oy] = petPos(0); fireBullet(ox, oy, 0, 1150, false, 0, { mul: mul * CARD_K.owl * petMul() * famMul('pet'), seekR: 60, seekTurn: 10 }); if (game.petS && game.petS.pos && game.petS.pos[0]) petKick(0, ox, oy + 200, 'rgba(255,240,190,.9)'); }   // 올빼미 탄 피해 CARD_K.owl; 탄에 공격력·치명·관통·번개·불꽃·독니·유도가 붙는다
@@ -1053,7 +1053,7 @@ function updateBullets(dt) {
     }
     if (b.dead) continue;
     // 보스·중간 보스: 맞힌 보스는 hits에 넣어 같은 탄이 두 번 맞히지 않는다. 관통이 남았으면 뚫고 지나간다(v33)
-    const bigHit = g.minis ? miniBulletHit(b) : g.boss && g.boss.alive && !b.hits.includes(g.boss) && bossHitTest(b) ? (hitBoss(b.dmg, b.crit, b.x, b.y), g.boss) : null;
+    const bigHit = g.eel ? eelBullet(b) : g.minis ? miniBulletHit(b) : g.boss && g.boss.alive && !b.hits.includes(g.boss) && bossHitTest(b) ? (hitBoss(b.dmg, b.crit, b.x, b.y), g.boss) : null;
     if (bigHit) { onBulletHit(b, bigHit); b.hits.push(bigHit); if (b.pierce > 0) b.pierce--; else { b.dead = true; continue; } }
     if (g.room && g.room.crystal && g.room.crystal.hp > 0 && seg(g.room.crystal.x, g.room.crystal.y) < 26) { crystalHit(b); b.dead = true; continue; }
     for (const j of g.jars) if (j.alive && seg(j.x, j.y) < j.r + b.r) { breakJar(j); b.dead = true; break; }
