@@ -508,7 +508,7 @@ const game = {
   enemies: [], jars: [], shards: [], bullets: [], fx: [], popups: [], dust: [], decor: [],
   levelH: 0, cam: 0, kick: 0, shake: 0, hitStop: 0, flash: 0, portal: null,
   cards: new Set(), choiceBonus: 0, kills: 0, maxCombo: 0, shardTotal: 0, god: false, p: null,
-  stats: { jumps: 0 },
+  stats: { jumps: 0 }, fall: null,
 };
 const has = id => game.cards.has(id);
 function newPlayer() {

@@ -21,6 +21,7 @@ function startMode(id) {
   if (runPending) return true;
   if (!modeOpen(id)) return false;
   if (modeLeft(id) <= 0 && !window.__modesOpen) return false;
+  if (id === 'fall') return startFall();   // v95 끝없는 낙하(endless.js)
   const c = modeChapter(); if (!modeDbg(id)) modeState(id).n++; Meta.save(); sfx.init(); UI.cover();
   if (id === 'seal') startRun({ chapter: c, wave: c * STAGES + STAGES, mode: 'seal', noIntro: true, startSound: true });   // 가장 최근에 깬 챕터의 보스(첫 실행에서 주마다 바뀌는 보스는 내 공격력에 비해 너무 약했다)
   else startRun({ chapter: c, wave: c * STAGES + 1, mode: 'eel', noIntro: true, startSound: true });
@@ -28,7 +29,7 @@ function startMode(id) {
 }
 /* 판을 지은 뒤(beginWave) 모드에 맞게 고친다 */
 function modeBuild() {
-  const g = game, p = g.p;
+  const g = game, p = g.p; g.banner = null; if (g.mode === 'fall') { fallBuild(); return; }
   g.enemies = []; g.jars = []; g.doors = []; g.hearts = []; g.xpNeed = 0; g.zone = null; g.torches = []; g.banner = null;   // 챕터 · 판 알림 띠는 띄우지 않는다
   if (g.mode === 'seal') {
     g.seal = { t: MODES.seal.time, dmg: 0, on: false, cards: 0, first: false, max: 0 };
@@ -42,6 +43,7 @@ function modeCard(title, sub, boost = false) { const g = game, p = g.p; openCard
 /* 1프레임. tick 끝(카메라 뒤)에서 부른다 */
 function modeTick(dt) {
   const g = game, p = g.p; if (g.state !== 'play') return;
+  if (g.mode === 'fall') { fallTick(dt); return; }
   if (g.mode === 'seal') {
     const S = g.seal, b = g.boss; if (!b || !b.alive || b.state === 'intro') return;
     if (!S.first) { S.first = true; S.max = b.maxHp; modeCard('봉인전 시작!', '능력 하나를 고르고 싸우세요'); return; }
@@ -57,6 +59,7 @@ function modeTick(dt) {
 }
 /* 모드가 끝났을 때(finishRun에서): 점수 → 보상 → 결과 창 */
 function modeFinish() {
+  if (game.mode === 'fall') { fallFinish(); return; }
   const g = game, id = g.mode, m = modeState(id), s = Meta.s, ch = chapterOf(g.wave); g.state = 'result';
   const wkFrom = m.wk.pts;
   let score, win = false, line1, stats;
@@ -82,6 +85,7 @@ function drawWeakMark(x, y, w, left, n = 1) {
 /* HUD: 봉인전 = 남은 시간 · 피해, 장어 = 체력 막대 */
 function drawModeHud() {
   const g = game, s = view.s, W = view.W, top = view.safeT + 8 * s; if (!g.mode || !g.p) return;
+  if (g.mode === 'fall') { drawFallHud(); return; }
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   if (g.mode === 'seal' && g.seal && g.seal.on) { const S = g.seal, b = g.boss, total = S.dmg + (b ? b.maxHp - Math.max(0, b.hp) : 0), t = Math.ceil(S.t), low = S.t < 15;
     ctx.font = `${17 * s}px ${FONT}`; textOut(`${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, W / 2, top + 62 * s, low && Math.sin(g.t * 10) > 0 ? '#ff6a78' : '#ffe9b0', 3.2);

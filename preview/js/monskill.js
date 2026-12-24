@@ -92,7 +92,7 @@ function monDeath(e) {
   const g = game; if (!e.sk || g.state === 'bossdead') return;
   if (e.sk === 'split' && !e.child) {
     for (const s of [-1, 1]) {
-      const c = mkEnemy(e.kind, clamp(e.x + s * 12, TILE + 12, WORLD_W - TILE - 12), e.y - 4, { dir: s, spd: e.spd || 40, baseX: e.x + s * 14, baseY: e.y, ph: Math.random() * 6, shootT: 2 });
+      const c = mkEnemy(e.kind, clamp(e.x + s * 12, TILE + 12, WORLD_W - TILE - 12), e.y - 4, { dir: s, spd: e.spd || 40, baseX: e.x + s * 14, baseY: e.y, ph: Math.random() * 6, shootT: 2, B: e.B });
       c.child = true; c.sc = (e.sc || 1) * .7; c.r = Math.max(7, Math.round(e.r * .7)); c.hp = c.maxHp = Math.max(1, Math.round(e.maxHp * .35)); c.gem = 2; c.pop = 1; c.vy = -160;
       g.enemies.push(c);
     }
