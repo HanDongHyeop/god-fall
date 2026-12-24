@@ -1310,25 +1310,26 @@ img { display: block; -webkit-user-drag: none; }
 /* v94 심연의 장어 시작 능력 9장 중 3장(js/eelpick.js, 흐름서 09b M-41). 그림 = assets/ui/eel/pk_*.webp. --cw = 카드 폭(u), --k = 카드 안 글 단위 */
 .eelpk { position: absolute; inset: 0; display: none; z-index: 30; padding: calc(var(--safe-t) + var(--u) * 1.6) 0 calc(var(--safe-b) + var(--u) * 1.6); flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 1.6); text-align: center; background: color-mix(in srgb, #160a18 84%, #0000); animation: dimIn .22s ease-out; --w: calc(var(--u) * var(--cw, 31)); --k: calc(var(--w) / 31); }
 .eelpk.on { display: flex; }
-.ek-title { flex: none; width: calc(var(--u) * 64 * var(--sd, 1)); aspect-ratio: 560 / 153; background: url('assets/ui/eel/pk_title.webp') center / 100% 100% no-repeat; display: flex; justify-content: center; padding-top: calc(var(--u) * 3.5 * var(--sd, 1)); box-sizing: border-box; animation: ekTitle .34s cubic-bezier(.2, 1.4, .4, 1) both; }
-.ek-title b { font-weight: 400; font-size: calc(var(--u) * 5.6 * var(--sd, 1)); line-height: 1.15; color: #ffe6a8; text-shadow: 0 .09em 0 #1a0a14; }
+.ek-title { flex: none; width: calc(var(--u) * 64 * var(--sd, 1)); aspect-ratio: 560 / 153; position: relative; display: flex; justify-content: center; padding-top: calc(var(--u) * 3.5 * var(--sd, 1)); box-sizing: border-box; animation: ekTitle .34s cubic-bezier(.2, 1.4, .4, 1) both; }
+.ek-pl { position: absolute; inset: 0; width: 100%; height: 100%; } .ek-title b { position: relative; font-weight: 400; font-size: calc(var(--u) * 5.6 * var(--sd, 1)); line-height: 1.15; color: #ffe6a8; text-shadow: 0 .09em 0 #1a0a14; }
 .ek-grid { flex: none; display: grid; grid-template-columns: repeat(3, var(--w)); gap: calc(var(--u) * .9) calc(var(--u) * .9); }
 .ek { position: relative; width: var(--w); aspect-ratio: 264 / 393; padding: 0; border: 0; background: none; color: inherit; font: inherit; animation: ekDeal .36s calc(var(--n) * .05s) cubic-bezier(.2, 1.25, .4, 1) both; -webkit-tap-highlight-color: transparent; }
 .ek > * { position: absolute; pointer-events: none; }
-.ek-bg { inset: 0; background: url('assets/ui/eel/pk_cards.webp') calc(var(--t) * 100% / 3) 0 / 400% 100% no-repeat; }
-.ek-on { left: -8.3%; right: -8.3%; top: -5.6%; bottom: -5.6%; background: url('assets/ui/eel/pk_sel.webp') center / 100% 100% no-repeat; opacity: 0; }
+.ek-bg { left: 0; top: 0; width: 100%; height: 100%; }
+.ek-on { left: -8.3%; top: -5.6%; width: 116.6%; height: 111.2%; opacity: 0; }
 .ek-ic { left: 50%; top: 33.6%; width: calc(var(--k) * 12.6); height: calc(var(--k) * 12.6); margin: calc(var(--k) * -6.3) 0 0 calc(var(--k) * -6.3); object-fit: contain; }
 .ek-nm { left: 11%; right: 11%; top: 53.5%; height: calc(var(--k) * 5.6); line-height: calc(var(--k) * 5.6); font-size: calc(var(--k) * 4.1); white-space: nowrap; overflow: visible; color: color-mix(in srgb, var(--ec) 55%, #fff); }
 .ek { --ec: #6dffb0; } .ek[style*="--t:1"] { --ec: #7cc0ff; } .ek[style*="--t:2"] { --ec: #e0a0ff; } .ek[style*="--t:3"] { --ec: #ffd66a; }
 .ek-ds { left: 9%; right: 9%; top: 67%; bottom: 11%; display: flex; flex-direction: column; justify-content: center; display: block; font-size: calc(var(--k) * 3.5); line-height: 1.3; color: #f4e8f0; word-break: keep-all; white-space: nowrap; }
-.ek-no { left: 50%; margin-left: calc(var(--k) * -4.9); top: -3.5%; width: calc(var(--k) * 9.8); height: calc(var(--k) * 9.8); line-height: calc(var(--k) * 9.8); background: url('assets/ui/eel/pk_medal.webp') center / 100% 100% no-repeat; font-style: normal; font-size: calc(var(--k) * 6); color: #ffe27a; opacity: 0; transform: scale(.3); }
-.eelpk.some .ek:not(.on) .ek-bg, .eelpk.some .ek:not(.on) .ek-ic { filter: brightness(.74) saturate(.85); transition: filter .15s; } .ek.on .ek-bg { filter: brightness(1.3) saturate(1.1); } .ek.on .ek-on { opacity: 1; } .ek.on .ek-no { opacity: 1; transform: none; transition: transform .22s .1s cubic-bezier(.2, 2, .4, 1), opacity .05s .1s; }
+.ek-no { left: 50%; margin-left: calc(var(--k) * -4.9); top: -3.5%; width: calc(var(--k) * 9.8); height: calc(var(--k) * 9.8); line-height: calc(var(--k) * 9.8); font-size: calc(var(--k) * 6); color: #ffe27a; opacity: 0; transform: scale(.3); }
+.eelpk.some .ek:not(.on) .ek-bg, .eelpk.some .ek:not(.on) .ek-ic { filter: brightness(.74) saturate(.85); transition: filter .15s; } .ek-md { position: absolute; left: 0; top: 0; width: 100%; height: 100%; } .ek-no em { position: relative; font-style: normal; }
+.ek.on .ek-bg { filter: brightness(1.3) saturate(1.1); } .ek.on .ek-on { opacity: 1; } .ek.on .ek-no { opacity: 1; transform: none; transition: transform .22s .1s cubic-bezier(.2, 2, .4, 1), opacity .05s .1s; }
 .ek.set { animation: none; } .ek.set.off { animation: ekOff .2s ease-out both; } .ek.on { z-index: 2; } .ek.set.hit { animation: ekHit .42s cubic-bezier(.3, 1.2, .4, 1) both; }
-.ek-fx { position: absolute; width: calc(var(--w) * var(--s)); height: calc(var(--w) * var(--s)); margin: calc(var(--w) * var(--s) / -2) 0 0 calc(var(--w) * var(--s) / -2); background: url('assets/ui/eel/pk_fx.webp') 0 0 / 800% 100% no-repeat; z-index: 6; pointer-events: none; animation: ekFx .5s steps(8, jump-none) both; }
+.ek-fx { position: absolute; width: calc(var(--w) * var(--s)); height: calc(var(--w) * var(--s)); margin: calc(var(--w) * var(--s) / -2) 0 0 calc(var(--w) * var(--s) / -2); z-index: 6; pointer-events: none; }
 .ek-flyer { position: absolute; z-index: 7; object-fit: contain; pointer-events: none; }
-.ek-tray { position: relative; flex: none; width: calc(var(--u) * 76 * var(--sd, 1)); aspect-ratio: 720 / 340; background: url('assets/ui/eel/pk_tray.webp') center / 100% 100% no-repeat; animation: ekTray .36s .1s cubic-bezier(.2, 1.3, .4, 1) both; }
+.ek-tray { position: relative; flex: none; width: calc(var(--u) * 76 * var(--sd, 1)); aspect-ratio: 720 / 340; animation: ekTray .36s .1s cubic-bezier(.2, 1.3, .4, 1) both; }
 .ek-tray.no { animation: rowShake .3s linear; }
-.ek-slot { position: absolute; width: 13%; aspect-ratio: 1; top: 24.6%; left: 20.9%; transform: translate(-50%, -50%); } .ek-slot + .ek-slot { left: 50%; } .ek-slot + .ek-slot + .ek-slot { left: 79.1%; }
+.ek-tray > .ek-slot { left: 20.9%; } .ek-slot { position: absolute; width: 13%; aspect-ratio: 1; top: 24.6%; transform: translate(-50%, -50%); } .ek-tray > .ek-slot + .ek-slot { left: 50%; } .ek-tray > .ek-slot + .ek-slot + .ek-slot { left: 79.1%; }
 .ek-slot img { position: absolute; inset: 8%; width: 84%; height: 84%; object-fit: contain; } .ek-slot.in img { animation: ekIn .3s cubic-bezier(.2, 1.8, .4, 1) both; }
 .ek-info { position: absolute; left: 6%; right: 6%; top: 48%; height: 29.5%; margin: 0; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; display: block; font-size: calc(var(--u) * 3.3 * var(--sd, 1)); line-height: 1.26; color: #f4e8f0; word-break: keep-all; overflow: hidden; }
 .ek-info b { font-weight: 400; }
@@ -1339,6 +1340,5 @@ img { display: block; -webkit-user-drag: none; }
 @keyframes ekDeal { 0% { opacity: 0; transform: translateY(70%) scale(.8); } 60% { opacity: 1; transform: translateY(-4%) scale(1.1); } 100% { opacity: 1; transform: none; } }
 @keyframes ekHit { 0% { transform: none; } 16% { transform: scale(.91); } 40% { transform: scale(1.14) rotate(-1.5deg); } 68% { transform: scale(.98); } 100% { transform: none; } }
 @keyframes ekOff { 0% { transform: scale(1.03); } 45% { transform: scale(.94); } 100% { transform: none; } }
-@keyframes ekFx { to { background-position: 100% 0; } }
 @keyframes ekIn { 0% { transform: scale(1.7); } 100% { transform: none; } }
 @keyframes ekDrop { 0% { transform: none; opacity: 1; filter: brightness(.6); } 100% { transform: translateY(150%) rotate(9deg); opacity: 0; filter: brightness(.35); } }

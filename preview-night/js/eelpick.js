@@ -17,6 +17,14 @@ const EEL_DESC = {
   kronos: '장어의 모든 움직임이 40% 느려집니다.', orbit3: '불 · 얼음 · 번개 · 바람 구슬 4개가 몸 주위를 돌며 가까이 온 장어를 때립니다(70%).', storm: '2.2초마다 화면에 보이는 장어에게 벼락이 떨어집니다(공격력 100%).',
   strike: '5번 공격할 때마다 장어에게 벼락이 떨어집니다(공격력 85%).', avatar: '싸우는 내내 공격력 +35%, 탄 1.5배.', thanatos: '한 번, 죽는 순간 체력을 모두 채워 되살아납니다.',
 };
+/* 틀 그림은 CSS 배경이 아니라 이미 받아 둔 그림(IMG)을 캔버스에 직접 그린다.
+   2026-12-24 배포한 주소를 아이폰 엔진으로 열었더니, 배경 그림이 화면을 연 뒤에 도착해 9장 중 2장만 석판이 그려지고 나머지는 글자만 떠 있었다 */
+const eelPkCv = (key, cls, n = 0, of = 1) => `<canvas class="${cls}" data-pk="${key}" data-n="${n}" data-of="${of}"></canvas>`;
+function eelPkPaint(cv) {
+  const im = IMG['eel_pk_' + cv.dataset.pk]; if (!im) return;
+  if (!ok(im)) { if (im.addEventListener) im.addEventListener('load', () => { if (cv.isConnected) eelPkPaint(cv); }, { once: true }); return; }
+  const w = im.naturalWidth / +cv.dataset.of, h = im.naturalHeight; if (cv.width !== w) { cv.width = w; cv.height = h; } const x = cv.getContext('2d'); x.clearRect(0, 0, w, h); x.drawImage(im, +cv.dataset.n * w, 0, w, h, 0, 0, w, h);
+}
 const eelPickUI = { on: false, list: [], sel: [], lock: true, timer: 0, done: null };
 /* 9장 뽑기: 3장씩 세 번 뽑되(마지막 3장은 좋은 카드 사다리) 본 카드 · 같은 묶음(갈래 탄 · 유도 …)은 다시 안 나오게 한 뒤 섞는다 */
 function eelDeal() {
@@ -34,8 +42,9 @@ function openEelPick(list, done) {
   const st = $('stage'), u = parseFloat(getComputedStyle(st).getPropertyValue('--u')) || 3.9, H = st.clientHeight / u, safe = ((view.safeT || 0) + (view.safeB || 0)) / u, side = clamp((H - safe) / 214, .8, 1);
   const cw = clamp((H - safe - 17.5 * side - 36 * side - 9) / 3 * .672, 20, 31.4); root.style.setProperty('--cw', cw); root.style.setProperty('--sd', side);
   root.className = 'eelpk on';
-  root.innerHTML = `<div class="ek-title"><b>능력 3개를 고르세요</b></div><div class="ek-grid">${list.map((c, i) => { const [a, b] = (EEL_SHORT[c.id] || c.desc).split('|'); return `<button class="ek" data-card="${c.id}" data-i="${i}" aria-label="${c.tier} ${c.name}" style="--n:${i};--t:${TIER_SEQ.indexOf(c.tier)}"><i class="ek-bg"></i><i class="ek-on"></i><img class="ek-ic" src="assets/card/${c.id}.webp" alt=""><span class="ek-nm">${c.name}</span><span class="ek-ds">${a}${b ? '<br>' + b : ''}</span><i class="ek-no"></i></button>`; }).join('')}</div>
-    <div class="ek-tray"><div class="ek-slot"></div><div class="ek-slot"></div><div class="ek-slot"></div><p class="ek-info"></p></div>`;
+  root.innerHTML = `<div class="ek-title">${eelPkCv('title', 'ek-pl')}<b>능력 3개를 고르세요</b></div><div class="ek-grid">${list.map((c, i) => { const [a, b] = (EEL_SHORT[c.id] || c.desc).split('|'); return `<button class="ek" data-card="${c.id}" data-i="${i}" aria-label="${c.tier} ${c.name}" style="--n:${i};--t:${TIER_SEQ.indexOf(c.tier)}">${eelPkCv('cards', 'ek-bg', TIER_SEQ.indexOf(c.tier), 4)}${eelPkCv('sel', 'ek-on')}<img class="ek-ic" src="assets/card/${c.id}.webp" alt=""><span class="ek-nm">${c.name}</span><span class="ek-ds">${a}${b ? '<br>' + b : ''}</span><span class="ek-no">${eelPkCv('medal', 'ek-md')}<em></em></span></button>`; }).join('')}</div>
+    <div class="ek-tray">${eelPkCv('tray', 'ek-pl')}<div class="ek-slot"></div><div class="ek-slot"></div><div class="ek-slot"></div><p class="ek-info"></p></div>`;
+  root.querySelectorAll('canvas[data-pk]').forEach(eelPkPaint);
   root.querySelectorAll('.ek').forEach(b => b.onclick = () => eelPickTap(+b.dataset.i));
   root.querySelectorAll('.ek-nm').forEach(n => { const w = n.clientWidth, sw = n.scrollWidth; if (sw > w) n.style.fontSize = `calc(var(--k) * ${(4.1 * w / sw * .98).toFixed(2)})`; });   // 긴 이름은 한 줄에 들어오게만 줄인다
   eelPickInfo(null);
@@ -45,7 +54,7 @@ function openEelPick(list, done) {
 /* 판을 떠나거나 새 판을 시작할 때: 화면이 남지 않게 */
 function eelPickClose() { const P = eelPickUI; if (!P.on) return; P.on = false; P.done = null; clearTimeout(P.timer); const r = $('mEel'); r.className = 'eelpk'; r.innerHTML = ''; }
 function eelPickInfo(c) { const P = eelPickUI, el = $('mEel').querySelector('.ek-info'); el.innerHTML = c ? `<b style="color:${TIER[c.tier].hi}">${c.name}</b> ${EEL_DESC[c.id] || c.desc}` : `이 세 능력으로 끝까지 싸웁니다. 고른 능력은 다시 눌러 바꿀 수 있어요.`; }
-function eelPickFx(el, k) { const root = $('mEel'), R = root.getBoundingClientRect(), r = el.getBoundingClientRect(), f = document.createElement('i'); f.className = 'ek-fx'; f.style.cssText = `left:${r.left + r.width / 2 - R.left}px;top:${r.top + r.height / 2 - R.top}px;--s:${k}`; root.appendChild(f); setTimeout(() => f.remove(), 520); }
+function eelPickFx(el, k) { const root = $('mEel'), R = root.getBoundingClientRect(), r = el.getBoundingClientRect(), f = document.createElement('canvas'); f.className = 'ek-fx'; f.dataset.pk = 'fx'; f.dataset.of = 8; f.dataset.n = 0; eelPkPaint(f); f.style.cssText = `left:${r.left + r.width / 2 - R.left}px;top:${r.top + r.height / 2 - R.top}px;--s:${k}`; root.appendChild(f); for (let n = 1; n < 8; n++) setTimeout(() => { if (f.isConnected) { f.dataset.n = n; eelPkPaint(f); } }, n * 62); setTimeout(() => f.remove(), 500); }
 function eelPickTap(i) {
   const P = eelPickUI, root = $('mEel'), b = root.querySelector(`.ek[data-i="${i}"]`), c = P.list[i]; if (!P.on || P.lock || !b) return;
   const at = P.sel.indexOf(i);
@@ -59,7 +68,7 @@ function eelPickTap(i) {
   eelPickFly(b, n, i);
   if (P.sel.length === 3) { clearTimeout(P.timer); P.timer = setTimeout(eelPickEnd, 1350); }
 }
-const eelPickNums = () => { const P = eelPickUI; $('mEel').querySelectorAll('.ek').forEach(b => { const k = P.sel.indexOf(+b.dataset.i); b.querySelector('.ek-no').textContent = k >= 0 ? k + 1 : ''; }); const n = P.sel.length, root = $('mEel'); root.classList.toggle('some', n > 0); root.querySelector('.ek-title b').textContent = n === 3 ? '이대로 시작!' : n ? `${3 - n}개 더 고르세요` : '능력 3개를 고르세요'; };
+const eelPickNums = () => { const P = eelPickUI; $('mEel').querySelectorAll('.ek').forEach(b => { const k = P.sel.indexOf(+b.dataset.i); b.querySelector('.ek-no em').textContent = k >= 0 ? k + 1 : ''; }); const n = P.sel.length, root = $('mEel'); root.classList.toggle('some', n > 0); root.querySelector('.ek-title b').textContent = n === 3 ? '이대로 시작!' : n ? `${3 - n}개 더 고르세요` : '능력 3개를 고르세요'; };
 /* 자리 칸 다시 채우기(취소하면 뒤의 것이 앞으로 당겨진다). from = 비워진 칸 */
 function eelPickSlots(from) {
   const P = eelPickUI, S = [...$('mEel').querySelectorAll('.ek-slot')]; const old = S[from] && S[from].firstChild;
