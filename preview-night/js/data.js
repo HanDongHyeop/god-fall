@@ -332,13 +332,17 @@ const CLIFF = { shade2: [.3, .6, 1], shadeTaste: 1, wi2: [0, 0, 0, 1, 1, 1, 1, 2
   // v74(2026-12-09, 오너 답 아이템 14) 판 1 · 2 몫만 예전(v70 전) 쪽으로 20% 되돌림 — 몬스터 피해 -10%(v72) 뒤 챕터 3 첫 두 판이 챕터 2 첫 판보다 쉬워서. 50%면 2판까지 통과 0/60이라 20%(stair.py 두 시드, 출시점검/계단_되돌림_2026-12-09.md). 판 4 · 5와 그 뒤는 그대로
   dmg3: [.466, .5, 1], shade3: [.6, .5, 1], urchin3: [.4, .25, 1], wall3: [.36, .5, 1], space3: [1.4, 1.3, 1], wi3: [0, 0, 0, 1, 1, 1, 1, 2, 2], skill3: .6,
   // v93(2026-12-23 밤) 챕터 1: 가시 성게(못 밟는 괴물)가 모든 방식에서 피해 1위(21~29%)라 밟기로 놀 수가 없었다 → [판 1 · 2, 판 4 · 5, 그 뒤] 성게 비율 · 가시 장벽 확률 배수. 준 자리는 밟을 수 있는 괴물이 채운다
-  urchin1: [1, .5, 1], wall1: [1, .4, 1], space1: [1, 1, .9], space2: [1, 1, .9],
+  urchin1: [1, .5, .5], wall1: [1, .4, .4],   /* v98 8판도 절반: '서둘러 내려감'이 받는 피해의 50%가 못 밟는 성게였고(다른 방식 35%) 지는 판도 8 · 9판에 몰렸다 */ space1: [1, 1, .9], space2: [1, 1, .9],
   // v97 챕터 1이 목표(40~60%)보다 쉬워져(67%) 4판 · 8판 괴물 피해만 조금 올림. 괴물을 더 촘촘히 놓는 것은 밟을 것이 늘어 오히려 쉬워진다(재 봄)
-  dmg1: { 4: 1.1, 8: 1.2 }, dmg2: { 8: 1.2, 9: 1.3 } };   // v97 챕터 2 8판 · 보스 피해(보스에서 지는 비율 10 → 19%, 목표 15~28%)   // dmg = 보통 챕터 2~6에서 판 1 · 2 / 4 · 5의 괴물 피해 배수(그 뒤 1)
+  dmg1: { 4: 1.3, 8: 1.3 },   /* v98 성게를 줄인 만큼 · 너무 쉽던 4판 */ dmg2: { 8: 1.2, 9: 1.3 },
+  // v97-night(2026-12-25 밤, 오너 카드 1) 보통 챕터 4~6 앞쪽 판. 챕터 3을 막 깬 성장으로 챕터 4에 들어가면 360판 중 359판이 첫 판에서 졌다 → 판마다 피해 배수(없는 판 = 예전 dmg), wiE = 판별 능력 · 강화 단계, spaceE = 괴물 간격 배수, mixE = 그림자 · 가시 성게 · 가시 장벽 배수, gapE = 챕터 4 가시 바닥 틈에 더할 칸([판 1 · 2, 판 4 · 5, 그 뒤]). 도전 모드(장어가 1판 번호를 쓴다) · 어려움에는 안 들어간다
+  dmgE: { 4: { 1: .3, 2: .34, 4: .64, 5: .79 }, 5: { 1: .37, 2: .38, 4: .6, 5: .64 }, 6: { 1: .45, 2: .46, 4: .66, 5: .79 } },
+  wiE: [0, 0, 0, 1, 2, 2, 2, 2, 2], spaceE: [1.4, 1.2, 1], mixE: [.4, .55, 1], gapE: [1, 0, 0] };   // v97 챕터 2 8판 · 보스 피해(보스에서 지는 비율 10 → 19%, 목표 15~28%)   // dmg = 보통 챕터 2~6에서 판 1 · 2 / 4 · 5의 괴물 피해 배수(그 뒤 1)
+const cliffE = w => { const c = chapterOf(w); return c > 2 && c < 6 && !game.mode; };   // v98 앞쪽 판 계단이 걸리는 보통 챕터 4~6
 const cliffStep = w => { const s = stageOf(w); return s <= 2 ? 0 : s <= 5 ? 1 : 2; };
-const cliffDmg = w => { const c = chapterOf(w), i = cliffStep(w); const m = !!game.mode;   /* v97 새로 올린 몫(dmg1 · dmg2)은 도전 모드(봉인전 · 장어 · 끝없는 낙하)에 넣지 않는다 */ return c === 0 ? !m && CLIFF.dmg1[stageOf(w)] || 1 : c === 1 && !m && CLIFF.dmg2[stageOf(w)] ? CLIFF.dmg2[stageOf(w)] : c < 1 || c > 5 ? 1 : c === 2 ? CLIFF.dmg3[i] : i < 2 ? CLIFF.dmg[i] : 1; };
-const shadeRamp = w => chapterOf(w) === 1 ? CLIFF.shade2[cliffStep(w)] : chapterOf(w) === 2 ? CLIFF.shade3[cliffStep(w)] : 1;
-const urchinRamp = w => chapterOf(w) === 0 ? CLIFF.urchin1[cliffStep(w)] : chapterOf(w) === 2 ? CLIFF.urchin3[cliffStep(w)] : 1, wallRamp = w => chapterOf(w) === 0 ? CLIFF.wall1[cliffStep(w)] : chapterOf(w) === 2 ? CLIFF.wall3[cliffStep(w)] : 1, spaceRamp = w => { const k = ['space1', 'space2', 'space3'][chapterOf(w)]; return k ? CLIFF[k][cliffStep(w)] : 1; };   // v93 챕터 1 · 2 막판(8판)은 괴물 간격 0.9배(약 11% 더) — 막판에 몰아치게
+const cliffDmg = w => { const c = chapterOf(w), i = cliffStep(w); const m = !!game.mode;   /* v97 새로 올린 몫(dmg1 · dmg2)은 도전 모드(봉인전 · 장어 · 끝없는 낙하)에 넣지 않는다 */ return c === 0 ? !m && CLIFF.dmg1[stageOf(w)] || 1 : c === 1 && !m && CLIFF.dmg2[stageOf(w)] ? CLIFF.dmg2[stageOf(w)] : c < 1 || c > 5 ? 1 : c === 2 ? CLIFF.dmg3[i] : !m && CLIFF.dmgE[c + 1] && CLIFF.dmgE[c + 1][stageOf(w)] ? CLIFF.dmgE[c + 1][stageOf(w)] : i < 2 ? CLIFF.dmg[i] : 1; };
+const shadeRamp = w => chapterOf(w) === 1 ? CLIFF.shade2[cliffStep(w)] : chapterOf(w) === 2 ? CLIFF.shade3[cliffStep(w)] : cliffE(w) ? CLIFF.mixE[cliffStep(w)] : 1;
+const urchinRamp = w => chapterOf(w) === 0 ? CLIFF.urchin1[cliffStep(w)] : chapterOf(w) === 2 ? CLIFF.urchin3[cliffStep(w)] : cliffE(w) ? CLIFF.mixE[cliffStep(w)] : 1, wallRamp = w => chapterOf(w) === 0 ? CLIFF.wall1[cliffStep(w)] : chapterOf(w) === 2 ? CLIFF.wall3[cliffStep(w)] : cliffE(w) ? CLIFF.mixE[cliffStep(w)] : 1, spaceRamp = w => { const k = ['space1', 'space2', 'space3'][chapterOf(w)]; return k ? CLIFF[k][cliffStep(w)] : cliffE(w) ? CLIFF.spaceE[cliffStep(w)] : 1; };   // v93 챕터 1 · 2 막판(8판)은 괴물 간격 0.9배(약 11% 더) — 막판에 몰아치게
 const MON_SKILL_RATE = [.3, .6, .9];          // 챕터 안 웨이브 1·2·3에서 능력을 가진 개체 비율. 챕터 1은 기본 행동만 익히는 챕터라 능력이 없다(MON_SKILL.b1은 심층 챕터 7에서 쓴다)
 const ELITE = { rate: [0, .08, .16], hp: 2.4, size: 1.3, gem: 3 };
 /* 재사용 대기(초)와 강화 개체일 때 바뀌는 값 */
@@ -473,7 +477,9 @@ const MOVE_L_CAP = 16;
 const BOSS_PACE = { midCool: [.3, .15], midTempo: [.9, 1.1], midPower: [.8, 1.2], cool: [.25, .15], tempo: [1.25, 1.1], rage: [.9, .9] };
 const paceOf = (k, d = 1) => { const v = game.mode ? undefined : BOSS_PACE[k][chapterOf(game.wave)]; return v === undefined ? d : v; };
 /* v97 후반 이어치기(흐름서 M-42, 오너 카드 1): 체력 at(보스 표의 furyAt이 먼저) 아래에서 처음 한 번은 꼭, 그 뒤로는 무게 w로 섞인다. n = 번 수, warn = 예고 띠 [첫 번째, 그 뒤] 초, rest = 끝나고 지치는 초, 처음 하는 사람의 첫 판은 firstN · firstWarn */
-const FURY = { at: .6, w: 4, n: 3, warn: { bite: [.95, .85], slam: [.95, .85] }, rest: 1.9, waveWait: .35, dmg: 1.5, firstN: 2, firstWarn: 1.1, lunge: true };
+const FURY = { at: .6, w: 4, n: 3, warn: { bite: [.95, .85], slam: [.95, .85] }, rest: 1.9, waveWait: .35, dmg: 1.5, firstN: 2, firstWarn: 1.1, lunge: true,
+  // v98 흐름서 M-43 챕터 1 · 2 중간 보스(6판)의 한 번짜리: 체력 at 아래에서 처음 한 번은 꼭, 그 뒤 무게 w. jump = 솟는 첫 속도, grav = 떨어지는 힘(땅속에서 jump²/2grav = 291px 올라 바닥 위 약 215px, 화면 끝까지 가는 보스보다 낮게), rest = 지침(보스 1.9)
+  mini: { on: true, at: .65, w: 2, warn: .85, rest: 1.2, jump: 1230, grav: 2600, dmg: 1.5 } };
 const FIRST_BOSS = { hp: .75, tempo: .85 };   // 챕터 1 보스만
 const SHADE = { sight: 300, leash: 360, maxSpd: 140 };   // 그림자: 알아채는 거리, 자기 자리에서 따라오는 한계, 최고 속도(주인공 235)
 /* 옛 6판 좌표로 환산: 첫 판=1, 마지막=6을 정확히 유지한다. */

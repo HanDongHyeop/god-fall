@@ -44,13 +44,13 @@ function zoneBuild(R, F, lastRow, sh) {
 }
 /* 림보의 판 짜기: 발판 대신 벽에서 나온 가시 턱과, 틈이 하나 난 가시 바닥. buildWave의 발판 고리 대신 부른다 */
 function zoneSpikeLevel(R, put, r0, lastRow) {
-  const g = game; g.nets = [];
+  const g = game, gw = ZONE.spike.gap + (cliffE(g.wave) ? CLIFF.gapE[cliffStep(g.wave)] : 0); g.nets = [];   // v98 챕터 4 앞쪽 판은 가시 바닥의 틈을 넓게
   let r = r0, next = r0 + 6 + Math.floor(R() * 4);
   while (r < lastRow - 2) {
     if (r >= next) {   // 가시 바닥(틈 하나)
-      const gap = 1 + Math.floor(R() * (COLS - 2 - ZONE.spike.gap + 1));
-      for (let c = 1; c < COLS - 1; c++) if (c < gap || c >= gap + ZONE.spike.gap) put(c, r, SPIKE);
-      g.nets.push({ row: r, gap }); next = r + ZONE.spike.net[0] + Math.floor(R() * (ZONE.spike.net[1] - ZONE.spike.net[0] + 1)); r += 4; continue;
+      const gap = 1 + Math.floor(R() * (COLS - 2 - gw + 1));
+      for (let c = 1; c < COLS - 1; c++) if (c < gap || c >= gap + gw) put(c, r, SPIKE);
+      g.nets.push({ row: r, gap, w: gw }); next = r + ZONE.spike.net[0] + Math.floor(R() * (ZONE.spike.net[1] - ZONE.spike.net[0] + 1)); r += 4; continue;
     }
     if (R() < .3) { const side = R() < .5 ? 0 : 1, len = 1 + Math.floor(R() * 2); for (let i = 0; i < len; i++) put(side ? COLS - 2 - i : 1 + i, r, SPIKE); }
     r += 3 + Math.floor(R() * 3);

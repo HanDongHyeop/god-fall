@@ -36,7 +36,7 @@ const HERO_FRAMES = ['idle', 'run_a', 'run_pass', 'run_b', 'jump', 'apex', 'tuck
 /* v93 걷기 그림 8장(오너 확정 2026-12-23 밤: 헤르메스 새 8장, 나머지 신도 같은 방법으로 시안. 아폴론 · 헤라클레스는 두 번 만들었지만 윙크 · 몽둥이가 달라져 예전 그림 그대로). 발 닿는 두 장의 앞다리가 번갈아 나온다. 예전 달리기 3장 = 주소 ?walk=old(비교용)
    WALK_GAIT = 신마다 한 바퀴에 나아가는 거리(px, 그림의 두 발 벌림에서 잰 값) — 이 값이라야 발이 안 미끄러진다. 굽기 = _기획/GOD FALL/출시점검/신걷기_2026-12-23/build_gods.py
    판 필수 그림을 다 받은 뒤에 받고(첫 판을 늦추지 않음), 8장이 다 올 때까지는 예전 3장으로 뛴다 */
-const WALK_ALL = /[?&]walk=all(?:&|$)/.test(location.search), WALK_PASS = ['hermes', 'zeus', 'hades', 'hephaestus', 'poseidon'];   // 채점에서 얼굴 · 장비가 그대로라고 통과한 신만 기본(하데스 · 헤파이스토스 · 포세이돈 = 2026-12-25 새벽, 얼굴 · 등불을 확정 그림에서 떼어 붙임, 신걷기_2026-12-24/lock.py). 나머지 5명은 시안(?walk=all)
+const WALK_ALL = /[?&]walk=all(?:&|$)/.test(location.search), WALK_PASS = ['hermes', 'zeus', 'hades', 'hephaestus', 'poseidon', 'athena', 'aphrodite', 'hera', 'dionysus', 'artemis'];   // 채점에서 얼굴 · 장비가 그대로라고 통과한 신만 기본(하데스 · 헤파이스토스 · 포세이돈 = 2026-12-25 새벽, 얼굴 · 등불을 확정 그림에서 떼어 붙임, 신걷기_2026-12-24/lock.py). 아테나 · 아프로디테 · 헤라 · 디오니소스 · 아르테미스 = 2026-12-26 밤 v97(신걷기_2026-12-25, 머리 + 무기 든 팔을 확정 그림에서 붙임). 아폴론 · 헤라클레스는 영상을 새로 만들어야 함
 const WALK_N = 8, WALK_GAIT = { hermes: 58, zeus: 48, artemis: 52, aphrodite: 55, athena: 48, dionysus: 59, hades: 64, hephaestus: 51, hera: 48, poseidon: 48 }, WALK_OLD = /[?&]walk=old(?:&|$)/.test(location.search);
 const walkNew = p => { const a = !WALK_OLD && WALK_ART[p.god]; return !!a && (a.ok || (a.ok = a.every(ok))); };
 const WALK_ART = {};
