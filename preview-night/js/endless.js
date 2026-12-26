@@ -29,6 +29,7 @@ const FALL_MAP = [
   { ledge: .10, brk: .12, one: .36, blk: .24, gap: [4, 2], ow: [2, 1], bw: [1, 2], lw: [1, 2], spike: .8, walk: .7, bat: .05 },   // 에레보스: 발판이 드문 허공
 ];
 const FALL_BAND = BIOMES.map(b => loadImg('fall_' + b.id, `assets/map/fall/${b.id}.webp`, true));
+const FALL_CARD = loadImg('fall_card', 'assets/card/olympus.webp', true);   // v98 막대가 찼을 때 막대 끝에 켜 두는 능력 카드 그림
 const FALL_NO = new Set(['member', 'interest', 'purse']);   // v96 이 모드에는 좌판 · 샛길 · 판 넘김이 없어 효과가 없는 카드 → 카드 창에서 뺀다(카드가 귀해졌으니)
 const fallLv = q => { const A = FALL.lv, z = Math.max(0, Math.floor(q)), t = q - z, at = i => i < A.length ? A[i] : A[A.length - 1] + (i - A.length + 1) * FALL.lvStep; return at(z) + (at(z + 1) - at(z)) * t; };
 /* 구역 순서: 첫 바퀴는 올림포스 → 스틱스(순한 둘) 다음 네 곳을 섞고, 둘째 바퀴부터는 여섯 곳을 모두 섞는다(바로 앞과 같은 맵은 안 나옴) */
@@ -153,7 +154,7 @@ function fallEnter(Z) {
   const g = game, p = g.p, F = g.fall, old = F.cur; let pass = '떨어질수록 점수가 쌓여요'; F.cur = Z; g.biome = Z.B; g.deep = Z.deep; if (Z.deep && !(g.deepK > 0)) g.deepK = .01;
   F.missT = F.fullT = undefined; g.xp = 0; g.huntFull = false; g.xpNeed = Math.max(XP.min, Math.round(Z.xp * FALL.hunt)); g.hudXp = 0;
   loadBiomeArt(BIOMES[fallOrder(F.seed, Z.z + 1)]).forEach(im => imageLoads.get(im).start());
-  FALL_BAND.forEach(im => imageLoads.get(im).start());
+  FALL_BAND.concat(FALL_CARD).forEach(im => imageLoads.get(im).start());
   waveBgm();
   if (old) {
     const clean = (g.hurtN || 0) === F.hurt0, n = FALL.pass * (old.z + 1) * (clean ? 2 : 1); fallScore(n); F.log.push({ z: old.z, t: Math.round(F.zt), clean });

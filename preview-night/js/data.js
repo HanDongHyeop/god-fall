@@ -478,8 +478,9 @@ const BOSS_PACE = { midCool: [.3, .15], midTempo: [.9, 1.1], midPower: [.8, 1.2]
 const paceOf = (k, d = 1) => { const v = game.mode ? undefined : BOSS_PACE[k][chapterOf(game.wave)]; return v === undefined ? d : v; };
 /* v97 후반 이어치기(흐름서 M-42, 오너 카드 1): 체력 at(보스 표의 furyAt이 먼저) 아래에서 처음 한 번은 꼭, 그 뒤로는 무게 w로 섞인다. n = 번 수, warn = 예고 띠 [첫 번째, 그 뒤] 초, rest = 끝나고 지치는 초, 처음 하는 사람의 첫 판은 firstN · firstWarn */
 const FURY = { at: .6, w: 4, n: 3, warn: { bite: [.95, .85], slam: [.95, .85] }, rest: 1.9, waveWait: .35, dmg: 1.5, firstN: 2, firstWarn: 1.1, lunge: true,
-  // v98 흐름서 M-43 챕터 1 · 2 중간 보스(6판)의 한 번짜리: 체력 at 아래에서 처음 한 번은 꼭, 그 뒤 무게 w. jump = 솟는 첫 속도, grav = 떨어지는 힘(땅속에서 jump²/2grav = 291px 올라 바닥 위 약 215px, 화면 끝까지 가는 보스보다 낮게), rest = 지침(보스 1.9)
-  mini: { on: true, at: .65, w: 2, warn: .85, rest: 1.2, jump: 1230, grav: 2600, dmg: 1.5 } };
+  // v98 흐름서 M-43 챕터 1 · 2 중간 보스(6판)의 한 번짜리: 체력 at 아래에서 처음 한 번은 꼭, 그 뒤 무게 w. jump = 솟는 첫 속도, grav = 떨어지는 힘(입을 내민 자리에서 jump²/2grav = 233px 올라 바닥 위 약 215px, 화면 끝까지 가는 보스보다 낮게), rest = 지침(보스 1.9)
+  // v98(2026-12-27) at · w · dmg = [챕터 1, 챕터 2]. 챕터 1은 v97 그대로: 어떤 식으로 세게 해도 '서둘러 내려감' 승률부터 떨어졌다(9가지 안, 출시점검/중간보스_안비교_2026-12-27.md)
+  mini: { on: true, at: [.65, .9], w: [2, 4], warn: .85, peek: .3, biteAt: 14, rest: 1.6, restHit: .9, slamV: 700, slamG: 3600, jump: 1100, grav: 2600, dmg: [1.5, 1.5] } };
 const FIRST_BOSS = { hp: .75, tempo: .85 };   // 챕터 1 보스만
 const SHADE = { sight: 300, leash: 360, maxSpd: 140 };   // 그림자: 알아채는 거리, 자기 자리에서 따라오는 한계, 최고 속도(주인공 235)
 /* 옛 6판 좌표로 환산: 첫 판=1, 마지막=6을 정확히 유지한다. */

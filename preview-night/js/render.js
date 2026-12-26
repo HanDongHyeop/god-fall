@@ -460,7 +460,9 @@ function drawFxArt(f, k, x, y, s) {
 }
 /* 새 이펙트: 타격 별, 방사선, 시체 섬광, 낙뢰, 전격 */
 /* v97 보스의 큰 예고 띠(back)는 주인공보다 뒤에 그린다 — 띠에 덮여 내가 안 보이던 것 */
-function drawWarnBack() { const s = view.s; for (const f of game.fx) if (f.back) inrFx(f, f.t / f.life, wx(f.x), wy(f.y), s); }
+function drawWarnBack() { const s = view.s; for (const f of game.fx) if (f.back) inrFx(f, f.t / f.life, wx(f.x), wy(f.y), s);
+  const g = game, R = g.midStage || g.room, front = m => m.alive && (m.peek || m.state === 'fury' && m.step === 2); if (g.minis && R && g.minis.some(front)) { const cur = g.boss; ctx.save(); ctx.beginPath(); ctx.rect(0, -view.H, view.W, view.H + wy(R.floorY)); ctx.clip(); for (const m of g.minis) if (front(m)) { g.boss = m; drawBoss(); } g.boss = cur; ctx.restore(); }   // v98 M-43 물기 직전 삐죽 나온 입 · 떨어지는 종은 붉은 띠 앞에
+}
 function drawFx2() {
   const s = view.s, g = game;
   for (const f of g.fx) {
@@ -558,13 +560,16 @@ function drawHUD() {
   textOut(`${hpShown} / ${p.maxHp}`, left + bw / 2, top + bh / 2 + .5 * s, '#fff', 2.6);
   // v40 경험치 막대(체력 막대 바로 아래). v62 = 사냥 막대 + '선물'(가득 차면 금색 = 이 판 끝 카드가 빛나는 선물)
   if (!g.tut && g.xpNeed > 0 && !(g.boss && g.boss.barK > 0)) {
-    const xy = top + bh + 2 * s, xh = (g.fall ? 9 : 6) * s, max = !!g.huntFull, miss = !!g.fall && g.fall.missT !== undefined, k = max ? 1 : miss ? 0 : clamp(g.xp / g.xpNeed, 0, 1);   // v62 사냥 막대: 차면 판 끝 카드가 빛나는 선물. v96 끝없는 낙하에서 못 채운 채 구역 끝 = 막대가 비워진다
+    const xy = top + bh + 2 * s, xh = (g.fall ? 10 : 6) * s, gw = g.fall ? bw * .84 : bw, max = !!g.huntFull, miss = !!g.fall && g.fall.missT !== undefined, k = max ? 1 : miss ? 0 : clamp(g.xp / g.xpNeed, 0, 1);   // v62 사냥 막대: 차면 판 끝 카드가 빛나는 선물. v96 끝없는 낙하에서 못 채운 채 구역 끝 = 막대가 비워진다
     g.hudXp = hudLive ? approachSnap(g.hudXp === undefined ? k : g.hudXp, k, 8, 1 / 60, .002) : (g.hudXp || 0);
     // v96 흐름서 M-36: 못 채움 = 막대가 비워지며 두 번 크게 뜀 / 가득 = 몸에서 금빛 반짝이 셋이 막대로 날아가 닿는 순간 막대가 한 번 크게 뜀
     const ft = g.fall && g.fall.fullT !== undefined ? g.t - g.fall.fullT : 9, mp = miss ? .9 * Math.abs(Math.sin(Math.PI * 2 * clamp((g.t - g.fall.missT) / .9, 0, 1))) : ft > .4 && ft < .75 ? 1.1 * Math.sin(Math.PI * (ft - .4) / .35) : 0, mh = (xh + 2 * s) * (1 + mp);
-    hudBar(left - bw * mp * .02, xy - 1 * s - (mh - xh - 2 * s) * .3, bw * (1 + mp * .04), mh, g.hudXp, max ? 'gold' : 'green');   // v88 그린 막대: 차는 동안 초록, 가득 = 금빛 선물
-    ctx.font = `${11 * s * (1 + mp * .22)}px ${FONT}`; ctx.textAlign = 'left'; textOut('선물', left + bw * (1 + mp * .02) + 4 * s, xy + xh / 2, miss ? '#ff9a8a' : max ? TH.gold : TH.xpTx, 2.4); ctx.textAlign = 'center';
-    const sp = IMG.fx2_spark; if (ft < .6 && ok(sp)) for (let i = 0; i < 3; i++) { const q = clamp((ft - i * .06) / .42, 0, 1); if (q <= 0 || q >= 1) continue; const e = q * q, cs = sp.naturalHeight, D = (30 - 10 * e) * s, x = wx(p.x) + (left + bw * (.92 - i * .16) - wx(p.x)) * e + Math.sin(Math.PI * q) * (i - 1) * 34 * s, y = wy(p.y) - 24 * s + (xy - wy(p.y) + 24 * s) * e; ctx.drawImage(sp, 0, 0, cs, cs, x - D / 2, y - D / 2, D, D); }
+    hudBar(left - gw * mp * .02, xy - 1 * s - (mh - xh - 2 * s) * .3, gw * (1 + mp * .04), mh, g.hudXp, max && ft > .4 ? 'gold' : 'green');   /* v98 금색은 반짝이가 닿는 순간부터 */   // v88 그린 막대: 차는 동안 초록, 가득 = 금빛 선물
+    ctx.font = `${(g.fall ? 14 : 11) * s * (1 + mp * (g.fall ? .1 : .22))}px ${FONT}`; ctx.textAlign = 'left'; textOut('선물', left + gw * (1 + mp * .02) + (g.fall ? 7 : 4) * s, xy + xh / 2, miss ? '#ff9a8a' : max && ft > .4 ? TH.gold : TH.xpTx, 2.4); ctx.textAlign = 'center';
+    const sp = IMG.fx2_spark; if (ft < .6 && ok(sp)) for (let i = 0; i < 3; i++) { const q = clamp((ft - i * .06) / .42, 0, 1); if (q <= 0 || q >= 1) continue; const e = q * q, cs = sp.naturalHeight, D = (30 - 10 * e) * s, x = wx(p.x) + (left + gw * (.92 - i * .16) - wx(p.x)) * e + Math.sin(Math.PI * q) * (i - 1) * 34 * s, y = wy(p.y) - 24 * s + (xy - wy(p.y) + 24 * s) * e; ctx.drawImage(sp, 0, 0, cs, cs, x - D / 2, y - D / 2, D, D); }
+    // v98 채점 '여운': 다 찬 뒤 구역 끝까지 막대 끝에 능력 카드 그림을 켜 두고 2초마다 한 번 톡 + 반짝
+    const ci = IMG.fall_card; const near = g.fall && !miss && !(max && ft > .4) && g.hudXp > .75; if (near && ok(ci)) { const h = 26 * s, w = h * ci.naturalWidth / ci.naturalHeight; ctx.globalAlpha = .25 + .45 * clamp((g.hudXp - .75) / .25, 0, 1); ctx.drawImage(ci, left + gw - 10 * s - w / 2, xy + xh / 2 - h / 2, w, h); ctx.globalAlpha = 1; }   // 예고: 4분의 3부터 흐리게 떠서 찰수록 밝아진다
+    if (g.fall && max && ft > .4 && ok(ci)) { const q = ((ft - .4) % 2) / .4, hop = q < 1 ? Math.sin(Math.PI * q) : 0, pop = ft < .75 ? 1 + .5 * Math.sin(Math.PI * (ft - .4) / .35) : 1 + .22 * hop, h = 30 * s * pop, w = h * ci.naturalWidth / ci.naturalHeight, cx = left + gw - 10 * s, cy = xy + xh / 2; ctx.drawImage(ci, cx - w / 2, cy - h / 2, w, h); if (hop > 0 && ok(sp)) { const cs = sp.naturalHeight, D = 20 * s * hop; ctx.drawImage(sp, 0, 0, cs, cs, cx + w * .3 - D / 2, cy - h * .45 - D / 2, D, D); } }
   }
   drawModeHud();   // v42 도전 모드: 남은 시간 · 장어 체력
   // 판 표시: 챕터 안의 9칸(전투·휴식·중간 보스·보스). 휴식 칸은 초록 잎, 마지막은 보스 해골
