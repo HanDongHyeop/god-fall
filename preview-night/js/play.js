@@ -408,7 +408,9 @@ function healBy(n, overflow = false) {
 
 /* ───── 타격감: 다운웰의 흰 섬광 + 참고 영상의 흰 원 → 잉크 원 ───── */
 function dmgNum(x, y, n, crit) {
-  game.popups.push({ x: x + (Math.random() - .5) * 14, y, text: String(n), col: crit ? '#ffe05a' : '#fff', t: 0, dmg: true, crit, vx: (Math.random() - .5) * 40 });
+  let up = 0, wide = 0;
+  if (DMG_LOOK && DMG_LOOK.stack) { let k = 0; for (const m of game.popups) if (m.look && Math.abs(m.x - x) < 42 && Math.abs(m.y - y) < 60) { if (m.dmg) k += m.t < .35 ? 1 : 0; else if (m.t < .7) wide = x < m.x ? -2.4 : 2.4; } up = Math.floor(k / 2) * DMG_LOOK.stack; }   // v99 시안 c: 이어지면 위로 쌓고, '내가 맞음 · 피했다!' 옆이면 더 비켜 뜬다
+  game.popups.push({ x: x + (Math.random() - .5) * 14, y: y - up, text: String(n), col: crit ? '#ffe05a' : '#fff', t: 0, dmg: true, crit, vx: (Math.random() - .5) * 40, ...(DMG_LOOK && { look: crit ? 'c' : 'n', sx: DMG_LOOK.side * (wide || (game.dmgSide = -(game.dmgSide || 1))) }) });
   if (game.popups.length > 40) game.popups.shift();
 }
 function hitEnemy(e, dmg, crit, fromX, fromY) {
@@ -535,7 +537,7 @@ function hurt(from, dmg0, source = 'monster') {
   g.fx.push({ type: 'ring', x: p.x, y: p.y - 10, r: 64, col: 'rgba(255,90,110,.95)', t: 0, life: .25 });
   g.shake = 14; g.flash = 0; g.vign = 1; g.hitStop = 7 / 60; g.kick = -7; vibrate(45);
   p.vy = Math.min(p.vy, -260); p.vx = (p.x < from ? -1 : 1) * 160;
-  popup(p.x, p.y - 30, g.tut ? '연습' : '-' + dmg, g.tut ? '#ffd6a0' : '#ff5068', true); sfx.hurt();
+  popup(p.x, p.y - 30, g.tut ? '연습' : '-' + dmg, g.tut ? '#ffd6a0' : '#ff5068', true); if (DMG_LOOK && !g.tut) g.popups[g.popups.length - 1].look = 'h'; sfx.hurt();
   if (st.thorns) for (const e of g.enemies) if (e.alive && Math.hypot(e.x - p.x, e.y - p.y) < 90) hitEnemy(e, Math.round(p.atk), false, e.x, e.y);
   if (p.hp <= 0) {
     if (p.lastStand) { p.lastStand = false; p.hp = 1; popup(p.x, p.y - 50, '버텼다!', '#ffe27a', true); p.inv = 2; return; }
@@ -892,13 +894,22 @@ function tick(dt) {
   if (g.boss && g.camLock && g.state === 'play') { const minY = g.cam + view.safeT / view.s + 72; if (p.y < minY) { p.y = minY; if (p.vy < 0) p.vy = 0; } }
   if (g.mode) modeTick(dt);   // v42 도전 모드(장어 · 봉인전 시계, 카메라)
 }
+/* v99(2026-12-27 밤, 카드 4) 밟자마자 되맞는 나머지: 맞은 뒤 무적으로 뚫고 내려온 괴물이 아직 머리 · 몸에 겹쳐 있는데 아래 괴물을 밟으면, 튀어 오르는 1~4프레임에 무적이 끝나 그 괴물에게 또 다쳤다(피할 수 없음).
+   0.12초 안에 무적으로 겹쳐 지나온 '밟을 수 있는' 괴물만, 튀어 오르며 몸이 떨어질 때까지(최대 safe초) 안 다친다. 떨어졌다 다시 닿으면 보통대로. 가시 괴물 · 위에 따로 떠 있던 괴물 · 들이받기 카드는 그대로(방금 들이받아 다시 못 받는 괴물만 같이 봐준다). 무적 시간은 늘리지 않는다 */
+function upMark(e, feet) {
+  const p = game.p, butt = famLv('butt') >= 2;
+  for (const o of game.enemies) {
+    if (o === e || !o.alive || !o.stomp || o.hidden || feet - o.y < o.r || !(butt ? o.buttT > 0 : o.inT > 0 || o.stT > 0)) continue;   // 무적으로 지나온 것(inT) · 방금 밟은 것(stT)만. 이번에 처음 닿은 괴물은 보통대로 다친다
+    const on = Math.abs(p.x - o.x) < o.r + p.w / 2 + 3 && Math.abs(p.y - o.y) < o.r + p.h / 2 - 1; o.upT = STOMP_FIX.safe; o.upHit = on;
+  }
+}
 function updateEnemies(dt, jumpHeld) {
   const g = game, p = g.p, top = g.cam - 160, bot = g.cam + view.worldH + 200, spd0 = DIFF.speed(g.wave); let stN = 0;   // v93 이 프레임에 밟은 수
   p.stT = Math.max(0, (p.stT || 0) - dt);
   for (const e of g.enemies) {
     if (!e.alive || e.y < top || e.y > bot) continue;
     const spd = spd0 * (e.rage ? HARDM.rageSpd : 1);   // v46 분노 개체는 더 빠르다
-    e.flash = Math.max(0, e.flash - dt); e.pop = Math.max(0, e.pop - dt * 9); e.hbT = Math.max(0, e.hbT - dt); if (e.buttT > 0) e.buttT -= dt; if (e.stT > 0) e.stT -= dt;
+    e.flash = Math.max(0, e.flash - dt); e.pop = Math.max(0, e.pop - dt * 9); e.hbT = Math.max(0, e.hbT - dt); if (e.buttT > 0) e.buttT -= dt; if (e.stT > 0) e.stT -= dt; if (e.upT > 0) e.upT -= dt; if (e.inT > 0) e.inT -= dt;
     if (e.burn > 0) { e.burn -= dt; if (Math.floor(e.burn * 3) !== Math.floor((e.burn + dt) * 3)) hitEnemy(e, Math.max(1, Math.round(p.atk * .1 * famMul('elem', 'fire'))), false, e.x, e.y); if (!e.alive) continue; }
     if (e.frz > 0) { e.frz -= dt; continue; }   // 원소 구슬(얼음): 잠깐 얼어 움직이지도 닿지도 않는다
     const tt = g.t + (e.ph || 0), k = e.kind, ox0 = e.x, oy0 = e.y;
@@ -970,10 +981,12 @@ function updateEnemies(dt, jumpHeld) {
     // 충돌(사라진 그림자는 닿지 않는다)
     if (e.hidden) continue;
     const hx = Math.abs(p.x - e.x) < e.r + p.w / 2 + (e.stomp ? 3 : -2), hy = Math.abs(p.y - e.y) < e.r + p.h / 2 - 1;
-    if (!hx || !hy) continue;
+    if (!hx || !hy) { if (e.upHit) { e.upT = 0; e.upHit = false; } continue; }
+    if (p.inv > 0) e.inT = STOMP_FIX.near;   // v99 무적으로 겹쳐 지나는 중(아래 upT)
     const feet = p.y + p.h / 2;
     const tLv = famLv('titan'), can = e.stomp || tLv >= 2 || (e.charmU || 0) > g.t;   // 밟을 수 있는가(타이탄 2단계 · 매혹 포함)
     if (STOMP_FIX.on && !stN && (e.stT > 0 && (p.vy < 0 || feet - e.y >= e.r) || (p.vy < 0 && p.stT > 0 && can && feet - e.y < e.r))) continue;   // v93 방금 밟고 튀어 오르는 중: 아직 겹쳐 있어도 다치지 않는다(data.js STOMP_FIX)
+    if (e.upT > 0 && p.vy < 0) { e.upHit = true; continue; }   // v99 무적으로 뚫고 내려온 괴물: 밟고 튀어 오르며 빠져나갈 때까지만(아래 upMark)
     // v34 타이탄 묶음: 2단계부터 못 밟던 적도 밟는다
     if ((p.vy > -60 || (stN && STOMP_FIX.on && can)) && feet - e.y < e.r * 1.0) {
       if (can) {
@@ -983,7 +996,7 @@ function updateEnemies(dt, jumpHeld) {
         refill(p); p.jumpState = true; p.squash = -.3; p.spin = 1; g.kick = 5; feathers(p.x, p.y + 6, 3, 110); sfx.flap();
         const hp0 = Math.max(0, e.hp);
         e.hp -= sd; e.flash = .09; e.pop = 1; e.hbT = 1.2;
-        addCombo(); e.stT = STOMP_FIX.safe; p.stT = STOMP_FIX.near; stN++;   // v33 콤보 = 밟은 횟수
+        addCombo(); e.stT = STOMP_FIX.safe; p.stT = STOMP_FIX.near; stN++; if (STOMP_FIX.on) upMark(e, feet);   // v33 콤보 = 밟은 횟수
         if (e.hp <= 0) killEnemy(e, true);
         else { dmgNum(e.x, e.y - e.r, Math.round(sd), true); inkBurst(e.x, e.y, e.r * .7, ENEMY[k].col, false); sfx.stomp(p.combo); if (e.elite) { g.hitStop = Math.max(g.hitStop, 4 / 60); g.shake = Math.max(g.shake, 7); } }   // v89 M-29 크기 단계: 보통 밟기는 멈춤 · 흔들림 없음
         if (tLv) {

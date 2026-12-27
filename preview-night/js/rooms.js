@@ -302,7 +302,7 @@ function miniDie(b) {
 }
 function miniWin() {
   const g = game, r = g.room, p = g.p; g.whiteout = .6; g.shake = 18; sfx.bigBoom(); sfx.reward(); vibrate(80);
-  g.boss = null; g.minis = null; g.ebul = []; g.fx = g.fx.filter(f => !f.wave); for (const e of g.enemies) if (e.alive) killEnemy(e, false);
+  g.boss = null; g.minis = null; g.ebul = []; g.fx = g.fx.filter(f => !f.wave && !f.back); for (const e of g.enemies) if (e.alive) killEnemy(e, false);
   // 섬광이 걷힌 뒤 회복한다. 회복 전에는 문이 잠겨 있어 놓칠 일이 없다
   if (g.midStage) {
     g.bossDone = true; g.portal = { x: WORLD_W / 2, y: g.floorRow * TILE - 34, r: 34, k: 1 };

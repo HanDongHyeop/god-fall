@@ -144,7 +144,7 @@ function fallTick(dt) {
   const end = F.zones[F.zones.length - 1];
   if (end === Z && row > Z.r1 - FALL.ahead) { if (fallReady(fallOrder(F.seed, Z.z + 1))) fallAddZone(); else fallMore(); }
   // 쉬는 칸에 들어서면 선물: 막대를 채웠을 때만 카드 한 장. 못 채우면 창 없이 막대가 붉게 알린다(흐름서 M-36)
-  if (!Z.carded && row >= Z.r1 - FALL.calm + 1) { Z.carded = true; if (g.huntFull) { g.runLv++; modeCard('구역의 선물', `${Z.z + 1}구역 끝! 능력을 고르고 더 깊이 내려가세요`, FALL.gift.boost); return; } F.missT = g.t; popup(p.x, p.y - 58, '막대를 못 채워 선물이 없어요', '#ffb3a6', true, null, 58); sfx.empty(); }
+  if (!Z.carded && row >= Z.r1 - FALL.calm + 1) { Z.carded = true; if (g.huntFull) { g.runLv++; g.hudXp = 1; if (F.fullT !== undefined) F.fullT = Math.min(F.fullT, g.t - .76);   /* v99 채우자마자 창이 뜨면 막대가 초록 · 덜 찬 채로 얼어 있던 것 */ modeCard('구역의 선물', `${Z.z + 1}구역 끝! 능력을 고르고 더 깊이 내려가세요`, FALL.gift.boost); return; } F.missT = g.t; popup(p.x, p.y - 58, '막대를 못 채워 선물이 없어요', '#ffb3a6', true, null, 58); sfx.empty(); }
   if (row >= Z.r1) fallEnter(F.zones[Z.z + 1]);
   // 지나온 것 치우기
   const top = g.cam - 700; if ((F.sweep = (F.sweep || 0) + dt) > 1) { F.sweep = 0; for (const k of ['enemies', 'jars', 'decor']) g[k] = g[k].filter(o => o.y > top); g.decals = g.decals.filter(d => d.blobs[0][1] > top); }

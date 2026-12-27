@@ -83,10 +83,10 @@ function hitBoss(dmg, crit, x, y, raw) {
 function bossDie() {
   const g = game, b = g.boss;
   if (g.mode === 'seal' && g.seal) { g.seal.dmg += b.maxHp; b.hp = b.maxHp; g.whiteout = .25; popup(b.x, b.y - b.h - 20, '봉인이 다시 조여든다', '#ffd28a', true); return; }   // v42 봉인전: 보스는 쓰러지지 않고 체력이 다시 찬다(준 피해는 계속 센다)
-  g.bossDone = true; b.hp = 0; b.rest = 0; b.landed = false; b.hidden = false; b.alpha = 1; g.darkT = 0; g.haz = []; b.state = 'dead'; b.t = 0; g.state = 'bossdead'; g.timeScale = .28; g.bosses++; input.clearAll(); g.ebul = []; for (const e of g.enemies) if (e.alive) killEnemy(e, false);
+  g.bossDone = true; b.hp = 0; b.rest = 0; b.landed = false; b.hidden = false; b.alpha = 1; g.darkT = 0; g.haz = []; g.fx = g.fx.filter(f => !f.back);   /* v99 끊긴 공격의 예고 띠는 지운다 */ b.state = 'dead'; b.t = 0; g.state = 'bossdead'; g.timeScale = .28; g.bosses++; input.clearAll(); g.ebul = []; for (const e of g.enemies) if (e.alive) killEnemy(e, false);
   sfx.roar(); g.whiteout = .6; g.shake = 18; vibrate(120);
 }
-function bossWarn(b, x0, x1, y0, y1, life, up) { if (has('kronos')) life /= .6;   /* v98 크로노스 카드는 보스 시계만 0.6배로 늦춘다 → 띠가 먼저 꺼져 띠 없이 맞던 것 */ b.path = { x0, x1, y0, y1 }; game.fx.push({ type: 'warn', x0, x1, y0, y1, x: 0, y: 0, t: 0, life, up, back: true }); }
+function bossWarn(b, x0, x1, y0, y1, life, up) {   /* v99 크로노스(보스 시계 0.6배)는 engine.js fxUpdate가 띠의 시계를 같이 늦춘다 */ b.path = { x0, x1, y0, y1 }; game.fx.push({ type: 'warn', x0, x1, y0, y1, x: 0, y: 0, t: 0, life, up, back: true }); }
 function bossSet(st) { const b = game.boss; if (!b || b.state === 'dead') return;   // v75 쓰러진 보스는 다른 상태로 못 돌아간다: 머리 밟기 · 들이받기로 마지막 한 방을 치면 bossTick 안에서 죽고, 같은 틱 끝의 기본 bossSet('idle')이 'dead'를 덮어써 처치 연출 · 포탈이 영영 안 나와 판이 멈췄다(시뮬레이터 챕터 3 보통 seed 7002 30분 정체로 발견, stuck_probe.py · qa_v75_bossdead)
     // v36: 중간 보스가 공격 중에 죽어 game.boss가 비는 드문 순간(qa_v16에서 한 번 멈춤)
   if (st === 'idle' && b.pendRage) { st = 'rage'; b.pendRage = false; }
@@ -161,8 +161,9 @@ function bossTick(dt) {
         hitBoss(Math.round(sd), false, p.x, p.y - p.h / 2, true);
       }
       if (p.vy < 60) p.vy = 60; p.squash = .22; g.kick = -4;
-    } else if (p.inv <= 0 && !(b.rest > 0) && !(STOMP_FIX.on && (b.stompT > 0 || p.stT > 0) && p.vy < 0)) {   /* v93 머리를 밟고 튀어 오르는 동안 아직 겹쳐 있어도 되맞지 않는다 */ refill(p); if (b.mini && b.state === 'fury') { b.bit = 1; if (b.up) { b.open = 0; b.snap = .16; b.bitten = true; } }   /* v98 무는 순간 입을 다문다 */   /* v98 한 번 물기에는 한 번만 다친다 */ hurt(b.x, Math.round(28 * DIFF.dmg(g.wave) * (b.state === 'fury' ? b.mini ? FURY.mini.dmg[chapterOf(g.wave)] || 1.5 : FURY.dmg : 1))); if (g.state === 'dying') return; }   // v91 내려앉아 쉬는 보스에는 부딪혀도 안 다친다
+    } else if (p.inv <= 0 && !(b.rest > 0) && !(STOMP_FIX.on && (b.stompT > 0 || p.stT > 0) && p.vy < 0)) {   /* v93 머리를 밟고 튀어 오르는 동안 아직 겹쳐 있어도 되맞지 않는다 */ refill(p); if (b.mini && b.state === 'fury') { b.bit = 1; if (b.up) { b.open = 0; b.snap = .16; b.bitten = true; } }   /* v98 무는 순간 입을 다문다 */   /* v98 한 번 물기에는 한 번만 다친다 */ const hn = g.hurtN || 0; hurt(b.x, Math.round(28 * DIFF.dmg(g.wave) * (b.state === 'fury' ? b.mini ? FURY.mini.dmg[chapterOf(g.wave)] || 1.5 : FURY.dmg : 1))); if (g.state === 'dying') return; if (b.mini && b.state === 'fury' && (g.hurtN || 0) === hn && !g.tut) { b.bit = 0; b.dodged = true; }   /* v99 흘림 · 올리브 관으로 안 다쳤으면 물지 못한 것(오래 지친다). dodged = 이 공격에는 다시 안 닿음 */ }   // v91 내려앉아 쉬는 보스에는 부딪혀도 안 다친다
   }
+  if (b.mini && !b.alive) return;   // v99 방금 밟아 · 들이받아 쓰러뜨린 중간 보스는 여기서 끝(착지까지 이어져 새 충격파를 내던 것)
   const s = b.state;
   if (b.def.float) floatWatch(b, dt);
   if (s === 'idle' && floatRest(b, dt)) return;
@@ -454,7 +455,7 @@ function bossTick(dt) {
   bossSet('idle');
 }
 /* v98 흐름서 M-43 중간 보스의 한 번짜리(보스 '이어치기'의 작은 판): 작은 심연의 입 = 땅에서 한 번 물어 올랐다가 그 자리로 떨어짐, 작은 망자의 종 = 하늘에서 한 번 내려찍음 → 짧게 지친다. 예고 띠 · 지침 표시는 보스와 같은 그림, 크기는 몸 폭만큼(보스의 절반) */
-function miniMiss(b) { const p = game.p; if (!b.bit) popup(p.x, p.y - 40, '피했다!', '#ffe27a', true, null, 54); }   // 헛문 그 순간 · 헛찍은 그 순간에 바로 알린다
+function miniMiss(b) { const p = game.p; if (!b.bit) { popup(p.x, p.y - 40, '피했다!', '#ffe27a', true, null, 54); if (DMG_LOOK) game.popups[game.popups.length - 1].look = 'm'; } }   // 헛문 그 순간 · 헛찍은 그 순간에 바로 알린다
 function miniFuryTick(b, dt, hh) {
   const g = game, p = g.p, M = FURY.mini, bite = b.def.fury === 'bite', half = b.w * .42, floorY = b.floorY, off = 8;
   const over = () => Math.abs(p.x - b.x) < half + p.w / 2 + 4, shove = () => { if (over()) moveX(p, (p.x < b.x && b.x - half - p.w > TILE || b.x + half + p.w > WORLD_W - TILE ? -1 : 1) * (bite ? 260 : 460) * dt); };
@@ -485,10 +486,10 @@ function miniFuryTick(b, dt, hh) {
       if (bite) { sfx.boom(); puff(b.x, floorY - 3, 5, 16, 9); } else { sfx.boom(); shockwave(b.x, floorY, b, .25, .55); }
     }
   } else {
-    if (b.miss && b.t > .4) b.landed = true;
+    if (b.miss && b.t > .4 && b.told) b.landed = true;   // v99 종은 충격파가 나를 지나간 뒤에('피했다!'와 같이) — 오는 중에 '지금 밟아'가 켜지던 것
     if (b.miss && !b.told) {   // 종: 충격파까지 피해야 '피했다!'. 충격파에 맞았으면 맞은 것으로 친다(금방 일어남)
       if ((g.hurtN || 0) > b.hn0) { b.told = true; b.miss = b.landed = false; b.rest = Math.min(b.rest, Math.max(.25, M.restHit - b.t)); }
-      else if (!g.fx.some(f => f.wave && f.t < f.life && (p.x - f.x) * f.vx > 0)) { b.told = true; miniMiss(b); }
+      else if (!g.fx.some(f => f.wave && f.t < f.life && (f.wait > 0 || (p.x - f.x) * Math.sign(f.vx) > -20))) { b.told = true; miniMiss(b); }
     }
     const on = over() && p.y + p.h / 2 > floorY - 14; if (on && b.t < .5) shove();   // 물려서 제자리에 떨어진 사람은 몸 밖으로 밀어낸다(겹쳐 서 있다가 또 맞던 것)
     b.rest -= dt; b.y = floorY; b.open = b.miss ? 1 : 0; const sh = b.rest < .3 ? Math.sin(b.t * 60) * .05 : 0;

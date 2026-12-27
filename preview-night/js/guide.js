@@ -53,7 +53,8 @@ const Guide = (() => {
     }
   }
   function open(o, mode) {
-    cur = Object.assign({ mode }, o); lockUntil = performance.now() + (mode === 'card' ? (o.lock || 800) : 250);   // 설명 카드는 0.8초 동안 넘어가지 않는다(버튼을 연타하던 손에 읽기도 전에 넘어가지 않게) armed = false;
+    cur = Object.assign({ mode }, o); lockUntil = performance.now() + (mode === 'card' ? (o.lock || 800) : 250);   // 설명 카드는 0.8초 동안 넘어가지 않는다(버튼을 연타하던 손에 읽기도 전에 넘어가지 않게)
+    armed = false;   // v99 위 주석에 같이 먹혀 안 돌던 줄: 앞 카드에서 누른 채 남은 표시로 새 카드가 바로 넘어가지 않게
     ptx.innerHTML = o.text || ''; q('.g-name').textContent = o.name || '헤르메스';
     more.style.display = mode === 'card' ? '' : 'none';
     root.className = 'on ' + mode + (o.dim === false ? ' nodim' : '');

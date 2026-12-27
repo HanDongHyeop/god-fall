@@ -629,8 +629,9 @@ function refill(p) { p.ammo = p.maxAmmo; p.gauge = 100; p.jumps = 0; p.glide = 3
 /* ───── 1프레임(1/60초) 갱신 ───── */
 function fxUpdate(dt) {
   const g = game;
+  const bossK = g.hitStop > 0 ? 0 : g.timeScale * (g.slowT > 0 ? .35 : 1) * (has('kronos') ? .6 : 1);   // v99 보스 예고 띠(back)는 보스와 같은 시계로: 타격 멈춤 · 느려짐 동안 띠만 먼저 꺼지던 것
   for (const f of g.fx) {
-    f.t += dt;
+    f.t += f.back ? dt * bossK : dt;
     if (f.type === 'spr' || f.type === 'bit' || f.type === 'puff') {
       f.x += f.vx * dt; f.y += f.vy * dt; if (f.g) f.vy += f.g * dt; const dr = Math.exp(-(f.drag || 3) * dt); f.vx *= dr; if (f.flutter) { f.x += Math.sin(f.t * 8 + f.ph) * f.flutter * dt; f.vy *= dr; } if (f.vr) f.rot += f.vr * dt;
     } else if (f.type === 'dot' || f.type === 'chunk') { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += (f.type === 'chunk' ? 950 : (f.g || 200)) * dt; if (f.vr) f.rot += f.vr * dt; f.vx *= Math.exp(-1.6 * dt); }
@@ -716,8 +717,9 @@ function drawFx() {
     const k = m.t, fs = (m.big === 3 ? 26 : m.big === 2 ? 21 : m.big ? 17 : 12) * s;   // v78 big 2 = 보스 처치 '+받은 양'
     ctx.font = `${fs}px ${FONT}`; ctx.lineJoin = 'round'; ctx.lineWidth = (m.big >= 2 ? 4.5 : 3) * s; ctx.strokeStyle = 'rgba(10,14,28,.9)';
     if (m.follow && game.p) { m.x = game.p.x; m.y = game.p.y - m.follow; }   // v79e 재검토: '+받은 양' · 카드 이름이 카메라를 따라 쓸려 올라가 체력 막대 뒤로 숨던 것
-    const x = clamp(wx(m.x), 80 * s, view.W - 80 * s), y = Math.max(wy(m.y) - k * 28 * s, (m.big >= 2 ? 78 : 64) * s);
+    const hw = Math.max(80 * s, ctx.measureText(m.text).width / 2 + 10 * s), x = clamp(wx(m.x), Math.min(hw, view.W / 2), Math.max(view.W - hw, view.W / 2)), y = Math.max(wy(m.y) - k * 28 * s, (m.big >= 2 ? 78 : 64) * s);
     ctx.globalAlpha = k > .7 ? (1 - k) / .3 : 1;
+    if (m.look) { ctx.globalAlpha = 1; continue; }   // v99 시안: render.js 피해 숫자 뒤에(맨 위에) 그린다
     const im = m.icon && IMG[m.icon];
     if (im && im.complete && im.naturalWidth) {   // v79 F09 흐름서 M-04 ⑥: 글 높이만큼의 그림을 글 왼쪽에 — 그림 + 글을 한 덩어리로 가운데
       const ih = fs * 1.15, iw = ih * im.naturalWidth / im.naturalHeight, tw = ctx.measureText(m.text).width, gap = fs * .15, x0 = x - (iw + gap + tw) / 2;

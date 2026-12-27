@@ -522,8 +522,22 @@ function drawFx2() {
     ctx.font = `${fs}px ${FONT}`; ctx.lineWidth = 3.2 * s; ctx.strokeStyle = '#1a0a1e';
     const x = clamp(wx(m.x + m.vx * m.t), 30 * s, view.W - 30 * s), y = wy(m.y) - (1 - Math.pow(1 - k, 2)) * 26 * s;
     ctx.globalAlpha = k > .7 ? (1 - k) / .3 : 1;
+    if (m.look) { dmgLook(m, clamp(x + m.sx * s, 30 * s, view.W - 30 * s), y, pop); ctx.globalAlpha = 1; continue; }
     ctx.strokeText(m.text, x, y); ctx.fillStyle = m.col; ctx.fillText(m.text, x, y); ctx.globalAlpha = 1;
   }
+  if (DMG_LOOK) for (const m of g.popups) {   // v99 시안: '내가 맞음 · 피했다!'는 몬스터 숫자보다 위에
+    if (!m.look || m.dmg) continue;
+    if (m.follow && g.p) { m.x = g.p.x; m.y = g.p.y - m.follow; }
+    ctx.globalAlpha = m.t > .7 ? Math.max(0, (1 - m.t) / .3) : 1; dmgLook(m, clamp(wx(m.x), 80 * s, view.W - 80 * s), Math.max(wy(m.y) - m.t * 28 * s, 64 * s) - DMG_LOOK.up * s, 1 + .5 * Math.max(0, 1 - m.t / .13)); ctx.globalAlpha = 1;
+  }
+}
+
+/* v99 시안 숫자(data.js DMG_LOOK, ?dmg=a|b|c): 겉테 → 테 → 글자 순서로 두세 겹. 한 겹 테보다 밝은 배경 · 어두운 몸 모두에서 갈라진다 */
+function dmgLook(m, x, y, pop) {
+  const s = view.s, [fs, col, ink, lw, rim, rw] = DMG_LOOK[m.look];
+  ctx.font = `${fs * s * pop}px ${FONT}`; ctx.lineJoin = 'round';
+  if (rim) { ctx.lineWidth = (lw + rw * 2) * s; ctx.strokeStyle = rim; ctx.strokeText(m.text, x, y); }
+  ctx.lineWidth = lw * s; ctx.strokeStyle = ink; ctx.strokeText(m.text, x, y); ctx.fillStyle = col; ctx.fillText(m.text, x, y);
 }
 
 /* ───── HUD: 궁수의 전설 2처럼 위쪽 띠에 모은다 ───── */
