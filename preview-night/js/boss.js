@@ -92,7 +92,7 @@ function hitBoss(dmg, crit, x, y, raw) {
   const g = game, b = g.boss; if (!b || !b.alive || b.state === 'intro' || b.state === 'dead') return;
   const d = raw ? dmg : Math.round(dmg * (1 + (g.st.bossPct || 0) + ((b.markU || 0) > g.t ? g.st.mark || 0 : 0)) * (b.open > .5 ? 1.25 : 1));   // v36 헤라 표식은 보스에도   // raw = 밟기(고정 피해, 보스 피해 보너스·입 벌림 배율 없음)
   b.hp -= d; b.flash = .06; b.pop = 1; b.hitC = (b.hitC || 0) + 1;
-  dmgNum(x, y - 6, d, crit || b.open > .5);
+  dmgNum(x, y - 6, d, !!(crit || b.open > .5), b);
   g.fx.push({ type: 'hit', x, y, r: crit ? 20 : 14, t: 0, life: .1, rot: Math.random() * 3 });   // v89 M-29 크기 단계: 보스 타격 = 큰 타격
   chunks(x, y, 3, [b.def.col[0], b.def.col[1]], 200, 3.4);
   g.shake = Math.max(g.shake, crit ? 3.5 : 2); g.hitStop = Math.max(g.hitStop, 1 / 60); sfx.hit(); if (b.hitC % 3 === 0) sfx.bossHit();
@@ -430,7 +430,7 @@ function bossTick(dt) {
           const tx = clamp(p.x + (i - (n - 1) / 2) * 70 + (Math.random() - .5) * 24, TILE + 16, WORLD_W - TILE - 16), c = Math.floor(tx / TILE);
           let ty = floorY; for (let r = Math.max(0, Math.floor((p.y - 10) / TILE)); r <= g.floorRow; r++) { const t = lvl.at(c, r); if (t && t !== SPIKE) { ty = r * TILE; break; } }
           g.ebul.push({ x: x0, y: y0, vx: (tx - x0) / T_, vy: (ty - 4 - y0) / T_ - .5 * G * T_, g: G, r: 8, dmg: Math.round(20 * DIFF.dmg(g.wave)), t: 0, col: '#c8e060', pool: 'poison', poolW: b.mini ? 52 : 70, poolT: b.phase === 2 ? 4 : 3 });
-          g.fx.push({ type: 'mark', x: tx, y: ty - 8, r: 22, col: '#c8e060', t: 0, life: T_ });
+          g.fx.push({ type: 'mark', x: tx, y: ty - 8, r: 22, col: '#ff5068', t: 0, life: T_ });
         }
         b.sy = .84; b.sx = 1.14; sfx.spit();
       }
@@ -444,7 +444,7 @@ function bossTick(dt) {
       if (b.t > .3) {
         b.hidden = true; b.step = 1; b.t = 0; const side = p.x < WORLD_W / 2 ? 1 : -1;
         b.dest = { x: clamp(p.x + side * (b.w * .5 + 40), TILE + b.w * .42, WORLD_W - TILE - b.w * .42), y: b.mini ? floorY : clamp(p.y + hh * .55, topY + hh, floorY) };
-        g.fx.push({ type: 'mark', x: b.dest.x, y: b.dest.y - hh * .5, r: b.w * .4, col: b.def.col[2], t: 0, life: .75 / speedK }); sfx.rumble();
+        g.fx.push({ type: 'mark', x: b.dest.x, y: b.dest.y - hh * .5, r: b.w * .4, col: '#ff5068', t: 0, life: .75 / speedK }); sfx.rumble();
       }
     } else if (b.step === 1) {
       if (b.t > .75 / speedK) {

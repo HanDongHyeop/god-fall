@@ -70,7 +70,7 @@ function startBlink(e) {
   const g = game, p = g.p, side = Math.random() < .5 ? -1 : 1;
   e.blinkT = e.elite ? .45 : .6; e.hidden = true;
   e.dest = { x: clamp(p.x + side * (70 + Math.random() * 40), TILE + 20, WORLD_W - TILE - 20), y: p.y + 60 + Math.random() * 50 };
-  g.fx.push({ type: 'mark', x: e.dest.x, y: e.dest.y, r: e.r + 10, col: skCol(e), t: 0, life: e.blinkT });
+  g.fx.push({ type: 'mark', x: e.dest.x, y: e.dest.y, r: e.r + 10, col: '#ff5068', t: 0, life: e.blinkT });
   puff(e.x, e.y, 3, 10, 6);
 }
 function endBlink(e) {

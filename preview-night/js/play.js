@@ -411,17 +411,18 @@ function healBy(n, overflow = false) {
 }
 
 /* ───── 타격감: 다운웰의 흰 섬광 + 참고 영상의 흰 원 → 잉크 원 ───── */
-function dmgNum(x, y, n, crit) {
+function dmgNum(x, y, n, crit, who) {
+  if (who && DMG_LOOK && !/[?&]dmgsum=0/.test(location.search)) for (const m of game.popups) if (m.who === who && m.crit === crit && m.t < .2 && game.t - m.t0 < .45) { m.sum += n; m.text = String(m.sum); m.t = Math.min(m.t, .03); return; }   // v107 같은 괴물을 잇달아 때린 숫자는 하나로 합쳐 커진다(예전엔 2 · 7 · 2 · 12가 겹쳐 못 읽음). 0.45초마다 새 숫자
   let up = 0, wide = 0;
   if (DMG_LOOK && DMG_LOOK.stack) { let k = 0; for (const m of game.popups) if (m.look && Math.abs(m.x - x) < 42 && Math.abs(m.y - y) < 60) { if (m.dmg) k += m.t < .35 ? 1 : 0; else if (m.t < .7) wide = x < m.x ? -2.4 : 2.4; } up = Math.floor(k / 2) * DMG_LOOK.stack; }   // v99 시안 c: 이어지면 위로 쌓고, '내가 맞음 · 피했다!' 옆이면 더 비켜 뜬다
-  game.popups.push({ x: x + (Math.random() - .5) * 14, y: y - up, text: String(n), col: crit ? '#ffe05a' : '#fff', t: 0, dmg: true, crit, vx: (Math.random() - .5) * 40, ...(DMG_LOOK && { look: crit ? 'c' : 'n', sx: DMG_LOOK.side * (wide || (game.dmgSide = -(game.dmgSide || 1))) }) });
+  game.popups.push({ x: x + (Math.random() - .5) * 14, y: y - up, text: String(n), col: crit ? '#ffe05a' : '#fff', t: 0, dmg: true, crit, who, sum: n, t0: game.t, vx: (Math.random() - .5) * 40, ...(DMG_LOOK && { look: crit ? 'c' : 'n', sx: DMG_LOOK.side * (wide || (game.dmgSide = -(game.dmgSide || 1))) }) });
   if (game.popups.length > 40) game.popups.shift();
 }
 function hitEnemy(e, dmg, crit, fromX, fromY) {
   const st = game.st, tt = game.t;   // v36: 공작의 눈 표식(헤라) · 돌이 된 적(아테나)은 더 아프다
   if ((e.markU || 0) > tt || ((e.stoneU || 0) > tt && st.stoneDmg)) dmg = Math.round(dmg * (1 + ((e.markU || 0) > tt ? st.mark : 0) + ((e.stoneU || 0) > tt ? st.stoneDmg || 0 : 0)));
   e.hp -= dmg; e.flash = .075; e.pop = 1; e.hbT = 1.2; if (!e.still && e.baseY !== undefined) e.baseY += 2; else e.y += e.kind === 'mound' || e.kind === 'tick' || e.kind === 'spit' ? 0 : 2;
-  dmgNum(e.x, e.y - e.r - 2, dmg, crit);
+  dmgNum(e.x, e.y - e.r - 2, dmg, !!crit, e);
   game.fx.push({ type: 'hit', x: fromX, y: fromY, r: crit || e.elite ? 15 : 9, t: 0, life: .1, rot: Math.random() * 3 });
   if (e.hp <= 0) killEnemy(e, false);
   else { sfx.hit(); if (crit || e.elite) { game.hitStop = Math.max(game.hitStop, 2 / 60); game.shake = Math.max(game.shake, 3); } }   // v89 M-29 크기 단계: 보통 탄은 멈춤 · 흔들림 없음(탄이 많을 때 조잡해지지 않게), 치명 · 정예만
@@ -471,11 +472,11 @@ function killEnemy(e, byStomp) {
 function foeHpSum() { const g = game; let n = 0; for (const e of g.enemies) if (e.alive) n += Math.max(0, e.hp); if (g.minis) for (const m of g.minis) if (m.alive) n += Math.max(0, m.hp); if (g.boss && g.boss.alive) n += Math.max(0, g.boss.hp); if (g.eel) n += Math.max(0, g.eel.hp); return n; }
 function explode(x, y, r, opt = {}) {
   const g = game;
-  g.fx.push({ type: 'burst', x, y, r, t: 0, life: .16, ink: opt.ink || '#ff8a3a', fire: 1 });
+  if (!opt.hollow || CUE_OLD) g.fx.push({ type: 'burst', x, y, r, t: 0, life: .16, ink: opt.ink || '#ff8a3a', fire: 1 });
   g.fx.push({ type: 'ring', x, y, r: r * 1.4, col: 'rgba(255,240,200,.95)', t: 0, life: .22 });
   chunks(x, y, 10, opt.cols || ['#ffd27a', '#ff8a3a', '#ffffff'], 280);
   g.shake = Math.max(g.shake, Math.min(10, r * .14) * (r < 80 ? .4 : 1)); if (r >= 150) sfx.boom(); else sfx.pop(r);   // v38.1 헤파이스토스 · 디오니소스는 탄마다 터진다 → 큰 폭발음이 매번 겹쳐 크고 날카로웠다
-  g.fx.push({ type: 'hit', x, y, r: clamp(r * .42, 16, 64), t: 0, life: .12, rot: Math.random() * 3 });   // v89 M-29 터지는 그 프레임에 밝은 섬광 한 겹
+  if (!opt.hollow || CUE_OLD) g.fx.push({ type: 'hit', x, y, r: clamp(r * .42, 16, 64), t: 0, life: .12, rot: Math.random() * 3 });   // v89 M-29 터지는 그 프레임에 밝은 섬광 한 겹
   const dmg = opt.dmg !== undefined ? opt.dmg : Math.round(atkNow() * 1.2);
   if (g.minis) for (const m of g.minis) if (m.alive && Math.abs(m.x - x) < r + m.w * .4 && y > m.y - m.h && y < m.y + 12) { g.boss = m; hitBoss(Math.round(dmg * .6), false, x, y); }
   for (const e of g.enemies) if (e.alive && Math.hypot(e.x - x, e.y - y) < r + e.r) hitEnemy(e, dmg, false, e.x, e.y);
@@ -1017,7 +1018,7 @@ function updateEnemies(dt, jumpHeld) {
         else { dmgNum(e.x, e.y - e.r - 14, Math.round(sd), true); if (DMG_LOOK) { const m = game.popups[game.popups.length - 1]; m.sx *= 1.6; } e.sqU = g.t + .14; inkBurst(e.x, e.y, e.r * .7, ENEMY[k].col, false); sfx.stomp(p.combo); if (e.elite) { g.hitStop = Math.max(g.hitStop, 4 / 60); g.shake = Math.max(g.shake, 7); } }   // v89 M-29 크기 단계: 보통 밟기는 멈춤 · 흔들림 없음
         if (tLv) {
           const before = tLv >= 3 ? foeHpSum() : 0;
-          explode(e.x, e.y + 20, 84, { tiles: false, dmg: Math.round(atkNow() * 1.5 * famMul('stomp')), ink: tLv >= 3 ? '#8a1a2a' : tLv >= 2 ? '#4a2a6a' : '#8a5a2a', cols: tLv >= 3 ? ['#ff6c7b', '#ffd27a', '#ffffff'] : tLv >= 2 ? ['#c88aff', '#ffd27a', '#ffffff'] : ['#ffd27a', '#c08040', '#ffffff'] });
+          explode(e.x, e.y + 20, 84, { hollow: true, /* v108 밟을 때마다 터지는 충격파는 고리만(가운데 흰 덩어리가 괴물 · 숫자를 덮던 것) */ tiles: false, dmg: Math.round(atkNow() * 1.5 * famMul('stomp')), ink: tLv >= 3 ? '#8a1a2a' : tLv >= 2 ? '#4a2a6a' : '#8a5a2a', cols: tLv >= 3 ? ['#ff6c7b', '#ffd27a', '#ffffff'] : tLv >= 2 ? ['#c88aff', '#ffd27a', '#ffffff'] : ['#ffd27a', '#c08040', '#ffffff'] });
           if (tLv >= 3) {   // 흡혈: 밟기 + 충격파로 실제 깎은 체력의 20%
             const dealt = Math.min(sd, hp0) + Math.max(0, before - foeHpSum()), n = Math.max(1, Math.round(dealt * .2));
             healBy(n); popup(p.x, p.y - 40, '+' + n, '#ff8aa0');

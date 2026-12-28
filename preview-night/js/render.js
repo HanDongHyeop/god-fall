@@ -379,7 +379,8 @@ function heroFrame(p) {
 function drawHero() {
   const g = game, p = g.p; if (!p) return;
   const s = view.s, M = HERO_META[p.god], name = heroFrame(p), im = IMG[`h_${p.god}_${name}`], wim = IMG[`h_${p.god}_${name}_w`], fr = M.frames[name] || M.frames.idle, k = s / PX;
-  drawAuraBack();   // v33 신성 폭주 아우라(몸 뒤 불꽃)
+  drawAuraBack();   // v33 신성 폭주 아우라(몸 뒤 불꽃) · v108 많은 동료는 주인공 뒤에
+  if (petMany() && g.state !== 'dying') drawPets();
   ctx.save();
   ctx.translate(wx(p.x), wy(p.y + p.h / 2));
   const cy = -24 * s; ctx.translate(0, cy);
@@ -409,13 +410,13 @@ function drawHero() {
     }
   }
   if (g.zone === 'water' && !g.room) drawBreathGauge();
-  drawPets();   // v39 동료 신수(올빼미 포함, pets.js)
+  if (!petMany()) drawPets();   // v39 동료 신수(올빼미 포함, pets.js)
   drawAuraFront();   // v33 신성 폭주 아우라(몸 앞 불씨·테두리). 예전의 금빛 원 하나는 없앴다
 }
 /* v89 남은 전투 이펙트 = 그린 그림(assets/ui/fx2, 굽기 = _기획/GOD FALL/출시점검/탄룰렛_그림_2026-12-22/cut2.py).
    fxa = 128px 칸 4개(타격 별 3장 + 파도) · bolt = 낙뢰 한 줄기(위 → 아래 끝) · pillar = 48px 폭 빛기둥 6색 · ebul = 64px 칸 8개(적 탄 7색 + 고드름).
    색은 예전 색에 가장 가까운 색상 벌을 고른다(끝 칸 = 흰). 코드는 자리 · 크기 · 투명도 · 장 넘기기만. 그림을 못 받았으면 false → 아래 옛 도형 */
-['fxa', 'bolt', 'pillar', 'ebul'].forEach(n => loadImg('fx2_' + n, `assets/ui/fx2/${n}.webp`, true));
+['fxa', 'bolt', 'pillar', 'ebul'].forEach(n => loadImg('fx2_' + n, `assets/ui/fx2/${n === 'ebul' && !/[?&]ebul=old/.test(location.search) ? 'ebul_r' : n}.webp`, true));   // v107 적 탄 = 붉은 껍질(위험) + 능력 색 속. ?ebul=old = 예전
 const PILLAR_HUE = [45, 130, 195, 270, 14, -1], EBUL_HUE = [8, 28, 340, 70, 198, 273, -1], _artHue = new Map();
 function hueNear(col, list) {
   const key = col + '|' + list.length; let v = _artHue.get(key); if (v !== undefined) return v;
@@ -684,7 +685,7 @@ function render(dt) {
   drawWarnBack(); drawCorpse(); drawCueBack();
   if (g.state !== 'dying' && g.state !== 'continue') { if (wob && g.p.onGround) { ctx.save(); ctx.translate(wob, 0); drawHero(); ctx.restore(); } else drawHero(); drawSkillsFront(); } else if (g.state === 'dying' && g.dieS) drawDying();
   if (g.tut && g.tutS && g.tutS.v2) drawTutWorld();
-  drawFx(); drawFx2(); drawCueSoul(); drawCueFront();
+  drawFx(); drawFx2(); drawCueSoul(); drawCueFront(); drawCueStat();
   if (g.mode) drawModeFront();   // v94 씹는 장어 · 빔은 주인공보다 앞 레이어
   if (g.room) drawRoomFront();
   drawDoorPrompt(); drawRestPrompt();

@@ -82,6 +82,15 @@ function drawCueFront() {
     ctx.globalAlpha = 1;
   }
 }
+/* v108 고른 카드로 오른 숫자: 몸 위에서 그림 + 숫자가 앞 값 → 뒤 값으로 굴러 오르고 톡 커진 뒤 사라진다 */
+function drawCueStat() {
+  const g = game, p = g.p, s = view.s; if (!p) return;
+  for (const c of g.cues || []) if (c.type === 'stat') c.list.forEach((q, i) => {
+    const t = c.t - i * .12; if (t < 0) return; const im = IMG[q.img], k = clamp((t - .28) / .34, 0, 1), v = Math.round(q.a + (q.b - q.a) * (1 - Math.pow(1 - k, 2))), pop = t < .12 ? t / .12 * 1.15 : t > .62 && t < .8 ? 1 + .3 * Math.sin(Math.PI * (t - .62) / .18) : 1, out = clamp((c.life - c.t) / .22, 0, 1), fs = 21 * s * pop, H = 26 * s * pop, tx = v + q.u;
+    ctx.font = `${fs}px ${FONT}`; const w = ctx.measureText(tx).width, W = H + 4 * s + w, X = clamp(wx(p.x) - W / 2, 8 * s, view.W - W - 8 * s), Y = Math.max(wy(p.y - 70) - (c.list.length - 1 - i) * 30 * s, view.safeT + 78 * s + i * 30 * s);
+    ctx.globalAlpha = out; if (ok(im)) ctx.drawImage(im, X, Y - H / 2, H, H * im.naturalHeight / im.naturalWidth); ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineWidth = 5 * s; ctx.strokeStyle = '#3a2408'; ctx.strokeText(tx, X + H + 4 * s, Y); ctx.fillStyle = k >= 1 ? '#ffe27a' : '#ffffff'; ctx.fillText(tx, X + H + 4 * s, Y); ctx.textAlign = 'center'; ctx.globalAlpha = 1;
+  });
+}
 /* HUD 앞: 체력 막대로 나는 하트 */
 function drawCueHud() {
   const g = game, s = view.s, im = IMG.ui_heart; if (!g.cues || !ok(im)) return;

@@ -121,7 +121,7 @@ function eelNear(x, y) {
 function eelHit(dmg, crit, x, y, raw) {
   const g = game, E = g.eel; if (!E || E.dead || E.hp <= 0) return;
   const open = !raw && (E.big ? E.big.f < 6 : E.vis && E.vis.mouth < .4), d = Math.max(1, raw ? Math.round(dmg) : Math.round(dmg * (1 + (g.st.bossPct || 0) + ((E.markU || 0) > g.t ? g.st.mark || 0 : 0)) * (open ? EEL.openK : 1)));
-  E.hp -= d; E.flash = 1; E.hitN = (E.hitN || 0) + 1; dmgNum(x, y - 6, d, crit || raw);
+  E.hp -= d; E.flash = 1; E.hitN = (E.hitN || 0) + 1; dmgNum(x, y - 6, d, !!(crit || raw), E);
   g.fx.push({ type: 'hit', x, y, r: crit ? 18 : 12, t: 0, life: .1, rot: Math.random() * 3 }); if (E.hitN % 2 === 0) chunks(x, y, 2, EEL_COL, 180, 3.2);
   g.shake = Math.max(g.shake, crit ? 3 : 1.6); sfx.hit(); if (E.hitN % 3 === 0) sfx.bossHit();
   if (E.hp <= 0) eelDie();
