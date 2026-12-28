@@ -157,7 +157,7 @@ function drawEnemy(e) {
   let fi = E.rate ? Math.floor(gait * nf) % nf : 0;   // v90 걸음 맞추기: 시간 대신 걸음 바퀴(monGait)
   if (e.kind === 'spit') fi = e.swell ? 1 : 0;
   if (e.kind === 'bat' && e.sleep) fi = 0;
-  const name = E.frames[fi], im = monImg(name), wim = monWhite(name); if (!ok(im)) return;
+  const name = E.frames[fi], im = e.tele > 0 && monCharge(e.kind, name) || monImg(name), wim = monWhite(name); if (!ok(im)) return;
   // 가시로 늘어난 프레임은 그만큼 키워 몸 크기를 맞춘다
   const sc = e.sc || 1, ext = waterMon(name) ? 0 : (MON_EXT[artBiome().id] || {})[name] || 0, h = E.h * sc * s * im.naturalHeight / (im.naturalHeight - ext), w = h * im.naturalWidth / im.naturalHeight, extH = h - E.h * sc * s;
   // 강화 개체의 붉은 기운(몸 뒤), 사라지는 그림자는 흐려진다
@@ -169,6 +169,8 @@ function drawEnemy(e) {
   const step = ground && moving, wob = step ? Math.cos(gait * Math.PI * 4) : ground ? Math.sin(g.t * 3 + (e.ph || 0) * 6) * .5 : Math.sin(gait * Math.PI * 2);
   let sx = 1 + wob * .05 + e.pop * .22, sy = 1 - wob * .05 + e.pop * .22;
   if (e.kind === 'sac' || e.kind === 'shade') { sx = 1 + wob * .07 + e.pop * .2; sy = 1 - wob * .07 + e.pop * .2; }
+  if (e.sqU > g.t) { const q = Math.sin(Math.PI * (e.sqU - g.t) / .14); sy *= 1 - .32 * q; sx *= 1 + .22 * q; }   // v103 밟혔는데 살아남은 괴물은 납작하게 눌렸다 편다
+  if (e.tele > 0 && e.teleMax && !CUE_OLD) { const q = 1 - e.tele / e.teleMax; sy *= 1 - .16 * q; sx *= 1 + .12 * q; }   // v103 쏘기 직전 웅크림 → 쏘는 순간 e.pop으로 튐
   if (e.kind === 'spit' && e.swell) { sx *= 1.08; sy *= .95; }
   // 발밑 그림자: 땅 위 괴물만
   if (ground) { ctx.fillStyle = 'rgba(6,4,14,.42)'; ctx.beginPath(); ctx.ellipse(x, y + e.r * s, w * .44, 3.2 * s, 0, 0, 7); ctx.fill(); }
@@ -196,7 +198,7 @@ function drawEnemy(e) {
   ctx.restore(); ctx.globalAlpha = 1;
   drawMonTele(e, x, y + (ground ? -E.h * sc * s * .45 + e.r * s : 0));
   if ((e.stoneU || 0) > g.t || (e.charmU || 0) > g.t || (e.markU || 0) > g.t) { const cy = y + (ground ? -E.h * sc * s * .45 + e.r * s : 0); drawFoeMarks(e, x, cy, cy - E.h * sc * s * .55); }
-  if ((e.hbT > 0 || e.elite) && e.hp > 0) {
+  if ((e.hbT > 0 || e.elite) && e.hp > 0 && !(e.sqU > g.t - .16)) {   /* v103 숫자가 뜬 동안은 체력 막대를 숨김 */
     const bw = Math.max(22, e.r * 2) * s, bh = 3 * s, bx = x - bw / 2, by = y - (ground ? E.h * sc * .95 - e.r : E.h * sc * .55) * s - 6 * s;
     ctx.globalAlpha = Math.min(1, e.hbT * 3);
     if (inrOk()) inrMonBar(bx - 3 * s, by - 2.6 * s, bw + 6 * s, 8 * s, e.hp / e.maxHp);
@@ -389,9 +391,10 @@ function drawHero() {
   const gy = p.onGround && name !== 'idle' ? M.pivy - fr.bottom : 0, dx = -M.pivx * k, dy = (-M.pivy + gy) * k, dw = M.cw * k, dh = M.ch * k;
   if (ok(im)) ctx.drawImage(im, dx, dy, dw, dh);
   // 맞은 순간은 온몸이 하얗게, 무적 시간에는 하양이 깜빡인다
-  const blink = p.inv > 0 && p.hurtT <= 0 && !(p.ghostT > 0) && Math.floor(g.t * 14) % 2 === 0;
+  const blink = p.inv > 0 && g.state !== 'intro' && g.state !== 'bossdead' /* v102 보스 등장 · 처치 장면에서는 안 깜박임(맞을 일이 없는데 3초 내내 하얗게 깜박였음) */ && p.hurtT <= 0 && !(p.ghostT > 0) && Math.floor(g.t * 14) % 2 === 0;
   if ((p.hitFlash > 0 || blink) && ok(wim)) { ctx.globalAlpha = p.hitFlash > 0 ? 1 : .6; ctx.drawImage(wim, dx, dy, dw, dh); ctx.globalAlpha = 1; }
   ctx.restore();
+  if (g.state === 'dying') return;   // v102 쓰러지는 몸만(신수 · 숨 막대는 빼고)
   // v32.1: 탄창은 점프 버튼 테두리에 보인다. 머리 위에는 점프가 2회 이상일 때(날개 신발)만 남은 점프를 작은 점으로 — 뛸 때마다 하나씩 꺼지고 땅에 닿으면 다시 켜진다
   // v35: 공중 점프는 날개 신발 + 탄을 다 썼을 때 한 번 → 점 하나(쓰면 꺼짐, 땅·밟기로 다시 켜짐)
   if (has('wings')) {
@@ -622,7 +625,7 @@ function drawHUD() {
 }
 function drawBanner() {
   const g = game, b = g.banner; if (!b || (g.state !== 'play' && g.state !== 'descend' && !(g.state === 'intro' && g.midStage))) return;   // v77 흐름서 M-04: 중간 보스 이름 띠가 등장(1.6초) 동안 안 그려져 끝에 0.4초만 보이던 것 → 등장 중에도 그린다
-  const s = view.s, W = view.W, y = view.H * (g.fall ? .2 : .26), k = b.t, inA = clamp(k / .22, 0, 1), outA = clamp((b.life - k) / .25, 0, 1), ease = 1 - Math.pow(1 - inA, 3), h = 58 * s;
+  const s = view.s, W = view.W, y = view.H * (b.low || g.state === 'descend' && !CUE_OLD && (b.low = true) ? .6 : g.fall ? .2 : .26), k = b.t,   /* v103 첫 낙하 동안은 이름 띠를 주인공 아래에(떨어지는 몸을 가렸음) */ inA = clamp(k / .22, 0, 1), outA = clamp((b.life - k) / .25, 0, 1), ease = 1 - Math.pow(1 - inA, 3), h = (b.thin ? 48 : 58) * s; if (k < 0) return;   // v103 막대를 못 채우고 내려온 판은 막대가 먼저(0.7초), 띠는 그 뒤에 얇고 짧게
   ctx.globalAlpha = outA;
   if (inrOk()) { const pw = Math.min(W - 8 * s, 440 * s); inrPlate(b.gold ? 'plateG' : b.hard ? 'plateR' : 'plate', W / 2 + (1 - ease) * W, y, pw, h * .96); }   // v91 그린 이름 판(흐름서 M-32)
   else {
@@ -655,7 +658,6 @@ function render(dt) {
   if (g.shake > .05) ctx.translate((Math.random() - .5) * g.shake * view.s * .7, (Math.random() - .5) * g.shake * view.s * .7);
   ctx.translate(0, g.kick * view.s);
   drawDecor();
-  if (!g.minis && g.boss && g.boss.alive !== false) drawBoss();
   // 중간 보스 방은 발판이 전투 공간이라 어두운 막 위에 그린다. 다른 방은 막이 앞쪽이다
   const miniRoom = g.room && g.room.kind === 'mini';
   if (g.room) drawRoomBg();   // v40 방마다 다른 배경 그림(발판 뒤)
@@ -663,9 +665,10 @@ function render(dt) {
   if (readLv() >= 3 && !miniRoom) { ctx.fillStyle = 'rgba(8,6,20,.30)'; ctx.fillRect(-20, -40, view.W + 40, view.H + 80); }   // v68 N08 배경만 한 단계 어둡게(발판 · 괴물은 이 뒤에 그린다)
   if (g.eel) drawEelBack();   // v94 공격하는 장어는 바 뒤(밟을 바가 늘 보이게)
   const wob = g.eel ? g.eel.wob * view.s : 0;   // v94 씹는 동안 탑과 바 위의 주인공이 같이 떨린다
-  drawSkillsBack(); if (wob) { ctx.save(); ctx.translate(wob, 0); drawTiles(); ctx.restore(); } else drawTiles(); if (g.fall) drawSeal(); drawDoors(); drawRest(); drawPortal(); if (!g.minis) drawBossBits();
+  drawSkillsBack(); if (wob) { ctx.save(); ctx.translate(wob, 0); drawTiles(); ctx.restore(); } else drawTiles(); if (g.fall) drawSeal(); drawDoors(); drawRest(); drawPortal();
   if (g.room && !miniRoom) drawRoomBack();
   // 중간 보스는 발판과 어두운 막 앞에 그린다. 바닥 아래만 잘라 땅에서 올라오는 모습은 그대로 둔다
+  if (!g.minis && g.boss && g.boss.alive !== false) { const B = g.boss, fy = B.floorY === undefined ? 1e6 : B.floorY; ctx.save(); ctx.beginPath(); ctx.rect(0, -view.H, view.W, view.H + wy(fy) + (B.y > fy + 4 ? 0 : 6 * view.s)); ctx.clip(); drawBoss(); ctx.restore(); drawBossBits(); }   // v103 채점 '발판이 보스 몸을 가로지른다' → 챕터 보스도 중간 보스처럼 발판 앞에
   if (g.minis) { ctx.save(); ctx.beginPath(); ctx.rect(0, -view.H, view.W, view.H + wy((g.midStage || g.room).floorY)); ctx.clip(); drawMinis(); ctx.restore(); drawBossBits(); }
   for (const j of g.jars) if (j.alive) drawJar(j);
   drawZoneObjs();   // v41 구역 물건
@@ -675,8 +678,9 @@ function render(dt) {
   for (const e of g.enemies) if (e.alive) { artB = e.B || null; drawEnemy(e); } artB = null;
   drawEnemyShots(); drawBullets();
   if (g.eel) drawEelRay();   // v94 빔은 주인공 뒤(맞아도 주인공이 보이게)
-  drawWarnBack(); drawCueBack();
-  if (g.state !== 'dying' && g.state !== 'continue') { if (wob && g.p.onGround) { ctx.save(); ctx.translate(wob, 0); drawHero(); ctx.restore(); } else drawHero(); drawSkillsFront(); }
+  drawWarnBack(); drawCorpse(); drawCueBack();
+  if (g.state !== 'dying' && g.state !== 'continue') { if (wob && g.p.onGround) { ctx.save(); ctx.translate(wob, 0); drawHero(); ctx.restore(); } else drawHero(); drawSkillsFront(); } else if (g.state === 'dying' && g.dieS) drawDying();
+  if (g.tut && g.tutS && g.tutS.v2) drawTutWorld();
   drawFx(); drawFx2(); drawCueSoul(); drawCueFront();
   if (g.mode) drawModeFront();   // v94 씹는 장어 · 빔은 주인공보다 앞 레이어
   if (g.room) drawRoomFront();
@@ -696,6 +700,7 @@ function render(dt) {
   drawCueEdge();
   if (g.eel) drawEelScreen();   // v94 분노 테두리 · 클리어!
   if (g.cine > 0) drawCine();
-  if (g.state !== 'result') { drawHUD(); drawCueHud(); if (g.state !== 'dying' && g.state !== 'continue') drawComboFx(); if (g.state === 'play' || g.state === 'guide') { drawButtons(dt); drawStick(); } drawBanner(); drawHints(); drawDebug(); }
+  const tut2 = g.tut && g.tutS && g.tutS.v2;   // v103 새 튜토리얼은 위쪽 정보(체력 · 판 점 · 재화)를 숨기고 제 화면을 그린다
+  if (g.state !== 'result') { if (!tut2) drawHUD(); drawCueHud(); if (g.state !== 'dying' && g.state !== 'continue') drawComboFx(); if (g.state === 'play' || g.state === 'guide') { if (!tut2) drawButtons(dt); else if (tutLock()) g.tutS.btnT = 0; else if (g.tutS.step >= 1) { const k = Math.min(1, (g.tutS.btnT = (g.tutS.btnT || 0) + 1 / 60) / .3), z = k < .6 ? k / .6 * 1.25 : 1.25 - (k - .6) / .4 * .25; ctx.save(); ctx.translate(ui.btn.x, ui.btn.y); ctx.scale(z, z); ctx.translate(-ui.btn.x, -ui.btn.y); drawButtons(dt); ctx.restore(); } drawStick(); } drawBanner(); drawHints(); if (tut2) drawTutHud(); drawDebug(); }
   if (g.fade > 0) { ctx.fillStyle = `rgba(4,4,12,${g.fade})`; ctx.fillRect(0, 0, view.W, view.H); }
 }

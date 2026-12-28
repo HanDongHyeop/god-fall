@@ -25,6 +25,8 @@ function loadBiomeArt(b) {
 const WATER_MON = ['bat_a', 'bat_b', 'eye_a', 'eye_b', 'sac_a', 'shade_a', 'shade_b', 'leech_a', 'leech_b', 'mound_a', 'mound_b', 'tick_a', 'spit_a', 'spit_b'];   // v65 거머리 자리 = 곰치, 무덤 자리 = 게. v70 진드기 자리 = 바다 소라, 침 뱉기 자리 = 심연 멍게
 for (const n of WATER_MON) { loadImg('m_water_' + n, `assets/mon/water/${n}.png`, true); loadImg('m_water_' + n + '_w', `assets/mon/water/${n}_w.png`, true); }
 const waterMon = (n, w) => { if (game.zone !== 'water' || game.room || !WATER_MON.includes(n)) return null; const v = IMG['m_water_' + n + (w ? '_w' : '')]; return v && ok(v) ? v : null; };
+/* v103 괴물 '기 모음' 얼굴(assets/mon/face/b1~b6 · water/종류.webp, tools/build_mon_charge.py): 공격 직전(e.tele) 하나뿐인 빛나는 부분이 커지고 하얗게 달아오른다(표정은 넣지 않는다: 오너취향 4절). 예전엔 조준 고리만 떠서 '누가 언제 쏘나'가 몸에서 안 읽혔다. */
+const monCharge = (kind, name) => { if (CUE_OLD) return null; const id = waterMon(name) ? 'water' : artBiome() && artBiome().id || 'b1', k = `mc_${id}_${kind}`; if (!IMG[k]) loadImg(k, `assets/mon/face/${id}/${kind}.webp`); return ok(IMG[k]) ? IMG[k] : null; };
 let artB = null;   // v95 끝없는 낙하: 지금 그리는 것(칸 · 괴물 · 장식)의 맵. 비어 있으면 지금 판의 맵
 const artBiome = () => artB || game.biome;
 const monImg = n => { const wv = waterMon(n); if (wv) return wv; const id = artBiome() && artBiome().id, v = id && id !== 'b1' ? IMG[`m_${id}_${n}`] : null; return v && ok(v) ? v : IMG['m_' + n]; };
@@ -394,7 +396,7 @@ function buildWave() {
   g.cam = 0; g.dust = [];
   for (let i = 0; i < 28; i++) g.dust.push({ x: R() * WORLD_W, y: R() * view.worldH, z: .35 + R() * .6, r: .8 + R() * 1.6 });
   const ci = chapterInfo(chapterOf(w)), st = stageOf(w);
-  g.banner = { t: 0, life: 1.9, hard: g.deep, a: g.deep ? `어려움 ${ci.no} · ${ci.B.name}` : `챕터 ${chapterOf(w) + 1} · ${ci.name}`, b: mid ? `${st} / ${STAGES} · 중간 보스` : boss ? `${st} / ${STAGES} · 보스` : rest ? `${st} / ${STAGES} · 휴식 · ${REST_TITLE[restKind]}` : g.fk === 'elite' ? '정예 판 · 끝에 좋은 카드' : FORK.rooms.includes(g.fk) ? `${ROOM_LABEL[g.fk]} 문을 찾으세요` : `${st} / ${STAGES} 판` };
+  g.banner = { t: g.gbar.missT !== undefined ? -.7 : 0, life: CUE_OLD ? 1.9 : 1.25, thin: !CUE_OLD, hard: g.deep, a: g.deep ? `어려움 ${ci.no} · ${ci.B.name}` : `챕터 ${chapterOf(w) + 1} · ${ci.name}`, b: mid ? `${st} / ${STAGES} · 중간 보스` : boss ? `${st} / ${STAGES} · 보스` : rest ? `${st} / ${STAGES} · 휴식 · ${REST_TITLE[restKind]}` : g.fk === 'elite' ? '정예 판 · 끝에 좋은 카드' : FORK.rooms.includes(g.fk) ? `${ROOM_LABEL[g.fk]} 문을 찾으세요` : `${st} / ${STAGES} 판` };
   if (g.fk === 'elite' && !rest) { g.banner.hard = true; g.banner.a = `챕터 ${chapterOf(w) + 1} · ${st} / ${STAGES}판 · 단단한 적`; } else if (FORK.rooms.includes(g.fk)) { g.banner.gold = true; g.banner.a = `챕터 ${chapterOf(w) + 1} · ${st} / ${STAGES}판 · 벽에 문이 있어요`; }   // 채점 '핵심이 9px 작은 줄 · 정예 띠와 방 띠가 같은 모양(1점)' → 큰 줄에 핵심, 정예 = 붉은 띠(어려움 띠 부품) · 방 = 금빛 띠   // v81 N10 흐름서 M-24 ⑤
   waveBgm();
   g.traps = new Map();   // v46 가시 함정 턱 상태(zones.js)
@@ -539,7 +541,8 @@ function hurt(from, dmg0, source = 'monster') {
   g.fx.push({ type: 'ring', x: p.x, y: p.y - 10, r: 64, col: 'rgba(255,90,110,.95)', t: 0, life: .25 });
   g.shake = 14; g.flash = 0; g.vign = 1; g.hitStop = 7 / 60; g.kick = -7; vibrate(45);
   p.vy = Math.min(p.vy, -260); p.vx = (p.x < from ? -1 : 1) * 160;
-  if (!g.tut) popup(p.x, p.y - 30, '-' + dmg, '#ff5068', true); if (DMG_LOOK && !g.tut) g.popups[g.popups.length - 1].look = 'h'; sfx.hurt();
+  if (g.cfx) for (const f of g.cfx) if (f.kind === 'n') f.dead = true, f.t = f.life;   /* v103 채점 '맞은 몸이 숫자에 가린다' → 숫자는 화면 안쪽 옆으로 44px(죽는 한 방은 머리 위로), 콤보 글은 바로 끔 */
+  if (!g.tut) popup(p.x + (p.hp <= 0 ? 0 : p.x < WORLD_W / 2 ? 44 : -44), p.y - (p.hp <= 0 ? 64 : 14), '-' + dmg, '#ff5068', true); if (DMG_LOOK && !g.tut) g.popups[g.popups.length - 1].look = 'h'; sfx.hurt();
   if (st.thorns) for (const e of g.enemies) if (e.alive && Math.hypot(e.x - p.x, e.y - p.y) < 90) hitEnemy(e, Math.round(p.atk), false, e.x, e.y);
   if (p.hp <= 0) {
     if (p.lastStand) { p.lastStand = false; p.hp = 1; if (!cueText(p.x, p.y - 50, '버텼다!', '#ffe27a', true)) { iconCue('ui_heart', undefined, 0, { h: 40 }); g.slowT = .35; g.whiteout = .35; } p.inv = 2; return; }
@@ -549,7 +552,7 @@ function hurt(from, dmg0, source = 'monster') {
 }
 function gameOver() {
   const g = game; g.state = 'dying'; g.overT = 1.0; input.clearAll(); sfx.over(); g.vign = 1; g.timeScale = .3; g.whiteout = .35;
-  chunks(g.p.x, g.p.y, 16, ['#ffffff', '#ff6c7b'], 340, 4);
+  chunks(g.p.x, g.p.y, 16, ['#ffffff', '#ff6c7b'], 340, 4); if (typeof deathStart === 'function') deathStart();
 }
 /* 이어하기: 체력 절반, 탄창 가득, 3초 무적, 주변 적과 적 탄 제거. 호출 전에 비용을 낸다 */
 function revive() {
@@ -696,21 +699,21 @@ function step(dt0) {
   // 카드를 고르는 동안 뒤쪽은 완전히 멈춘다(시계·효과·흔들림 포함)
   if (g.state === 'card') { if (g.bonusWait) bonusWaitTick(dt0); input.update(dt0); return; }
   g.t += dt0;
-  input.update(dt0);
+  input.update(dt0); if (g.tut && g.tutS && g.tutS.v2 && (g.tutS.step < 1 || tutLock())) { input.jumpEdge = false; input.jumpHeld = false; input.keys.j = false; }   // v103 아직 안 나온 단추
   fxUpdate(dt0 * (g.eel && g.eel.dead ? g.timeScale : 1));   // v94 장어 처치: 조각 · 먼지까지 전부 느려진다
   cueClock(dt0);
   if (g.banner) { g.banner.t += dt0; if (g.banner.t > g.banner.life) g.banner = null; }
   g.vign = Math.max(0, g.vign - dt0 * 2.2); g.whiteout = Math.max(0, g.whiteout - dt0 * 2.4);
   g.shake = approachSnap(g.shake, 0, 16, dt0, .05); g.kick = approachSnap(g.kick, 0, 26, dt0, .02);
   if (g.fadeOut) tickFade(dt0);
-  if (g.state === 'dying') { g.overT -= dt0; if (g.overT <= 0) { if (g.mode || !UI.offerContinue()) finishRun(false); return; } }   // v42 도전 모드는 이어하기 없이 바로 결과
+  if (g.state === 'dying') { g.overT -= dt0; if (g.dieS) deathTick(dt0); if (g.overT <= 0) { if (g.mode || !UI.offerContinue()) finishRun(false); return; } }   // v42 도전 모드는 이어하기 없이 바로 결과
   if (!['play', 'descend', 'intro', 'bossdead', 'dying'].includes(g.state)) return;
   g.runT = (g.runT || 0) + dt0;   // v90 챕터 별 ★3 시간
   if (g.state === 'play' && g.hintT > 0) g.hintT -= dt0;
   if (g.hitStop > 0) { g.hitStop -= dt0; return; }
   cueTick(dt0);
   if (g.slowT > 0) g.slowT -= dt0;
-  const dt = dt0 * g.timeScale * (g.slowT > 0 ? .35 : 1);
+  const dt = dt0 * g.timeScale * (g.slowT > 0 ? .35 : 1) * (g.tut && g.tutS && g.tutS.v2 ? g.tutS.scale : 1);   // v103 튜토리얼: 조작을 기다리는 동안 거의 멈춤
   tick(dt);
 }
 function tick(dt) {
@@ -837,7 +840,14 @@ function tick(dt) {
   // 포탈
   const po = g.portal;
   if (g.tut) { if (tutTick(dt)) return; }   // v38 첫 낙하 튜토리얼(tutorial.js): 걸음 진행 · 포탈
-  else if (po && !g.room && g.state === 'play' && Math.hypot(p.x - po.x, p.y - po.y) < po.r * .8) { waveClear(); return; }
+  else if (po && !g.room && g.state === 'play' && (po.suckT !== undefined || po.openT === undefined && Math.hypot(p.x - po.x, p.y - po.y) < po.r * .8)) {
+    // v103 흐름서 M-50: 포탈에 닿으면 0.28초 빨려 들며 작아지고 포탈이 한 번 부푼다 → 다음 판(또는 카드 창). 예전엔 닿은 프레임에 다음 판으로 뚝 끊겼다
+    if (CUE_OLD) { waveClear(); return; }
+    if (po.suckT === undefined) { po.suckT = 0; sfx.door(); vibrate(15); }
+    po.suckT += dt; const k = Math.min(1, po.suckT / .24); p.x += (po.x - p.x) * Math.min(1, dt * 16); p.y += (po.y + p.h * .3 - p.y) * Math.min(1, dt * 16); p.vx = p.vy = 0; p.inv = Math.max(p.inv, .4); p.suck = k; po.k = 1 + .28 * Math.sin(Math.PI * k);
+    if (po.suckT >= .28) { p.suck = 0; po.k = 1; delete po.suckT; waveClear(); }
+    return;
+  }
   else if (g.forks && !g.room && g.state === 'play') {   // v81 N10 갈림 포탈: 들어간 쪽이 다음 판을 정한다. 고르지 않은 포탈은 0.25초에 작아져 사라짐
     const fp = g.forkPick;
     if (fp) {   // 채점(2026-12-17) '들어가는 몸짓 없이 카드 창으로 끊김 · 안 고른 포탈이 카드 창 밑에서 사라짐(1점)' → 0.45초: 캐릭터가 포탈 가운데로 빨려 들며 작아지고 · 고른 포탈은 1.2배로 숨 쉬고 · 안 고른 포탈은 0.25초에 작아져 사라짐 → 그다음 카드 창
@@ -1004,7 +1014,7 @@ function updateEnemies(dt, jumpHeld) {
         e.hp -= sd; e.flash = .09; e.pop = 1; e.hbT = 1.2;
         addCombo(); e.stT = STOMP_FIX.safe; p.stT = STOMP_FIX.near; stN++; if (STOMP_FIX.on) upMark(e, feet);   // v33 콤보 = 밟은 횟수
         if (e.hp <= 0) killEnemy(e, true);
-        else { dmgNum(e.x, e.y - e.r, Math.round(sd), true); inkBurst(e.x, e.y, e.r * .7, ENEMY[k].col, false); sfx.stomp(p.combo); if (e.elite) { g.hitStop = Math.max(g.hitStop, 4 / 60); g.shake = Math.max(g.shake, 7); } }   // v89 M-29 크기 단계: 보통 밟기는 멈춤 · 흔들림 없음
+        else { dmgNum(e.x, e.y - e.r - 14, Math.round(sd), true); if (DMG_LOOK) { const m = game.popups[game.popups.length - 1]; m.sx *= 1.6; } e.sqU = g.t + .14; inkBurst(e.x, e.y, e.r * .7, ENEMY[k].col, false); sfx.stomp(p.combo); if (e.elite) { g.hitStop = Math.max(g.hitStop, 4 / 60); g.shake = Math.max(g.shake, 7); } }   // v89 M-29 크기 단계: 보통 밟기는 멈춤 · 흔들림 없음
         if (tLv) {
           const before = tLv >= 3 ? foeHpSum() : 0;
           explode(e.x, e.y + 20, 84, { tiles: false, dmg: Math.round(atkNow() * 1.5 * famMul('stomp')), ink: tLv >= 3 ? '#8a1a2a' : tLv >= 2 ? '#4a2a6a' : '#8a5a2a', cols: tLv >= 3 ? ['#ff6c7b', '#ffd27a', '#ffffff'] : tLv >= 2 ? ['#c88aff', '#ffd27a', '#ffffff'] : ['#ffd27a', '#c08040', '#ffffff'] });
@@ -1113,7 +1123,7 @@ function chapterClear() {
   finishRun(false);
 }
 function nextWave() {
-  const g = game; g.wave++; beginWave(DESCENT.next); input.blockUntil = performance.now() + 150; g.camLock = false; g.bossCam = undefined; g.timeScale = 1;
+  const g = game; g.wave++; beginWave(DESCENT.next); if (!CUE_OLD && g.p) { g.whiteout = Math.max(g.whiteout, .3); g.fx.push({ type: 'ring', x: g.p.x, y: g.p.y - 8, r: 74, col: 'rgba(150,230,255,.95)', t: 0, life: .4 }); }   /* v103 M-50 나오는 쪽: 하늘빛 고리 + 짧은 밝음 */ input.blockUntil = performance.now() + 150; g.camLock = false; g.bossCam = undefined; g.timeScale = 1;
 }
 /* 방 비율(2026-11-06): 좌판이 너무 잦다는 의견으로 42% → 26%. 보물 동굴은 황금 수정 또는 루비 광맥 */
 function pickRoom(R) { const r = R(); return r < .26 ? 'shop' : r < .56 ? 'treasure' : r < .80 ? 'altar' : 'spring'; }

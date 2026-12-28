@@ -13,7 +13,7 @@ const bitOk = () => { const im = IMG.fx2_bits; if (BIT_OLD) return false; if (ok
 function drawBit(i, x, y, z, a = 1) { const im = IMG.fx2_bits, c = im.naturalHeight, a0 = ctx.globalAlpha; ctx.globalAlpha = a0 * a; ctx.drawImage(im, i * c, 0, c, c, x - z / 2, y - z / 2, z, z); ctx.globalAlpha = a0; }
 
 const CUE_OLD = /[?&]cue=old(?:&|$)/.test(location.search), CUE_ART = /[?&]cue=a(?:&|$)/.test(location.search) ? 'fx2_dodge' : 'fx2_dodge_b';
-const CUE = { ghosts: [3, 6, 10, 15], ghostLife: .42, slow: .1, slowMini: .16, wind: .42, windD: 104, twist: .3, icon: .7, iconH: 38, fly: .55 };
+const CUE = { ghosts: [3, 6, 10, 15], ghostLife: .42, slow: .1, slowMini: .16, wind: .42, windD: 104, twist: .3, icon: .7, iconH: 38, fly: .55, corpse: .75 };
 /* 지나온 자리: 매 틱 한 칸씩(최근 20칸) */
 function cueTick(dt) {
   const g = game, p = g.p; if (!p) return;
@@ -24,6 +24,7 @@ function cueClock(dt) {
   const g = game, p = g.p; if (!p) return;
   if (p.ghostT > 0) p.ghostT -= dt; if (p.twistT > 0) p.twistT -= dt;
   if (g.cues) { for (const c of g.cues) { c.t += dt; if (c.type === 'icon' && c.into && c.t >= c.life && !c.end) { c.end = true; g.fx.push({ type: 'ring', x: p.x, y: p.y - 8, r: 44, col: 'rgba(255,226,120,.95)', t: 0, life: .3 }); } } g.cues = g.cues.filter(c => c.t < c.life); }
+  const po = g.portal; if (po && po.openT !== undefined) { if ((po.openT -= dt) <= 0) { if (!po.k) sfx.door(); po.k = Math.min(1, (po.k || 0) + dt * 4); if (po.k >= 1) delete po.openT; } }   // v103 펑 한 뒤에 포탈이 열린다
   if (g.room) for (const it of g.room.items || []) if (it.nope > 0) it.nope -= dt;
 }
 const addCue = c => { (game.cues || (game.cues = [])).push({ t: 0, ...c }); };
@@ -62,6 +63,14 @@ function drawCueBack() {
     ctx.save(); ctx.translate(wx(p.x), wy(p.y - 4)); if (c.dir < 0) ctx.scale(-1, 1); ctx.drawImage(im, i * cs, 0, cs, cs, -D / 2, -D / 2, D, D); ctx.restore();
   }
 }
+/* v103 쓰러지는 중간 보스: 지친 표정으로 떨며 부푼다 */
+function miniCorpse(b, hh) {
+  if (CUE_OLD) return false; const im = bossFaceImg(b, 'tired'); if (!ok(im)) return false;
+  addCue({ type: 'corpse', im, x: b.x, y: b.y, w: b.w, life: CUE.corpse + .2 }); [.04, .27, .5].forEach((t, i) => later(t, () => { inkBurst(b.x + (i - 1) * b.w * .25, b.y - hh * (.35 + i * .15), 9 + i * 5, [b.def.col[0], b.def.col[1]], false); sfx.hit(); game.shake = Math.max(game.shake, 6); })); return true;
+}
+function drawCorpse() {
+  const s = view.s; for (const c of game.cues || []) if (c.type === 'corpse') { const k = Math.min(1, c.t / CUE.corpse), pf = [.04, .27, .5].reduce((a, t) => a + (c.t > t ? .06 + .1 * Math.max(0, 1 - (c.t - t) / .14) : 0), 0), w = c.w * s * (1 + pf), h = w * c.im.naturalHeight / c.im.naturalWidth, j = Math.sin(c.t * 75) * (1.5 + 3 * k) * s; ctx.drawImage(c.im, wx(c.x) - w / 2 + j, wy(c.y) - h * (1 + .05 * k), w, h * (1 + .05 * k)); }
+}
 /* 주인공 앞: 켜진 그림 */
 function drawCueFront() {
   const g = game, p = g.p, s = view.s; if (!p) return;
@@ -89,7 +98,7 @@ function drawDizzy(x, y, w, left) {
 /* 예전 알림 글자. ?cue=old 일 때만 띄우고 true를 돌려준다 */
 function cueText(...a) { if (!CUE_OLD) return false; popup(...a); return true; }
 /* 보스 분노: 화면 가장자리가 붉게 두 번 뛰고, 몸에서 붉은 고리, 몸 윤곽이 붉게 남는다(drawBoss 윤곽) */
-function rageCue(b) { if (CUE_OLD) return; const g = game, hh = b.drawH || b.h; const l = imageLoads.get(IMG.eel_rage); if (l) l.start(); later(.2, () => addCue({ type: 'edge', life: 1.15 })); for (const [r, d] of [[120, .22], [190, .34]]) later(d, () => { if (r < 150) { b.sy = 1.28; b.sx = 1.12; g.shake = Math.max(g.shake, 12); } if (g.boss === b) g.fx.push({ type: 'ring', x: b.x, y: b.y - hh * .5, r, col: 'rgba(255,70,80,.95)', t: 0, life: .5 }); }); b.sy = .72; b.sx = 1.2; }   // 웅크림 0.22초 → 부풀며 고리
+function rageCue(b) { if (CUE_OLD) return; const g = game, hh = b.drawH || b.h; const l = imageLoads.get(IMG.eel_rage); if (l) l.start(); later(.2, () => { if (b.state !== 'dead') addCue({ type: 'edge', life: 1.15 }); }); for (const [r, d] of [[120, .22], [190, .34]]) later(d, () => { if (b.state === 'dead') return; if (r < 150) { b.sy = 1.28; b.sx = 1.12; g.shake = Math.max(g.shake, 12); } if (g.boss === b) g.fx.push({ type: 'ring', x: b.x, y: b.y - hh * .5, r, col: 'rgba(255,70,80,.95)', t: 0, life: .5 }); }); b.sy = .72; b.sx = 1.2; }   // 웅크림 0.22초 → 부풀며 고리
 function drawCueEdge() { const im = IMG.eel_rage; if (!game.cues || !ok(im)) return; for (const c of game.cues) if (c.type === 'edge') { const k = c.t / c.life, a = Math.abs(Math.sin(k * Math.PI * 2)) * (1 - k * .5), z = 1.12 - .1 * a; ctx.save(); ctx.globalAlpha = a; ctx.translate(view.W / 2, view.H / 2); ctx.scale(z, z); ctx.drawImage(im, -view.W / 2, -view.H / 2, view.W, view.H); ctx.restore(); } }
 /* 경고 띠 안: 'WARNING' 글 대신 뿔 달린 해골 셋이 차례로 쿵(가운데가 크다) */
 function warnSkulls(cy, k, t) {
@@ -100,3 +109,14 @@ function warnSkulls(cy, k, t) {
 /* 봉인 바닥: 잡은 괴물에서 금빛이 문장으로 날아가 금이 자란다 */
 function soulCue(x, y, tx, ty) { for (let i = 0; i < 3; i++) addCue({ type: 'soul', x, y, tx, ty, wait: i * .05, life: .42 + i * .05, a: (i - 1) * 46 }); }
 function drawCueSoul() { const sp = IMG.fx2_spark, s = view.s; if (!game.cues || !ok(sp)) return; const cs = sp.naturalHeight; for (const c of game.cues) if (c.type === 'soul' && c.t > c.wait) for (let q = 0; q < 3; q++) { const k = clamp((c.t - c.wait - q * .03) / .4, 0, 1); if (k <= 0) continue; const e = k * k, x = c.x + (c.tx - c.x) * e + Math.sin(Math.PI * k) * c.a, y = c.y + (c.ty - c.y) * e - Math.sin(Math.PI * k) * 30, D = (24 - q * 7) * s; ctx.drawImage(sp, 0, 0, cs, cs, wx(x) - D / 2, wy(y) - D / 2, D, D); } }
+/* v102 쓰러짐(흐름서 M-11): 예전엔 몸이 바로 사라지고 1초 동안 빈 화면. 이제 맞은 자리에서 하얗게 0.12초 멈칫 → 뒤집히며 튀어 올랐다가 화면 아래 심연으로 떨어진다 → 결과 화면에서 위에서 떨어져 주저앉음(res_lose)으로 이어진다. 누르면 그대로 진행(기다림 1.0 → 1.15초) */
+function deathStart() { const g = game, p = g.p; g.dieS = null; if (CUE_OLD || !p) return; g.overT = 1.15; g.dieS = { t: 0, x: p.x, y: p.y, vx: clamp(p.vx, -120, 120) * .7 + (p.x < WORLD_W / 2 ? 34 : -34), vy: -560, rot: 0, dir: p.face > 0 ? -1 : 1, puff: 0 }; p.hitFlash = .12; p.hurtT = 9; p.spin = 0; p.tilt = 0; }
+function deathTick(dt) {
+  const g = game, d = g.dieS, p = g.p; d.t += dt; if (d.t < .12) return; p.hitFlash = 0;
+  d.vy += 2300 * dt; d.x = clamp(d.x + d.vx * dt, 20, WORLD_W - 20); d.y += d.vy * dt; d.rot += d.dir * 7.5 * dt; if ((d.puff -= dt) <= 0 && d.vy > -200) { d.puff = .07; puff(d.x, d.y - 8, 1, 5, 6); if (d.vy > 0) feathers(d.x, d.y - 20, 1, 60); }
+}
+function drawDying() {
+  const g = game, d = g.dieS, p = g.p, s = view.s, o = [p.x, p.y, p.inv, p.squash, p.suck, p.onGround], x = wx(d.x), y = wy(d.y) - 4 * s, z = d.t < .12 ? 1.12 : 1;
+  p.x = d.x; p.y = d.y; p.inv = 0; p.suck = 0; p.onGround = false; p.squash = 0; ctx.save(); ctx.translate(x, y); ctx.rotate(d.rot); ctx.scale(z, z); ctx.translate(-x, -y);
+  try { drawHero(); } finally { ctx.restore(); [p.x, p.y, p.inv, p.squash, p.suck, p.onGround] = o; }
+}

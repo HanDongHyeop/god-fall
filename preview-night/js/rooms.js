@@ -295,17 +295,19 @@ function drawMinis() {
 }
 function miniDie(b) {
   const g = game, p = g.p, hh = b.drawH || b.h; b.alive = false; b.hp = 0;
-  inkBurst(b.x, b.y - hh * .5, 34, [b.def.col[0], b.def.col[1]], true); sfx.boom(); g.shake = Math.max(g.shake, 12); g.hitStop = Math.max(g.hitStop, 4 / 60); g.whiteout = Math.max(g.whiteout, .3);
-  for (let i = 0; i < 8; i++) spawnShards(b.x + (Math.random() - .5) * b.w, b.y - Math.random() * hh, 8);
+  /* v103 M-04 중간 보스 처치: 예전엔 그 프레임에 펑 하고 없어졌다 → 지친 얼굴로 0.75초 부르르 떨며 부풀다(작은 터짐 셋) 펑. 보이는 것만 늦고 셈 · 문 · 포탈 규칙은 그대로 */
+  const T_ = b.corpse = miniCorpse(b, hh) ? CUE.corpse : 0, boomNow = () => { if (g.cues) g.cues = g.cues.filter(c => c.type !== 'corpse' || c.x !== b.x); inkBurst(b.x, b.y - hh * .5, 34, [b.def.col[0], b.def.col[1]], true); sfx.boom(); g.shake = Math.max(g.shake, 12); g.whiteout = Math.max(g.whiteout, .3); };
+  g.hitStop = Math.max(g.hitStop, 4 / 60); if (T_) later(T_, boomNow); else boomNow();
+  const drop = () => { const n0 = g.shards.length; for (let i = 0; i < 8; i++) spawnShards(b.x + (Math.random() - .5) * b.w, b.y - Math.random() * hh, 8, 0, T_ ? i * .035 : 0); if (T_ && g.bossDone) { const L = g.bossLoot || (g.bossLoot = { n: 0, v: 0 }); for (let i = n0; i < g.shards.length; i++) g.shards[i].bl = 1; L.n += g.shards.length - n0; } }; if (T_) later(T_, drop); else drop();   // v103 챕터 보스와 같이 마지막 파편이 닿으면 '+받은 양'
   if (g.minis.some(m => m.alive)) { g.boss = g.minis.find(m => m.alive); return; }
-  miniWin();
+  miniWin(T_);
 }
-function miniWin() {
-  const g = game, r = g.room, p = g.p; g.whiteout = .6; g.shake = 18; sfx.bigBoom(); sfx.reward(); vibrate(80);
+function miniWin(wait = 0) {
+  const g = game, r = g.room, p = g.p, bang = () => { g.whiteout = .6; g.shake = 18; sfx.bigBoom(); sfx.reward(); vibrate(80); }; if (wait) later(wait, bang); else bang();
   g.boss = null; g.minis = null; g.ebul = []; g.fx = g.fx.filter(f => !f.wave && !f.back); for (const e of g.enemies) if (e.alive) killEnemy(e, false);
   // 섬광이 걷힌 뒤 회복한다. 회복 전에는 문이 잠겨 있어 놓칠 일이 없다
   if (g.midStage) {
-    g.bossDone = true; g.portal = { x: WORLD_W / 2, y: g.floorRow * TILE - 34, r: 34, k: 1 };
+    g.bossDone = true; g.portal = { x: WORLD_W / 2, y: g.floorRow * TILE - 34, r: 34, k: wait ? 0 : 1 }; if (wait) g.portal.openT = wait + .85;
     g.state = 'play'; g.midStage = null; p.inv = 1.5; waveBgm(); return;
   }
   r.winT = .35; p.inv = 1.5; r.title = ['함정을 부쉈다!', '체력이 모두 회복되었습니다'];

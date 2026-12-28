@@ -129,6 +129,7 @@ function ftueHighTip() {
   Guide.card({ rect: () => tutRect('hero'), text: '연습은 여기까지! 이제 <b>신성 폭주</b>는<br><b>땅에 닿지 않고 5번</b> 연달아 밟아야 켜져.', onDone: () => { g.state = 'play'; input.blockUntil = performance.now() + 120; } });
 }
 function ftueCardTip() {
+  if (game.tut && game.tutS && game.tutS.v2) return;   // v103 새 튜토리얼은 손으로 알려 준다
   const f = Meta.s.ftue; if (!f || (f.tips && f.tips.card)) return;
   (f.tips || (f.tips = {})).card = true; Meta.save();
   const wait = () => { if (game.state !== 'card') return; if (!modal.ready) { setTimeout(wait, 150); return; }

@@ -12,7 +12,7 @@ function decorateWave(R) {
     if (g.deep && !e.still && R() < HARDM.rage) { e.rage = true; e.dmg = Math.round(e.dmg * HARDM.rageDmg); if (e.spd) e.spd *= HARDM.rageSpd; }   // v46 어려움: 분노 개체(붉은 불길, 더 빠르고 아프다)
     const sk = tbl[e.kind]; if (!sk || e.still) continue;   // 가시 장벽(멈춘 성게)은 그대로 둔다
     if (R() >= rate) continue;
-    e.sk = sk; e.skT = 1.2 + R() * 1.8;
+    e.sk = sk; monCharge(e.kind, ENEMY[e.kind].frames[0]); e.skT = 1.2 + R() * 1.8;
     if (R() * rate < er) makeElite(e);
   }
 }

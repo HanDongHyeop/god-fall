@@ -334,13 +334,13 @@ const CLIFF = { shade2: [.3, .6, 1], shadeTaste: 1, wi2: [0, 0, 0, 1, 1, 1, 1, 2
   // v93(2026-12-23 밤) 챕터 1: 가시 성게(못 밟는 괴물)가 모든 방식에서 피해 1위(21~29%)라 밟기로 놀 수가 없었다 → [판 1 · 2, 판 4 · 5, 그 뒤] 성게 비율 · 가시 장벽 확률 배수. 준 자리는 밟을 수 있는 괴물이 채운다
   urchin1: [1, .5, .5], wall1: [1, .4, .4],   /* v98 8판도 절반: '서둘러 내려감'이 받는 피해의 50%가 못 밟는 성게였고(다른 방식 35%) 지는 판도 8 · 9판에 몰렸다 */ space1: [1, 1, .9], space2: [1, 1, .9],
   // v97 챕터 1이 목표(40~60%)보다 쉬워져(67%) 4판 · 8판 괴물 피해만 조금 올림. 괴물을 더 촘촘히 놓는 것은 밟을 것이 늘어 오히려 쉬워진다(재 봄)
-  dmg1: { 4: 1.3, 8: 1.3 },   /* v98 성게를 줄인 만큼 · 너무 쉽던 4판 */ dmg2: { 8: 1.2, 9: 1.3 },
+  dmg1: { 2: 1.4, 4: 1.75, 5: 1.2, 6: 1.4, 8: 1.55 },   /* v103 보스가 숨을 고르며 밟을 틈을 주게 되어(BREATHE) 보스 앞 판의 괴물을 올려 맞춤. 목표보다 쉽던 2 · 4 · 6 · 8판부터 */   /* v98 성게를 줄인 만큼 · 너무 쉽던 4판 */ dmg2: { 4: .98, 5: 1.05, 8: 1.32, 9: 1.3 }, dmg3x: { 8: 1.12 },
   // v97-night(2026-12-25 밤, 오너 카드 1) 보통 챕터 4~6 앞쪽 판. 챕터 3을 막 깬 성장으로 챕터 4에 들어가면 360판 중 359판이 첫 판에서 졌다 → 판마다 피해 배수(없는 판 = 예전 dmg), wiE = 판별 능력 · 강화 단계, spaceE = 괴물 간격 배수, mixE = 그림자 · 가시 성게 · 가시 장벽 배수, gapE = 챕터 4 가시 바닥 틈에 더할 칸([판 1 · 2, 판 4 · 5, 그 뒤]). 도전 모드(장어가 1판 번호를 쓴다) · 어려움에는 안 들어간다
   dmgE: { 4: { 1: .3, 2: .34, 4: .64, 5: .79 }, 5: { 1: .22, 2: .235, 4: .35, 5: .43 }, 6: { 1: .155, 2: .18, 4: .26, 5: .36, 8: .42, 9: .64 } },
   wiE: [0, 0, 0, 1, 2, 2, 2, 2, 2], spaceE: [1.4, 1.2, 1], mixE: [.4, .55, 1], gapE: [1, 0, 0] };   // v97 챕터 2 8판 · 보스 피해(보스에서 지는 비율 10 → 19%, 목표 15~28%)   // dmg = 보통 챕터 2~6에서 판 1 · 2 / 4 · 5의 괴물 피해 배수(그 뒤 1)
 const cliffE = w => { const c = chapterOf(w); return c > 2 && c < 6 && !game.mode; };   // v98 앞쪽 판 계단이 걸리는 보통 챕터 4~6
 const cliffStep = w => { const s = stageOf(w); return s <= 2 ? 0 : s <= 5 ? 1 : 2; };
-const cliffDmg = w => { const c = chapterOf(w), i = cliffStep(w); const m = !!game.mode;   /* v97 새로 올린 몫(dmg1 · dmg2)은 도전 모드(봉인전 · 장어 · 끝없는 낙하)에 넣지 않는다 */ return c === 0 ? !m && CLIFF.dmg1[stageOf(w)] || 1 : c === 1 && !m && CLIFF.dmg2[stageOf(w)] ? CLIFF.dmg2[stageOf(w)] : c < 1 || c > 5 ? 1 : c === 2 ? CLIFF.dmg3[i] : !m && CLIFF.dmgE[c + 1] && CLIFF.dmgE[c + 1][stageOf(w)] ? CLIFF.dmgE[c + 1][stageOf(w)] : i < 2 ? CLIFF.dmg[i] : 1; };
+const cliffDmg = w => { const c = chapterOf(w), i = cliffStep(w); const m = !!game.mode;   /* v97 새로 올린 몫(dmg1 · dmg2)은 도전 모드(봉인전 · 장어 · 끝없는 낙하)에 넣지 않는다 */ return c === 0 ? !m && CLIFF.dmg1[stageOf(w)] || 1 : c === 1 && !m && CLIFF.dmg2[stageOf(w)] ? CLIFF.dmg2[stageOf(w)] : c < 1 || c > 5 ? 1 : c === 2 ? CLIFF.dmg3[i] * (!m && CLIFF.dmg3x[stageOf(w)] || 1) : !m && CLIFF.dmgE[c + 1] && CLIFF.dmgE[c + 1][stageOf(w)] ? CLIFF.dmgE[c + 1][stageOf(w)] : i < 2 ? CLIFF.dmg[i] : 1; };
 const shadeRamp = w => chapterOf(w) === 1 ? CLIFF.shade2[cliffStep(w)] : chapterOf(w) === 2 ? CLIFF.shade3[cliffStep(w)] : cliffE(w) ? CLIFF.mixE[cliffStep(w)] : 1;
 const urchinRamp = w => chapterOf(w) === 0 ? CLIFF.urchin1[cliffStep(w)] : chapterOf(w) === 2 ? CLIFF.urchin3[cliffStep(w)] : cliffE(w) ? CLIFF.mixE[cliffStep(w)] : 1, wallRamp = w => chapterOf(w) === 0 ? CLIFF.wall1[cliffStep(w)] : chapterOf(w) === 2 ? CLIFF.wall3[cliffStep(w)] : cliffE(w) ? CLIFF.mixE[cliffStep(w)] : 1, spaceRamp = w => { const k = ['space1', 'space2', 'space3'][chapterOf(w)]; return k ? CLIFF[k][cliffStep(w)] : cliffE(w) ? CLIFF.spaceE[cliffStep(w)] : 1; };   // v93 챕터 1 · 2 막판(8판)은 괴물 간격 0.9배(약 11% 더) — 막판에 몰아치게
 const MON_SKILL_RATE = [.3, .6, .9];          // 챕터 안 웨이브 1·2·3에서 능력을 가진 개체 비율. 챕터 1은 기본 행동만 익히는 챕터라 능력이 없다(MON_SKILL.b1은 심층 챕터 7에서 쓴다)
@@ -531,13 +531,16 @@ const TIER = {
 /* v32(2026-11-13) 밟기는 '몇 번 밟으면 죽는지'로 정한다(공격력·카드·챕터와 상관없이 같은 횟수).
    작은 몬스터(박쥐, 분열한 새끼) 1번 · 보통 3번 · 큰 강화 개체 5번 · 중간 보스 무리 전체 18번(마리 수로 나눔) · 보스 45번.
    피해 = 최대 체력 ÷ 횟수(올림). 탄으로 깎아 둔 만큼 덜 밟아도 된다. 들이받기도 같은 값(황소 전설은 ×1.5) */
-const STOMP = { small: 1, normal: 3, elite: 5, mini: 18, boss: 45 };
+/* v103 채점 '첫 보스에서 언제 밟나가 안 읽힌다' → 땅에 있는 챕터 보스는 큰 공격을 마칠 때마다 납작하게 헐떡이며 쉰다(지친 얼굴 · 별 고리 · 꺾쇠, 닿아도 안 다침). 쉰 만큼 다음 공격까지의 뜸(cool)을 줄여 전체 박자는 거의 그대로. ?breathe=old = 예전 */
+const BREATHE = { on: !/[?&]breathe=old/.test(typeof location === 'undefined' ? '' : location.search), sec: .95, after: .3 };
+const STOMP = { small: 1, normal: 3, elite: 5, mini: 18, boss: 45, c1: { mini: 14, boss: 34 } };   // v103 c1 = 챕터 1만: 밟기로 노는 사람이 쏘기보다 30%p 덜 깼다(32 대 62) → 보스를 밟는 보람을 올림(62 대 70)
+const bossStomps = b => { const c = !game.mode && !game.fall && chapterOf(game.wave) === 0 ? STOMP.c1 : STOMP; return b.mini ? Math.max(1, Math.round(c.mini / ((game.minis && game.minis.length) || 1))) : c.boss; };
 const stompN = e => e.child || e.kind === 'bat' ? STOMP.small : e.elite ? STOMP.elite : STOMP.normal;
 const stompDmg = e => Math.ceil((e.maxHp || e.hp) / stompN(e));
 /* v93(2026-12-23 밤) 밟은 직후 되맞기 고침: 제대로 밟았는데 아직 몸이 겹친 다음 1프레임에 같은 괴물에게 다치던 것(밟기의 14~28%, tools/sim/stomp_repro.py).
    safe = 방금 밟은 괴물은 튀어 오르는 동안 이만큼(초) 닿아도 안 다침, near = 밟은 직후 이만큼은 옆 괴물도 발이 위에 있으면 안 다침. 같은 순간에 두 마리 위로 떨어지면 둘 다 밟는다. 예전 판정 = 주소 끝 ?stomp=old */
-const STOMP_FIX = { on: !/[?&]stomp=old/.test(typeof location === 'undefined' ? '' : location.search), safe: .25, near: .12, side: [.7] };
-const sideK = () => STOMP_FIX.on ? STOMP_FIX.side[chapterOf(game.wave)] || 1 : 1;   // 챕터 1(배우는 곳)만: 밟을 수 있는 괴물에 옆으로 부딪히면 30% 덜 아프다(가시 괴물 · 탄 · 보스는 그대로)
+const STOMP_FIX = { on: !/[?&]stomp=old/.test(typeof location === 'undefined' ? '' : location.search), safe: .25, near: .12, side: [.42] };
+const sideK = () => STOMP_FIX.on ? STOMP_FIX.side[chapterOf(game.wave)] || 1 : 1;   // 챕터 1(배우는 곳)만: 밟을 수 있는 괴물에 옆으로 부딪히면 절반만 아프다(v103 30% → 50%)(가시 괴물 · 탄 · 보스는 그대로)
 /* v48(2026-11-23 사용자: "전설이 너무 자주 나온다 · 너무 빨리 강해진다"): 카드 1장이 전설일 확률 4.2% → 1.5%(보스 · 함정 전리품 18.6% → 5.9%). 카드 창(3장)에 전설이 끼는 비율 12% → 4.5%(전리품 46% → 17%)
    FIRST_SHOW = 첫 판 첫 카드 창에 확정으로 나오는 '바로 눈에 보이는' 영웅 카드 */
 const FIRST_SHOW = ['triple', 'orbit2', 'chain', 'strike', 'pet_laser', 'hawk'];

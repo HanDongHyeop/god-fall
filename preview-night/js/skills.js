@@ -212,7 +212,7 @@ function overBig(b, x, y, pad) { if (b.isEel) return !!eelAt(x, y, pad); const h
 const highDur = () => HIGH.dur * (1 + (game.st.highPct || 0) + (has('overload') ? .8 : 0));
 /* v38 새 계정은 신성 폭주를 쉽게 배운다: 튜토리얼 판과 그 뒤 처음 3번(FTUE.highEasy)은 2번만 밟아도 켜지고, 땅에 닿아도 콤보가 이어진다 */
 const ftueEasyHigh = () => { const f = Meta.s.ftue; return !!game.tut || !!(f && (f.high || 0) < FTUE.highEasy.n); };
-const highNeed = () => ftueEasyHigh() ? FTUE.highEasy.combo : HIGH.combo;
+const highNeed = () => ftueEasyHigh() && !(game.tut && game.tutS && game.tutS.v2) ? FTUE.highEasy.combo : HIGH.combo;
 /* v56 A/B '끝없는 콤보'(디버그 전환, 기본은 꺼짐): 땅에 닿을 때까지 콤보를 계속 센다.
    - 신성 폭주 중에도 세고, 5콤보를 더 채울 때마다 폭주 시간이 다시 가득 찬다(단계 p.highTier = 지금까지 채운 5콤보 묶음 수)
    - 폭주가 끝나도 콤보는 그대로. 땅에 닿으면 0이 되고, 5콤보 이상이었으면 착지 보상(COMBO_LAND)
@@ -229,7 +229,7 @@ function comboLand(p) {
 }
 function addCombo() {
   const g = game, p = g.p; if (!p) return;
-  if (g.tut && g.tutS) g.tutS.stomps++;
+  if (g.tut && g.tutS) { g.tutS.stomps++; g.tutS.pipT = g.tutS.t; }
   const cn = g.fall ? fallStomp() : 0, cw = g.fall ? ' 연속' : ' 콤보';   // v95 끝없는 낙하: 글은 '연속'(점수 배수를 만드는 수) 하나로 통일
   if (p.high && !has('avatar') && !comboEndless()) return;   // v34.1 신성 폭주 중에는 콤보를 세지 않는다(사용자). v34.2: 콤보는 5까지만, 폭주가 끝나면 0부터. 신의 현현(판 내내 폭주)은 1~5를 돌며 센다
   p.combo++; g.maxCombo = Math.max(g.maxCombo, p.combo);
@@ -246,10 +246,10 @@ function addCombo() {
   }
   if (p.combo >= highNeed()) {
     { const f = Meta.s.ftue; if (!g.tut && f && (f.high || 0) < FTUE.highEasy.n && !has('avatar')) { f.high = (f.high || 0) + 1; if (f.high >= FTUE.highEasy.n) g.ftueHighTip = true; } }
-    list.push({ kind: 'max', text: (cn || p.combo) + cw + '!', t: 0, life: 1.05 }); g.highN = (g.highN || 0) + 1; if (g.fall) fallScore(FALL.high);   // v34.2 임무·결과 화면의 '신성 폭주 n번'
+    list.push({ kind: 'max', text: (cn || p.combo) + cw + '!', t: 0, life: CUE_OLD ? 1.05 : .55 }); g.highN = (g.highN || 0) + 1; if (g.fall) fallScore(FALL.high);   // v34.2 임무·결과 화면의 '신성 폭주 n번'
     if (!has('avatar')) startHigh(p.high ? 'refresh' : 'on');   // 신의 현현은 이미 판 내내 켜져 있다
     else p.combo = 0;   // 신의 현현: 콤보는 1~5만 돈다
-  } else list.push({ kind: 'n', n: p.combo, text: (cn || p.combo) + cw, t: 0, life: .8 });
+  } else if (!(g.tut && g.tutS && g.tutS.v2)) list.push({ kind: 'n', n: p.combo, text: (cn || p.combo) + cw, t: 0, life: .8 });   // v103 튜토리얼은 별 다섯 칸이 대신
   g.cfx = list.filter(f => !f.dead);
 }
 /* 신성 폭주 켜기. mode: 'on' = 처음 켜짐(빠빰), 'refresh' = 켜진 채로 5콤보를 또 채움(시간을 다시 가득), 'free' = 보물 동굴 수정 */
@@ -381,11 +381,11 @@ function drawComboFx() {
       // 크게 쾅 찍혔다가 자리를 잡고, 위로 빠지며 사라진다
       const slam = f.t < .13 ? 2.1 - f.t / .13 * 1.1 : 1 + Math.sin(Math.min(1, (f.t - .13) / .25) * Math.PI) * .08;
       ctx.globalAlpha = out; ctx.font = `${Math.round(24 * s * slam)}px ${FONT}`;
-      const y = Y - 70 * s - Math.max(0, k - .55) * 40 * s;
+      const y = Y - 70 * s - Math.max(0, k - .55) * 40 * s, X_ = X, hw = ctx.measureText(f.text).width / 2 + 8 * s;   /* v103 화면 끝에서 '5'가 잘리던 것 */ { const X = clamp(X_, hw, view.W - hw);
       ctx.lineWidth = 5 * s; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(40,16,4,.95)'; ctx.strokeText(f.text, X, y);
       const gr = ctx.createLinearGradient(0, y - 12 * s, 0, y + 12 * s); gr.addColorStop(0, '#fffbe0'); gr.addColorStop(.5, '#ffd24a'); gr.addColorStop(1, '#ff9a2a');
       ctx.fillStyle = gr; ctx.fillText(f.text, X, y);
-      if (f.t < .1) { ctx.globalAlpha = (1 - f.t / .1) * .9; ctx.fillStyle = '#fff'; ctx.fillText(f.text, X, y); }
+      if (f.t < .1) { ctx.globalAlpha = (1 - f.t / .1) * .9; ctx.fillStyle = '#fff'; ctx.fillText(f.text, X, y); } }
     } else if (f.kind === 'sub') {
       ctx.globalAlpha = out * clamp(f.t / .12, 0, 1); ctx.font = `${Math.round(13 * s)}px ${FONT}`;
       textOut(f.text, X, Y - 50 * s - k * 10 * s, '#ffe9a0', 3);
