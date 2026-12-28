@@ -299,7 +299,10 @@ function drawFallHud() {
   ctx.font = `${13 * s}px ${FONT}`; textOut(`${Z.z + 1}구역`, x, top + 6 * s, '#ffe9b0', 2.8);
   hudBar(x - pw / 2, top + 15 * s, pw, 6 * s, clamp((F.row - Z.r0) / (Z.r1 - Z.r0), 0, 1), 'gold');
   const ps = F.passT === undefined ? 0 : clamp(1 - (g.t - F.passT) / .7, 0, 1), b = 1 + F.bump * .1 + .5 * Math.sin(Math.PI * Math.min(1, ps * 1.15)); F.shown = F.shown === undefined || F.score < F.shown ? F.score : Math.abs(F.score - F.shown) < 2 ? F.score : F.shown + (F.score - F.shown) * .25;
-  ctx.font = `${Math.round(27 * s * b)}px ${FONT}`; textOut(fallNum(F.shown), W / 2, top + 50 * s, ps > .3 ? '#ffffff' : '#ffe27a', 4);
+  ctx.font = `${Math.round(27 * s * b)}px ${FONT}`; textOut(fallNum(F.shown), W / 2, top + 50 * s, ps > .3 ? '#ffffff' : F.over ? '#ffb13a' : '#ffe27a', 4);
+  if (F.best0 === undefined) F.best0 = modeState('fall').best || 0;   // v109 넘을 기록을 점수 밑에. 넘는 순간 점수가 크게 튀고 흰빛 → 그 뒤로 주황 점수
+  if (!CUE_OLD && F.best0 && !F.over && F.score > F.best0) { F.over = true; F.passT = g.t; sfx.reward(); vibrate(30); sparks(g.p.x, g.p.y - 20, 14, '#ffe27a', 240, .5, 3, true); }
+  if (!CUE_OLD && F.best0 && !F.over && F.chain < 2) { ctx.font = `${12 * s}px ${FONT}`; textOut(`최고 ${fallNum(F.best0)}`, W / 2, top + 72 * s, '#d8c8a8', 2.6); }
   if (F.chain >= 2) {
     const m = fallMul(), pop = F.mulT !== undefined ? clamp(1 - (g.t - F.mulT) / .25, 0, 1) : 0, hot = clamp((m - 1) / 3, 0, 1), col = `rgb(255,${Math.round(255 - hot * 110)},${Math.round(255 - hot * 195)})`, y = top + 73 * s;
     ctx.font = `${Math.round((15 + pop * 7) * s)}px ${FONT}`; textOut(m > 1 ? `${F.chain} 연속 ×${m % 1 ? m.toFixed(1) : m}` : `${F.chain} 연속`, W / 2, y, col, 3.2);

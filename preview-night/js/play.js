@@ -525,6 +525,12 @@ function monGait(e, k, d, dt) {
     for (let i = 0; i < (big ? 4 : 2); i++) game.fx.push({ type: 'dot', x: e.x - s * e.r * (.95 + i * .3), y: e.y + e.r * .9, vx: -s * (18 + i * 14), vy: -26 - i * 10, t: 0, life: big ? .42 : .32, r: big ? 3 : 2, col: '#9a90a8', g: 180 });
   }
 }
+/* v110 방금 나를 다치게 한 것: 괴물(부딪힘) · 탄 · 보스 · 함정. 부른 쪽이 넘긴 x로 찾는다(같은 자리에 없으면 보스, 그것도 없으면 모름) */
+function whoHit(from, source) {
+  const g = game, p = g.p, at = o => Math.abs(o.x - from) < .01, e = g.enemies.find(e => e.alive && at(e) && Math.hypot(e.x - p.x, e.y - p.y) < 90) || g.enemies.find(e => e.alive && at(e));
+  if (source === 'environment') return null; if (e) return { t: 'mon', im: monImg(ENEMY[e.kind].frames[0]), stomp: !!e.stomp }; const b = g.ebul.find(at); if (b) return { t: 'shot', hue: hueNear(b.col, EBUL_HUE) };
+  return g.boss && g.boss.alive ? { t: 'boss', im: bossImg({ ...g.boss, flash: 0 }), stomp: true } : null;
+}
 function hurt(from, dmg0, source = 'monster') {
   const g = game, p = g.p, st = g.st;
   if (p.inv > 0 || g.god) return;
@@ -536,7 +542,7 @@ function hurt(from, dmg0, source = 'monster') {
   if (!g.tut) { g.hurtN = (g.hurtN || 0) + 1; if (g.boss && !g.room && !g.midStage) g.bossHurtN = (g.bossHurtN || 0) + 1; }   // v90 챕터 별: 흘림 · 올리브 관 · 무적은 안 맞은 것
   const dmg = Math.max(1, Math.round(dmg0 * (1 - st.dmgCut)));
   // v31 연습 방(g.tut): 맞는 모습은 그대로, 체력은 줄지 않는다
-  if (!g.tut) p.hp -= dmg; p.inv = (has('aegis') ? 1.8 : 1) * (has('z_thorn') ? 2 : 1) * (1 + st.invPct); p.hurtT = .34; p.spin = 0; p.attackPose = 0; p.throwT = 0; p.hitFlash = .12;
+  if (!g.tut) g.killer = whoHit(from, source);   /* v110 결과 창 '마지막 한 방' */ if (!g.tut) p.hp -= dmg; p.inv = (has('aegis') ? 1.8 : 1) * (has('z_thorn') ? 2 : 1) * (1 + st.invPct); p.hurtT = .34; p.spin = 0; p.attackPose = 0; p.throwT = 0; p.hitFlash = .12;
   feathers(p.x, p.y - 20, 3, 120);
   chunks(p.x, p.y - 10, 6, ['#ff6c7b', '#ffffff'], 240, 3.4);
   g.fx.push({ type: 'ring', x: p.x, y: p.y - 10, r: 64, col: 'rgba(255,90,110,.95)', t: 0, life: .25 });
@@ -546,7 +552,7 @@ function hurt(from, dmg0, source = 'monster') {
   if (!g.tut) popup(p.x + (p.hp <= 0 ? 0 : p.x < WORLD_W / 2 ? 44 : -44), p.y - (p.hp <= 0 ? 64 : 14), '-' + dmg, '#ff5068', true); if (DMG_LOOK && !g.tut) g.popups[g.popups.length - 1].look = 'h'; sfx.hurt();
   if (st.thorns) for (const e of g.enemies) if (e.alive && Math.hypot(e.x - p.x, e.y - p.y) < 90) hitEnemy(e, Math.round(p.atk), false, e.x, e.y);
   if (p.hp <= 0) {
-    if (p.lastStand) { p.lastStand = false; p.hp = 1; if (!cueText(p.x, p.y - 50, '버텼다!', '#ffe27a', true)) { iconCue('ui_heart', undefined, 0, { h: 40 }); g.slowT = .35; g.whiteout = .35; } p.inv = 2; return; }
+    if (p.lastStand) { p.lastStand = false; p.hp = 1; sfx.highUp(); if (!cueText(p.x, p.y - 50, '버텼다!', '#ffe27a', true)) { iconCue('ui_heart', undefined, 0, { h: 40 }); g.slowT = .35; g.whiteout = .35; } p.inv = 2; return; }
     if (has('thanatos') && !p.reviveUsed) { p.reviveUsed = true; p.hp = p.maxHp; p.inv = 2.6; g.whiteout = .8; g.ebul = []; explode(p.x, p.y, 190, { tiles: false, dmg: Math.round(atkNow() * 3), ink: '#3a5aa0', cols: ['#b7d4ff', '#ffffff', '#6a8ad0'] }); g.slowT = .5; if (!cueText(p.x, p.y - 50, '타나토스의 유예', '#b7d4ff', true)) iconCue('c_thanatos', undefined, 0, { h: 46 }); sfx.reward(); return; }
     p.hp = 0; gameOver();
   }
@@ -939,7 +945,7 @@ function updateEnemies(dt, jumpHeld) {
         e.face = e.dir;
       } else {
         // 뱉는 괴물: 부풀어 오른 뒤 쏜다(예고)
-        e.shootT -= dt; e.swell = e.shootT < .45;
+        e.shootT -= dt; { const w0 = e.swell; e.swell = e.shootT < .45; if (e.swell && !w0 && e.y > g.cam && e.y < g.cam + view.worldH) sfx.charge(); }
         if (e.shootT <= 0 && Math.abs(p.y - e.y) < 360) {
           e.shootT = Math.max(1.3, 2.6 - g.lvM * .08);
           const dx = p.x - e.x, dy = p.y - e.y - 10, d = Math.hypot(dx, dy) || 1, v = Math.min(300, 150 + g.lvM * 8);

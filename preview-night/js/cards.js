@@ -148,7 +148,7 @@ function applyCard(c) {
 function statSnap() { const g = game, p = g.p; if (!p || !g.st) return null; const h = p.high; p.high = false; const a = Math.round(atkNow()); p.high = h; return { atk: a, hp: Math.round(p.maxHp), ammo: p.maxAmmo, crit: Math.round((g.st.crit || 0) * 100) }; }
 const STAT_IC = { atk: 'ui_power', hp: 'ui_heart', ammo: 'fx2_btn_gem_blue', crit: 'c_keen' };
 function statDiff(a, b) { return a && b ? Object.keys(STAT_IC).filter(k => b[k] > a[k]).map(k => ({ img: STAT_IC[k], a: a[k], b: b[k], u: k === 'crit' ? '%' : '' })) : []; }
-function statCue() { const L = game.statUp; game.statUp = null; if (!CUE_OLD && L && L.length) addCue({ type: 'stat', list: L.slice(0, 2), life: 1.35 }); }
+function statCue() { const L = game.statUp; game.statUp = null; if (!CUE_OLD && L && L.length) { addCue({ type: 'stat', list: L.slice(0, 2), life: 1.35 }); later(.62, () => sfx.ping()); } }
 const TIER_SEQ = ['일반', '희귀', '영웅', '전설'];
 /* 등급 사다리: from 등급에서 시작해 확률에 걸릴 때마다 한 칸 오른다 */
 /* v31 연속 보정(CARD_PITY): 카드 창에서 영웅 이상이 연속 n회(after) 안 나오면 희귀→영웅 단계가 회마다 +hero 오른다.

@@ -177,9 +177,9 @@ function floatWatch(b, dt) { floatZone(b, dt); b.upT = foeTop(b) < game.p.y + ga
 function floatRest(b, dt) {
   if (!(b.rest > 0)) return false;
   b.rest -= dt; b.t = 0; b.vx = 0; b.open = 1; b.y = approachSnap(b.y, b.floorY, 9, dt);
-  if (!b.landed && b.y > b.floorY - 6) { b.landed = true; b.sy = .8; b.sx = 1.18; game.shake = Math.max(game.shake, 6); puff(b.x, b.floorY - 3, 4, 16, 8); sfx.land(); }
+  if (!b.landed && b.y > b.floorY - 6) { b.landed = true; b.sy = .8; b.sx = 1.18; game.shake = Math.max(game.shake, 6); puff(b.x, b.floorY - 3, 4, 16, 8); sfx.land(); sfx.tired(); }
   if (b.rest < .14 && b.rest > 0) { b.sy = .84; b.sx = 1.12; }   // 다시 뜨기 직전 움츠림
-  if (b.rest <= 0) { b.open = 0; b.upT = 0; b.sy = 1.26; b.sx = .82; }
+  if (b.rest <= 0) { sfx.wake(); b.open = 0; b.upT = 0; b.sy = 1.26; b.sx = .82; }
   return true;
 }
 /* 공격 사이에도 진짜 보스 빠르기로 돌아다닌다. 공격 횟수는 그대로이고, 몸에 부딪혀도 피해는 약하다 */

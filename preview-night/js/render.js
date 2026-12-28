@@ -443,7 +443,7 @@ function drawFxArt(f, k, x, y, s) {
   if (t === 'zap' || t === 'arc' || t === 'bolt') {
     const im = IMG.fx2_bolt; if (!ok(im)) return false; const sd = t === 'bolt' ? f.seed : f.x * 7;
     if (t === 'arc') stretchArt(im, 0, im.naturalWidth, x, y, wx(f.x2), wy(f.y2), 20 * s, 1 - k * k, Math.sin(f.t * 80) > 0);
-    else stretchArt(im, 0, im.naturalWidth, x + Math.sin(sd) * 14 * s, 0, x, y, (t === 'bolt' ? 58 : 40) * s, 1 - k * k, Math.sin(sd * 3) > 0);
+    else stretchArt(im, 0, im.naturalWidth, x + Math.sin(sd) * 14 * s, 0, x, y, (t === 'bolt' ? 42 : 40) * s, 1 - k * k, Math.sin(sd * 3) > 0);
     return true;
   }
   if (t === 'pillar') {
@@ -612,17 +612,17 @@ function drawHUD() {
   const gx = W - 28 * s; ctx.font = `${15 * s}px ${FONT}`; ctx.textAlign = 'right';
   const hb = 1 + (g.hudBump || 0) * .45, im = IMG.o_rose;   // v79 F09(흐름서 M-04 ⑥): 숫자 + 파편 그림을 한 덩어리로 키움(하나마다 1.27 · 마지막 1.45), 튀는 동안 숫자 금색
   ctx.save(); if (hb > 1.001) { const cx = gx + 2.5 * s, cy = top + 9 * s; ctx.translate(cx, cy); ctx.scale(hb, hb); ctx.translate(-cx, -cy); }
-  textOut(p.shards, gx, top + 9 * s, (g.hudBump || 0) > .15 ? '#ffe27a' : '#fff');
-  if (ok(im)) { const h = 15 * s, w = h * im.naturalWidth / im.naturalHeight; ctx.drawImage(im, gx + 5 * s, top + 1.5 * s, w, h); }
+  if (g.mode !== 'seal' || CUE_OLD) textOut(p.shards, gx, top + 9 * s, (g.hudBump || 0) > .15 ? '#ffe27a' : '#fff');
+  if (ok(im) && (g.mode !== 'seal' || CUE_OLD)) { const h = 15 * s, w = h * im.naturalWidth / im.naturalHeight; ctx.drawImage(im, gx + 5 * s, top + 1.5 * s, w, h); }
   ctx.restore();
   // 보스 체력
   if (g.boss && g.boss.barK > 0) {
-    const b = g.boss, by = top + 26 * s, bw2 = W - 28 * s, x0 = 14 * s, F = (g.minis ? clamp(g.minis.reduce((a, m) => a + Math.max(0, m.hp), 0) / g.minis.reduce((a, m) => a + m.maxHp, 0), 0, 1) : clamp(b.hp / b.maxHp, 0, 1)) * b.barK;
+    const b = g.boss, by = top + 26 * s, bw2 = W - 28 * s, x0 = 14 * s, F = (g.minis ? clamp(g.minis.reduce((a, m) => a + Math.max(0, m.hp), 0) / g.minis.reduce((a, m) => a + m.maxHp, 0), 0, 1) : clamp(b.hp / b.maxHp, 0, 1)) * b.barK * (g.seal && g.seal.fillT !== undefined ? clamp((g.t - g.seal.fillT) / .55, 0, 1) : 1);   /* v109 봉인전: 다 깎은 막대가 0에서 다시 차오른다 */
     ctx.font = `${12.5 * s}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     b.barGhost = approachSnap(b.barGhost === undefined ? F : b.barGhost, F, 4, 1 / 60, .001);
     hudBar(x0, by + 11 * s, bw2, 14 * s, F, 'red', b.barGhost);   // v88 보스 체력 = 그린 막대
     ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.fillRect(x0 + (bw2) * .5 - .5 * s, by + 13 * s, 1.4 * s, 10 * s);
-    textOut(b.def.name, W / 2, by + 3 * s, b.flash > 0 ? '#ffd24a' : '#fff', 3);
+    if (g.mode !== 'seal' || CUE_OLD) textOut(b.def.name, W / 2, by + 3 * s, b.flash > 0 ? '#ffd24a' : '#fff', 3);
   }
   // v33: 콤보·신성 폭주는 위쪽 막대·숫자 대신 주인공 둘레 글자와 아우라로만 보여 준다(skills.js drawComboFx·drawAura)
 }

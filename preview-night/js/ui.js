@@ -554,6 +554,7 @@ const UI = {
   showResult(r, rw) {
     if (rw.cleared && typeof GFLog === 'function') GFLog('챕터 클리어', `챕터 ${r.chapter + 1}`);
     $('pause').classList.remove('on');
+    const again = !r.clear && !CX_OLD && !Meta.s.ftue && Meta.s.energy >= 5 && Meta.s.total.runs > 3 && Meta.chapterOpen(r.chapter);   /* v110 졌을 때 한 번에 다시 도전(에너지가 있을 때만 · 처음 세 판은 로비에서 강해지는 법을 먼저 보게) */
     const items = rw.drops.map(it => itemTile(it, 'mini', 'div')).join('');
     const sc = Object.keys(rw.scrolls).map(k => `<div class="cu"><img src="${uiIcon('cur_scroll')}" alt=""><img class="mini" style="inset:auto;left:-6%;top:-6%;width:44%;height:44%" src="${uiIcon(k === 'weapon' ? 'w_' + Meta.s.god : k + '_a')}" alt=""><b class="oL">${rw.scrolls[k]}</b></div>`).join('');
     const el = $('mResult'); el.classList.add('on'); el.classList.remove('skip'); el.classList.toggle('win', !!r.clear);
@@ -568,7 +569,8 @@ const UI = {
     el.innerHTML = `${r.clear ? '<div class="rs-rays"></div>' : ''}<div class="rs-t oL" style="color:${r.clear ? '#ffd24a' : '#ff6a78'}">${r.clear ? (isHard(r.chapter) ? `어려움 ${chapterInfo(r.chapter).no} 클리어!` : `챕터 ${r.chapter + 1} 클리어!`) : '심연에 떨어졌다'}</div>
       <div class="rs-g"><div><b class="oL" data-n="${Math.min(STAGES, rw.cleared)}" data-suf="/${STAGES}">${Math.min(STAGES, rw.cleared)}/${STAGES}</b>${rw.newBest ? '<i class="rs-new oL">새 기록!</i>' : ''}통과한 판</div><div><b class="oL" data-n="${r.kills}">${r.kills}</b>처치</div><div><b class="oL" data-n="${r.high || 0}" data-suf="번">${r.high || 0}번</b>신성 폭주</div></div>
       ${this.masteryRes(rw.mastery)}${this.starRes(rw.stars, tS)}<div class="rs-r"><h4>획득 보상</h4>${rw.first ? `<div class="rs-note first st oL" style="--sd:${tA}s">첫 클리어 보너스 · 보석 +${rw.firstGem || REWARD.gemFirstClear}</div>` : ''}${rw.newGod ? `<div class="rs-note first st god oL" style="--sd:${tB}s"><img src="assets/god/${rw.newGod}/idle.png" alt="">새 신 ${GOD_BY[rw.newGod].name} 합류!</div>` : ''}<div class="rs-items">${rw.gold ? `<div class="cu"><img src="${uiIcon('cur_gold')}" alt=""><b class="oL">${fmt(rw.gold)}</b></div>` : '<div class="rs-note">받은 보상이 없습니다</div>'}${rw.gem ? `<div class="cu"><img src="${uiIcon('cur_gem')}" alt=""><b class="oL">${rw.gem}</b></div>` : ''}${rw.abyss ? `<div class="cu ab"><img src="${uiIcon('cur_abyss')}" alt=""><b class="oL">${rw.abyss}</b></div>` : ''}${items}${sc}${!rw.cleared && !r.bosses && !CX_OLD ? `<div class="cu miss"><img src="${uiIcon('cur_scroll')}" alt=""></div><div class="cu miss"><img src="${uiIcon('armor_a')}" alt=""></div>` : ''}</div>${!rw.cleared && !r.bosses ? `<div class="rs-note">${CX_OLD ? '판을 통과해야 두루마리와 장비를 받습니다' : '한 판만 통과해도 받아요'}</div>` : ''}</div>
-      <button class="btn gold" id="rsOk" style="width:calc(var(--u)*56)">확인</button>`;
+      ${again ? `<div class="rs-acts"><button class="btn gray" id="rsOk">로비로</button><button class="btn gold" id="rsRe">다시 도전 <small><img src="${uiIcon('cur_energy')}" alt="">×5</small></button></div>` : '<button class="btn gold" id="rsOk" style="width:calc(var(--u)*56)">확인</button>'}`;
+    if (again) $('rsRe').onclick = () => { if (runPending) return; sfx.tap(); Meta.tick(); if (Meta.s.energy < 5) { this.backToLobby(); return; } Meta.spendEnergy(); Meta.save(); el.classList.remove('on'); this.cover(); startRun({ chapter: r.chapter, startSound: true }); };
     $('rsOk').onclick = () => { sfx.tap(); this.backToLobby(); };
     [...el.querySelectorAll('.rs-items > *')].forEach((t, i) => t.style.setProperty('--i', Math.min(i, 12)));
     // 숫자 올라가기 + 소리 박자. 창이 닫히거나 다시 열리면 멈춘다(run 번호로 구분)
@@ -608,9 +610,9 @@ const UI = {
     el.innerHTML = `<div class="rs-t oL" style="color:${o.win ? '#ffd24a' : '#ff6a78'}">${o.title}</div>
       <div class="rs-g">${o.stats.map(([v, l]) => `<div><b class="oL">${v}</b>${l}</div>`).join('')}</div>
       <div class="rs-r"><h4>획득 보상</h4>${o.best ? `<div class="rs-note first oL">최고 기록 갱신! ${o.bestScore}%</div>` : `<div class="rs-note">최고 기록 ${o.bestScore || 0}%</div>`}<div class="rs-items"><div class="cu"><img src="${uiIcon('cur_gold')}" alt=""><b class="oL">${fmt(o.gold)}</b></div>${o.gem ? `<div class="cu"><img src="${uiIcon('cur_gem')}" alt=""><b class="oL">${o.gem}</b></div>` : ''}</div><div class="mw-result"><div class="bar"><i style="width:${modeWeekPct(o.id, o.wkFrom || 0)}%"></i><span>이번 주 누적 <b>${o.wkFrom || 0}</b> → <b>${o.wkFrom || 0}</b>점</span></div>${stages.length ? `<div class="rs-note first st oL" style="--sd:${stampAt}s">주간 보상 ${stages[0]}${stages.length > 1 ? `~${stages[stages.length - 1]}` : ''}단계! <small>도전 창에서 받기</small></div>` : (n => n ? `<div class="rs-note mw-next">다음 상자까지 ${n - (o.wkTo || 0)}점</div>` : '')(D.need.find(n => (o.wkTo || 0) < n))}</div></div>
-      <button class="btn gold" id="rsOk" style="width:calc(var(--u)*56)">확인</button>`;
+      ${!CUE_OLD && o.left > 0 ? `<div class="fl-acts"><button class="btn gray" id="mdLobby">로비로</button><button class="btn gold" id="rsOk">한 판 더 <small>${o.left}번 남음</small></button></div>` : '<button class="btn gold" id="rsOk" style="width:calc(var(--u)*56)">확인</button>'}`;
     const bar = el.querySelector('.mw-result .bar'), num = bar.querySelector('span'); setTimeout(() => { if (!el.classList.contains('on')) return; const t0 = performance.now(), tick = () => { if (!el.classList.contains('on')) return; const k = Math.min(1, (performance.now() - t0) / 400), v = Math.round(o.wkFrom + (o.wkTo - o.wkFrom) * k); bar.querySelector('i').style.width = modeWeekPct(o.id, v) + '%'; num.innerHTML = `이번 주 누적 <b>${o.wkFrom}</b> → <b>${v}</b>점`; if (k < 1) requestAnimationFrame(tick); }; requestAnimationFrame(tick); }, B * 1000);
-    $('rsOk').onclick = () => { sfx.tap(); this.backToLobby(); };
+    if ($('mdLobby')) { $('mdLobby').onclick = () => { sfx.tap(); this.backToLobby(); }; $('rsOk').onclick = () => { sfx.tap(); el.classList.remove('on'); if (!startMode(o.id)) this.backToLobby(); }; } else $('rsOk').onclick = () => { sfx.tap(); this.backToLobby(); };   // v109 남은 횟수가 있으면 바로 한 판 더
     if (stages.length) setTimeout(() => { if (el.classList.contains('on')) sfx.cardLock(2); }, stampAt * 1000 + 200);
     sfx.reward();
   },
@@ -804,7 +806,7 @@ const UI = {
     if (sg) $('ipSalv').onclick = e => {
       const bt = e.currentTarget;
       if (!bt.classList.contains('arm')) { sfx.tap(); bt.classList.add('arm'); bt.innerHTML = `<span class="arm-t">한 번 더<br><small>두루마리 +${sg.scroll}</small></span>`; return; }   // 실수로 지우지 않게 두 번 누른다
-      const r = Meta.salvage([uid]); if (!r.n) return; sfx.coin && sfx.coin(); this.closePop(); this.render(); this.toast(`분해: ${SLOT_BY[sg.slot].name} 두루마리 +${sg.scroll} · 골드 +${sg.gold}`);
+      const r = Meta.salvage([uid]); if (!r.n) return; sfx.buy(); this.closePop(); this.render(); this.toast(`분해: ${SLOT_BY[sg.slot].name} 두루마리 +${sg.scroll} · 골드 +${sg.gold}`);
     };
   },
   /* 일괄 장착: 확인 없이 바로(더 좋은 것만 끼우고 빼지는 않는다). 바뀐 칸마다 빛, 전투력 변화 표시 */

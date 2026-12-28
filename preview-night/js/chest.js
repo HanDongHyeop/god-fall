@@ -110,6 +110,10 @@ UI.cxRing = function (el, col, back, z = 1, under) {
   UI.showResult = function (r, rw) {
     old.call(this, r, rw); if (CX_OLD) return; const el = $('mResult'), g = game.godId || Meta.s.god, h = document.createElement('div'); h.className = 'rs-hero ' + (r.clear ? 'win' : 'lose');
     const im = new Image(); im.alt = ''; im.onload = () => h.classList.add('ok'); im.onerror = () => h.remove(); im.src = `assets/god/${g}/res_${r.clear ? 'win' : 'lose'}.webp`; h.append(im); const t = el.querySelector('.rs-t'); el.insertBefore(h, t);
+    // v110 마지막 한 방: 나를 쓰러뜨린 것의 그림 + 이기는 법(밟기 신발 / 쏘기 / 피하기 그림). 글 없음. 포기 · 숨 · 함정은 안 나온다
+    const K = !r.clear && game.p && game.p.hp <= 0 && game.killer; if (K && (K.t === 'shot' ? ok(IMG.fx2_ebul) : ok(K.im))) {
+      const k = document.createElement('div'); k.className = 'rs-kill'; const c = document.createElement('canvas'); c.width = c.height = 200; const x = c.getContext('2d'); if (K.t === 'shot') x.drawImage(IMG.fx2_ebul, K.hue * 64, 0, 64, 64, 40, 40, 120, 120); else { const m = K.im, q = 192 / Math.max(m.naturalWidth, m.naturalHeight), w = m.naturalWidth * q, H = m.naturalHeight * q; x.drawImage(m, 100 - w / 2, 198 - H, w, H); }
+      const i = document.createElement('i'); i.style.setProperty('--m', K.t === 'shot' ? TM.lr : K.stomp ? TM.boot : TM.shot); k.append(c, i); h.append(k); }
     if (!r.clear) setTimeout(() => { if (h.isConnected && el.classList.contains('on')) sfx.land(); }, 330);
   };
 }

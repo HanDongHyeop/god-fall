@@ -45,7 +45,7 @@ function monSkillTick(e, dt) {
   if (sk === 'charge') { if (p.onGround && Math.abs(p.y + p.h / 2 - (e.y + e.r)) < 10 && d < 200) { e.tele = e.teleMax = .5; sfx.rumble && sfx.rumble(); } else e.skT = .25; return; }
   if (d > (sk === 'laser' ? 380 : 330)) { e.skT = .4; return; }
   if (sk === 'blink') { startBlink(e); return; }
-  e.tele = e.teleMax = sk === 'laser' ? .8 : .5;
+  e.tele = e.teleMax = sk === 'laser' ? .8 : .5; sfx.charge();
   if (sk === 'laser') { e.beamY = e.y; g.fx.push({ type: 'warn', x0: TILE, x1: WORLD_W - TILE, y0: e.y - 7, y1: e.y + 7, x: 0, y: 0, t: 0, life: e.tele }); }
 }
 function monFire(e) {
@@ -68,7 +68,7 @@ function monFire(e) {
 /* 그림자: 흐려지며 사라지고 → 내 아래쪽 앞에 보라 표식 → 그 자리에 나타난다(표식이 나오는 동안은 맞지 않는다) */
 function startBlink(e) {
   const g = game, p = g.p, side = Math.random() < .5 ? -1 : 1;
-  e.blinkT = e.elite ? .45 : .6; e.hidden = true;
+  e.blinkT = e.elite ? .45 : .6; e.hidden = true; sfx.dash();
   e.dest = { x: clamp(p.x + side * (70 + Math.random() * 40), TILE + 20, WORLD_W - TILE - 20), y: p.y + 60 + Math.random() * 50 };
   g.fx.push({ type: 'mark', x: e.dest.x, y: e.dest.y, r: e.r + 10, col: '#ff5068', t: 0, life: e.blinkT });
   puff(e.x, e.y, 3, 10, 6);
@@ -80,12 +80,12 @@ function endBlink(e) {
 /* 박쥐 돌진: 깨어나면 붉은 선을 긋고 잠깐 멈췄다가 그 선을 따라 빠르게 날아간다 */
 function batDashStart(e) {
   const g = game, p = g.p, a = Math.atan2(p.y + 20 - e.y, p.x - e.x);
-  e.dashT = e.elite ? .4 : .55; e.dashA = a; e.vx = 0; e.vy = 0;
+  e.dashT = e.elite ? .4 : .55; sfx.charge(); e.dashA = a; e.vx = 0; e.vy = 0;
   g.fx.push({ type: 'warnRay', x: e.x, y: e.y, a, w: 14 * (e.sc || 1), len: 700, t: 0, life: e.dashT });
 }
 function batDashTick(e, dt, spd) {
   e.dashT -= dt; if (e.dashT > 0) return true;
-  const v = (170 + game.lvM * 9) * spd * (e.elite ? 2.1 : 1.8); e.vx = Math.cos(e.dashA) * v; e.vy = Math.sin(e.dashA) * v; e.dashT = 0; return false;
+  const v = (170 + game.lvM * 9) * spd * (e.elite ? 2.1 : 1.8); e.vx = Math.cos(e.dashA) * v; e.vy = Math.sin(e.dashA) * v; sfx.dash(); e.dashT = 0; return false;
 }
 /* 죽을 때 쓰는 능력. 보스가 쓰러지며 함께 죽는 몬스터는 쓰지 않는다 */
 function monDeath(e) {

@@ -77,7 +77,7 @@ function drawBoss() {
   if (b.phase === 2 && !b.mini && !CUE_OLD) { const rg = IMG['m_' + b.def.frames[bossFr(b)] + '_rg']; b.rgT = (b.rgT || 0) + 1 / 60; if (ok(rg) && !(FACE_OWN.includes(b.def.frames[0].slice(0, 2)) && bossFace(b))) { const u = Math.min(1, b.rgT / .35), k = .5 + .5 * Math.sin(b.rgT * 5.2), z = 1 + .02 * k, pd = .12 * w; ctx.globalAlpha = A0 * u * (.7 + .3 * k); ctx.drawImage(rg, (-w / 2 - pd) * z, -h - pd * z, (w + pd * 2) * z, (h + pd * 2) * z); } }
   ctx.globalAlpha = A0;
   ctx.drawImage(im, -w / 2, -h, w, h); ctx.globalAlpha = 1;
-  if (b.flash > 0) { const wi = bossImg(b, true); if (ok(wi)) { ctx.globalAlpha = .92; ctx.drawImage(wi, -w / 2, -h, w, h); ctx.globalAlpha = 1; } }
+  if (b.flash > 0) { const wi = bossImg(b, true); if (ok(wi)) { ctx.globalAlpha = .92 * (b.flS || 1); ctx.drawImage(wi, -w / 2, -h, w, h); ctx.globalAlpha = 1; } }
   ctx.restore();
   if (b.rest > 0 && b.landed) drawWeakMark(b.x, b.y - h / s * .92 * Math.min(1, b.sy), b.w * .8, b.rest); else if (b.miss && b.state === 'fury' && b.step === 3) drawDizzy(b.x, b.y - h / s * .92, b.w * .8, b.rest);   // v91 '지금 밟아' 표시
 }
@@ -91,7 +91,7 @@ function bossHitTest(bu) { if (game.boss.hidden) return false; const b = game.bo
 function hitBoss(dmg, crit, x, y, raw) {
   const g = game, b = g.boss; if (!b || !b.alive || b.state === 'intro' || b.state === 'dead') return;
   const d = raw ? dmg : Math.round(dmg * (1 + (g.st.bossPct || 0) + ((b.markU || 0) > g.t ? g.st.mark || 0 : 0)) * (b.open > .5 ? 1.25 : 1));   // v36 헤라 표식은 보스에도   // raw = 밟기(고정 피해, 보스 피해 보너스·입 벌림 배율 없음)
-  b.hp -= d; b.flash = .06; b.pop = 1; b.hitC = (b.hitC || 0) + 1;
+  b.hp -= d; { const d1 = CUE_OLD ? 9 : game.t - (b.flT ?? -9); b.flS = d1 < .06 || d1 >= .16 ? 1 : .34; if (d1 >= .16) b.flT = game.t; } b.flash = .06;   /* v108 연사로 맞는 동안 온몸이 내내 하얘 표정 · 예고가 안 보이던 것 → 새하얀 번쩍임은 0.16초에 한 번, 그 사이는 옅게 */ b.pop = 1; b.hitC = (b.hitC || 0) + 1;
   dmgNum(x, y - 6, d, !!(crit || b.open > .5), b);
   g.fx.push({ type: 'hit', x, y, r: crit ? 20 : 14, t: 0, life: .1, rot: Math.random() * 3 });   // v89 M-29 크기 단계: 보스 타격 = 큰 타격
   chunks(x, y, 3, [b.def.col[0], b.def.col[1]], 200, 3.4);
@@ -102,7 +102,7 @@ function hitBoss(dmg, crit, x, y, raw) {
 }
 function bossDie() {
   const g = game, b = g.boss;
-  if (g.mode === 'seal' && g.seal) { g.seal.dmg += b.maxHp; b.hp = b.maxHp; g.whiteout = .25; cueText(b.x, b.y - b.h - 20, '봉인이 다시 조여든다', '#ffd28a', true); g.fx.push({ type: 'ring', x: b.x, y: b.y - b.h * .5, r: 130, col: 'rgba(255,214,120,.95)', t: 0, life: .5 }); b.sy = .7; b.sx = 1.2; return; }   // v42 봉인전: 보스는 쓰러지지 않고 체력이 다시 찬다(준 피해는 계속 센다)
+  if (g.mode === 'seal' && g.seal) { g.seal.dmg += b.maxHp; b.hp = b.maxHp; g.whiteout = .25; if (!CUE_OLD) { g.seal.fillT = g.t; b.barGhost = 0; g.whiteout = .4; g.shake = Math.max(g.shake, 14); g.hitStop = Math.max(g.hitStop, 6 / 60); sfx.bigBoom(); sfx.roar(); vibrate(60); chunks(b.x, b.y - b.h * .5, 26, ['#ffd86a', '#ffb23a', '#fff3c0'], 420, 6); g.fx.push({ type: 'ring', x: b.x, y: b.y - b.h * .5, r: 200, col: 'rgba(255,214,120,.8)', t: 0, life: .7 }); } cueText(b.x, b.y - b.h - 20, '봉인이 다시 조여든다', '#ffd28a', true); g.fx.push({ type: 'ring', x: b.x, y: b.y - b.h * .5, r: 130, col: 'rgba(255,214,120,.95)', t: 0, life: .5 }); b.sy = .7; b.sx = 1.2; return; }   // v42 봉인전: 보스는 쓰러지지 않고 체력이 다시 찬다(준 피해는 계속 센다)
   g.bossDone = true; b.hp = 0; b.rest = 0; b.landed = false; b.hidden = false; b.alpha = 1; g.darkT = 0; g.haz = []; g.fx = g.fx.filter(f => !f.back);   /* v99 끊긴 공격의 예고 띠는 지운다 */ b.state = 'dead'; b.t = 0; g.state = 'bossdead'; g.timeScale = .28; g.bosses++; input.clearAll(); g.ebul = []; for (const e of g.enemies) if (e.alive) killEnemy(e, false);
   sfx.roar(); g.whiteout = .6; g.shake = 18; vibrate(120);
 }
@@ -112,8 +112,8 @@ function bossSet(st) { const b = game.boss; if (!b || b.state === 'dead') return
   if (st === 'idle' && b.pendRage) { st = 'rage'; b.pendRage = false; }
   if (st === 'idle' && b.def.float && !['intro', 'idle', 'rage'].includes(b.state)) { b.rest = FLOAT.rest[b.mini ? 'mini' : 'boss']; b.landed = false; }   // v91 떠 있는 보스는 공격을 마치면 내려앉아 쉰다
   if (st === 'rage' || st === 'fury') { b.rest = 0; b.landed = false; }   // v97 쉬던 중에 분노 · 이어치기로 넘어가면 '부딪혀도 안 다침'과 '지금 밟아' 표시를 끈다
-  if (BREATHE.on && st === 'idle' && !b.def.float && !b.mini && !game.mode && !['intro', 'idle', 'rage', 'fury'].includes(b.state) && b.y > b.floorY - 8) { b.rest = BREATHE.sec; b.landed = true; b.y = b.floorY; b.sy = .72; b.sx = 1.22; }
-  b.state = st; b.t = 0; b.step = 0; if (st !== 'idle') b.atkT = game.t; }
+  if (BREATHE.on && st === 'idle' && !b.def.float && !b.mini && !game.mode && !['intro', 'idle', 'rage', 'fury'].includes(b.state) && b.y > b.floorY - 8) { b.rest = BREATHE.sec; b.landed = true; b.y = b.floorY; b.sy = .72; b.sx = 1.22; sfx.tired(); }
+  b.state = st; b.t = 0; b.step = 0; if (st !== 'idle') b.atkT = game.t; if (['spit', 'ring', 'spiral', 'summon', 'brood', 'spore', 'orbs', 'toll'].includes(st)) sfx.warn(); }   // v110 예고에 소리가 없던 기술
 const miniFury = b => FURY.mini.on && b.mini && b.def.fury && !!game.midStage && !game.mode && chapterOf(game.wave) < 2;   // v98 M-43 챕터 1 · 2의 6판 중간 보스만(함정 방 · 도전 · 어려움은 그대로)
 function pickAttack(b) {
   const w = Object.assign({}, b.def.weights), pool = [];
@@ -171,7 +171,7 @@ function bossTick(dt) {
     if (!lunge && p.vy > -40 && feet - topB < 26) {
       // 머리 밟기(v32): 밟기만으로는 보스 45번, 중간 보스 무리 전체 18번(data.js STOMP). 재장전은 없다(탄이 주 공격)
       p.stT = STOMP_FIX.near; if (!(b.stompT > 0)) { b.stompT = .2; const n = bossStomps(b); addCombo(); hitBoss(Math.ceil(b.maxHp / n), false, p.x, p.y + p.h / 2, true); }
-      p.vy = (input.jumpHeld || input.keys.j ? -T.stompHoldV : -T.stompV) * (1 + (g.st.stompBounce || 0)); p.squash = -.3; p.spin = 1; g.kick = 5; feathers(p.x, p.y + 6, 3, 110); sfx.land(); g.shake = Math.max(g.shake, 4);
+      p.vy = (input.jumpHeld || input.keys.j ? -T.stompHoldV : -T.stompV) * (1 + (g.st.stompBounce || 0)); p.squash = -.3; p.spin = 1; g.kick = 5; feathers(p.x, p.y + 6, 3, 110); CUE_OLD ? sfx.land() : sfx.stomp(p.combo); g.shake = Math.max(g.shake, 4);   /* v110 보스를 밟는 것이 보통 괴물보다 약하게 들리던 것 */
     } else if (famLv('butt') >= 2 && p.vy < 0 && p.y > b.y - hh * .55) {
       // v33 들이받기(미노타우로스의 뿔·포세이돈의 황소): 몸 아래쪽을 올라가며 치면 다치지 않고 밟기와 같은 피해(황소 ×1.5, 흡혈 20%)
       if (!(b.buttT > 0)) {
@@ -191,7 +191,7 @@ function bossTick(dt) {
   if (s === 'idle' || s === 'rage') {
     if (s === 'idle' && b.rest > 0 && b.landed && !b.def.float && !b.mini) {   // v103 숨 고르기(BREATHE)
       b.rest -= dt; b.y = floorY; b.open = 1; const sh = b.rest < .3 ? Math.sin(b.rest * 60) * .05 : 0; b.sy = .82 + Math.sin(b.rest * 9) * .04 + sh; b.sx = 1.13 - Math.sin(b.rest * 9) * .03 - sh;
-      b.t = 0; if (b.rest <= 0) { b.rest = 0; b.landed = false; b.open = 0; b.sy = 1.16; b.sx = .88; b.t = Math.max(0, (b.cool - BREATHE.after) / speedK); } return;
+      b.t = 0; if (b.rest <= 0) { b.rest = 0; sfx.wake(); b.landed = false; b.open = 0; b.sy = 1.16; b.sx = .88; b.t = Math.max(0, (b.cool - BREATHE.after) / speedK); } return;
     }
     b.open = s === 'rage' && b.t < .6 ? 1 : 0;
     if (b.mini) miniRoam(b, dt, moveK);
@@ -368,7 +368,7 @@ function bossTick(dt) {
       if (b.t > .55 / speedK) { b.step = 1; b.t = 0; b.marked = false; b.spA = Math.random() * 6.28; b.spDir = Math.random() < .5 ? -1 : 1; b.shotT = 0; }
     } else {
       const arms = b.mini ? 2 : b.phase === 2 ? 3 : 2; b.spA += b.spDir * 2.3 * dt; b.shotT -= dt;
-      if (b.shotT <= 0) { b.shotT = .1 / Math.min(1.2, speedK); for (let i = 0; i < arms; i++) { const a = b.spA + i / arms * 6.283, v = 150 * speedK; bossShot(cx, cy, Math.cos(a) * v, Math.sin(a) * v, b); } sfx.spit(); }
+      if (b.shotT <= 0) { b.shotT = .1 / Math.min(1.2, speedK); for (let i = 0; i < arms; i++) { const a = b.spA + i / arms * 6.283, v = 150 * speedK; bossShot(cx, cy, Math.cos(a) * v, Math.sin(a) * v, b); } if (sfx.limit('spz', 280)) sfx.spit(); }   /* v110 0.1초마다 이어지던 뱉는 소리 → 0.28초마다 */
       if (b.t > (b.mini ? 1.5 : 2.3)) { b.open = 0; bossSet('idle'); }
     }
     return;
