@@ -31,6 +31,7 @@ const FALL_MAP = [
   { ledge: .10, brk: .12, one: .36, blk: .24, gap: [4, 2], ow: [2, 1], bw: [1, 2], lw: [1, 2], spike: .8, walk: .7, bat: .05 },   // 에레보스: 발판이 드문 허공
 ];
 const FALL_BAND = BIOMES.map(b => loadImg('fall_' + b.id, `assets/map/fall/${b.id}.webp`, true));
+loadImg('hud_gift', 'assets/ui/fx2/gift.webp', true);   // v105 HUD 선물 막대 끝 그림
 const FALL_CARD = loadImg('fall_card', 'assets/ui/ico_card.webp', true);   // v101 카드로 바로 읽히는 그림(예전 구름 위 신전 그림은 '카드'로 안 읽힘, 채점). v98 막대가 찼을 때 막대 끝에 켜 두는 능력 카드 그림
 const FALL_NO = new Set(['member', 'interest', 'purse']);   // v96 이 모드에는 좌판 · 샛길 · 판 넘김이 없어 효과가 없는 카드 → 카드 창에서 뺀다(카드가 귀해졌으니)
 const fallLv = q => { const A = FALL.lv, z = Math.max(0, Math.floor(q)), t = q - z, at = i => i < A.length ? A[i] : A[A.length - 1] + (i - A.length + 1) * FALL.lvStep; return at(z) + (at(z + 1) - at(z)) * t; };

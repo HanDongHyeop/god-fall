@@ -326,14 +326,14 @@ function drawAuraBack() {
   // 바깥 겹: 주황 큰 불꽃 11개(몸 아래 반원에서 솟는다)
   const N = 11;
   for (let i = 0; i < N; i++) {
-    const u = i / (N - 1), a = Math.PI * u, mid = Math.sin(a), bx = X - Math.cos(a) * 19 * s * grow, by = Y + 20 * s - mid * 6 * s;
+    const u = i / (N - 1), a = Math.PI * u, mid = Math.sin(a), bx = X - Math.cos(a) * 19 * s * grow, by = Y + (CUE_OLD ? 20 - mid * 6 : 7 + 17 * mid) * s;   // v105 불꽃 밑동을 둥글게(가운데가 가장 낮게) — 예전엔 한 줄로 늘어서 네모판처럼 잘려 보였다
     const h = (34 + 26 * mid + 10 * Math.sin(t * 8.1 + i * 2.1)) * s * grow * fl, w = (7 + 2 * mid) * s * grow, sw = Math.sin(t * 5.3 + i * 1.7) * 6 * s;
     if (inrOk()) { ctx.globalAlpha = A * .5; inrFlame(bx, by + 3 * s, h * .92, t + i * .29, .62, -Math.cos(a) * .3 + sw * .008); ctx.globalAlpha = A; continue; }   // v91 그린 불꽃(흐름서 M-32)
     flameTongue(bx, by, h, w, sw, -Math.cos(a) * .22, 'rgba(255,214,110,.75)', 'rgba(255,150,40,.42)', 'rgba(255,90,20,0)');
   }
   // 안쪽 겹: 흰빛 작은 불꽃 7개
   for (let i = 0; i < 7; i++) {
-    const u = i / 6, a = Math.PI * (.12 + .76 * u), mid = Math.sin(a), bx = X - Math.cos(a) * 13 * s * grow, by = Y + 16 * s - mid * 4 * s;
+    const u = i / 6, a = Math.PI * (.12 + .76 * u), mid = Math.sin(a), bx = X - Math.cos(a) * 13 * s * grow, by = Y + (CUE_OLD ? 16 - mid * 4 : 5 + 14 * mid) * s;
     const h = (22 + 18 * mid + 7 * Math.sin(t * 10.3 + i * 2.7)) * s * grow * fl, w = 5 * s * grow, sw = Math.sin(t * 6.7 + i * 2.3) * 4 * s;
     if (inrOk()) { ctx.globalAlpha = A * .55; inrFlame(bx, by + 2 * s, h * .8, t * 1.15 + i * .37, .6, -Math.cos(a) * .24 + sw * .008); ctx.globalAlpha = A; continue; }
     flameTongue(bx, by, h, w, sw, -Math.cos(a) * .18, 'rgba(255,255,235,.85)', 'rgba(255,236,150,.5)', 'rgba(255,200,80,0)');
@@ -348,7 +348,7 @@ function drawAuraFront() {
     const A = highAlpha(), inK = p.highIn === undefined ? 1 : p.highIn, grow = .5 + .5 * (1 - Math.pow(1 - inK, 3));
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = A * .5;
     for (let i = 0; i < 5; i++) {
-      const u = i / 4, bx = X + (u - .5) * 30 * s * grow, by = Y + 22 * s, h = (14 + 6 * Math.sin(t * 9 + i * 1.9)) * s * grow, sw = Math.sin(t * 6 + i) * 3 * s;
+      const u = i / 4, bx = X + (u - .5) * 30 * s * grow, by = Y + (CUE_OLD ? 22 : 25 - Math.abs(u - .5) * 22) * s, h = (14 + 6 * Math.sin(t * 9 + i * 1.9)) * s * grow, sw = Math.sin(t * 6 + i) * 3 * s;
       if (inrOk()) { inrFlame(bx, by + 2 * s, h * .95, t * 1.1 + i * .41, .8, sw * .02); continue; }
       flameTongue(bx, by, h, 4.5 * s * grow, sw, 0, 'rgba(255,240,190,.7)', 'rgba(255,170,60,.35)', 'rgba(255,110,20,0)');
     }

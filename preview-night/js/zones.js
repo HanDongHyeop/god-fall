@@ -11,7 +11,7 @@ const ZONE_INFO = {
   spike: { title: '가시 림보', rule: '괴물을 밟으며 내려가세요', col: '#ff6c8a' },
 };
 const ZONE = {
-  dark: { sight: 118, torch: 170, every: [15, 19], gate: 2 },                                  // 시야 반지름 · 켠 횃불이 밝히는 반지름 · 봉인 바닥 간격(칸) · 열리는 틈(칸)
+  dark: { sight: 146, torch: 170, every: [15, 19], gate: 2 },                                  // 시야 반지름 · 켠 횃불이 밝히는 반지름 · 봉인 바닥 간격(칸) · 열리는 틈(칸)
   water: { grav: .6, maxFall: .6, run: .86, o2: 100, drain: 4.5, clam: 40, hurt: .06, every: 1, gap: 13, rows: .5, accel: .3, drag: 3, walk: .45, fish: [2.2, 3.4], cruise: 120, jelly: 16, shade: 1.15 },   // v62 walk = 바닥 괴물 배수(물속엔 헤엄치는 괴물이 주인), fish = 물고기(박쥐 자리) 돌진 간격 초, cruise = 헤엄 속도, jelly = 해파리(눈알 자리) 둥실 폭, shade = 그림자 속도 배수(물 저항을 안 받는다). accel = 좌우 가속 배수(물의 관성: 천천히 붙고 멈출 때 미끄러진다), drag = 솟아오를 때 물 저항(초당 감쇠). 산소 100이 약 22초. 0이면 1초마다 최대 체력의 6%. v61 rows = 판 길이 배수(천천히 떨어지고 조개를 찾느라 같은 길이에서 전투 판이 약 3배 걸려서)
   spike: { spacing: .55, net: [16, 20], gap: 3, wallDmg: 18 },                                  // 떠다니는 괴물 간격 배수 · 가시 바닥 간격(칸) · 틈(칸) · 벽 가시 피해(챕터 배수 전)
 };
@@ -117,11 +117,12 @@ function drawZoneObjs() {
   }
 }
 /* 화면 전체 효과: 어둠(구멍 뚫린 막) · 물빛. 오프스크린 캔버스를 쓰지 않는다(아이폰) */
+function drawWaterTint(k, pad = 0) { const W = view.W, H = view.H, wg = ctx.createLinearGradient(0, 0, 0, H); wg.addColorStop(0, `rgba(40,160,220,${.26 * k})`); wg.addColorStop(1, `rgba(8,50,135,${.46 * k})`); ctx.fillStyle = wg; ctx.fillRect(-pad, -pad, W + pad * 2, H + pad * 2); }
 function drawZoneScreen() {
   const g = game, s = view.s, W = view.W, H = view.H, p = g.p; if (!g.zone || g.room || !p) return;
   if (g.zone === 'water') {
     // v62(오너: 수중인지 티가 안 난다) 물빛을 진하게 + 위에서 내려오는 빛줄기 · 떠다니는 부유물 · 올라가는 거품 · 가장자리 푸른 그늘. 모두 그때그때 계산(배열 · 오프스크린 캔버스 없음)
-    const wg = ctx.createLinearGradient(0, 0, 0, H); wg.addColorStop(0, 'rgba(40,160,220,.26)'); wg.addColorStop(1, 'rgba(8,50,135,.46)'); ctx.fillStyle = wg; ctx.fillRect(0, 0, W, H);
+    drawWaterTint(.3);   // v105 물빛의 대부분은 괴물 · 주인공 뒤에(render.js), 앞에는 30%만 → 물속에서도 몸이 또렷하다
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     for (let i = 0; i < 4; i++) {   // 빛줄기: 위에서 비스듬히, 천천히 흔들린다
       const cx = W * (.12 + i * .27) + Math.sin(g.t * .35 + i * 1.7) * 26 * s, w0 = (18 + (i % 2) * 14) * s, w1 = w0 * 3.2, sk = 70 * s, a = .07 + .035 * Math.sin(g.t * .8 + i * 2.1);
@@ -141,18 +142,10 @@ function drawZoneScreen() {
   if (g.zone === 'dark') {
     const holes = [[wx(p.x), wy(p.y - 6), zoneSight() * s]];
     for (const t of g.torches) if (t.lit) { const y = wy(t.y - 30); if (y > -300 * s && y < H + 300 * s) holes.push([wx(t.x), y, ZONE.dark.torch * s * Math.min(1, .3 + t.t * 2)]); }
-    // 어둠 = 가로 띠로 나눠 '구멍들의 합집합'을 뺀 곳만 칠한다(구멍이 겹쳐도 겹친 곳이 다시 어두워지지 않는다). 반지름을 줄여 가며 3번 겹쳐 가장자리를 부드럽게
-    const band = Math.max(3, Math.round(2.2 * s));
-    for (const [k, a] of [[.7, .38], [.86, .5], [1, .8]]) {
-      ctx.fillStyle = `rgba(4,3,10,${a})`;
-      for (let y0 = 0; y0 < H; y0 += band) {
-        const yc = y0 + band / 2, iv = [];
-        for (const [x, y, r0] of holes) { const r = r0 * k, dy = yc - y; if (Math.abs(dy) < r) { const hw = Math.sqrt(r * r - dy * dy); iv.push([x - hw, x + hw]); } }
-        if (!iv.length) { ctx.fillRect(0, y0, W, band); continue; }
-        iv.sort((p1, p2) => p1[0] - p2[0]); let cur = 0;
-        for (const [l, r] of iv) { if (l > cur) ctx.fillRect(cur, y0, l - cur, band); if (r > cur) cur = r; }
-        if (cur < W) ctx.fillRect(cur, y0, W - cur, band);
-      }
+    // v105 어둠 = '구멍 밖'만 겹쳐 자르고(clip evenodd를 구멍마다) 칠하기를 반지름을 늘려 가며 열 번 → 가장자리가 부드러운 원(예전 가로 띠 방식은 계단처럼 깨지고 세 겹 띠가 보였다). 빛 밖도 16%는 남겨 아래에서 올 것이 어렴풋이 보인다(예전 6%)
+    for (let q = 0; q < 10; q++) { const k = .56 + q * .049;
+      ctx.save(); for (const [x, y, r0] of holes) { ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.moveTo(x + r0 * k, y); ctx.arc(x, y, r0 * k, 0, 7); ctx.clip('evenodd'); }
+      ctx.fillStyle = 'rgba(4,3,10,.167)'; ctx.fillRect(0, 0, W, H); ctx.restore();
     }
     // 꺼진 횃불의 불씨는 어둠 위에도 보인다
     for (const t of g.torches) if (!t.lit) { const x = wx(t.x), y = wy(t.y - 30); if (y < -20 || y > H + 20) continue; const a = .5 + .4 * Math.sin(g.t * 5 + t.x); if (inrOk()) { inrCoal(x, y - 1 * s, .5 + .5 * Math.sin(g.t * 5 + t.x)); continue; } ctx.fillStyle = `rgba(255,150,60,${a})`; ctx.beginPath(); ctx.arc(x, y, 3 * s, 0, 7); ctx.fill(); ctx.fillStyle = `rgba(255,170,80,${a * .25})`; ctx.beginPath(); ctx.arc(x, y, 12 * s, 0, 7); ctx.fill(); }

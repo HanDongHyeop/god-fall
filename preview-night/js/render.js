@@ -549,7 +549,7 @@ function dmgLook(m, x, y, pop) {
 function textOut(t, x, y, col = '#fff', lw = 3) { const s = view.s; ctx.lineWidth = lw * s; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(8,8,20,.92)'; ctx.strokeText(t, x, y); ctx.fillStyle = col; ctx.fillText(t, x, y); }
 /* HUD 색: v60 그을린 갈색 양피지 UI(style.css 'UI 풍' 구간)와 맞춘 색 */
 const HUD_BASE = { bg: 'rgba(28,18,10,.9)', hp1: '#f0705a', hp2: '#b8322a', xp1: '#d99a2e', xp2: '#ffe2a0', xpTx: '#ffe2a0', gold: '#f0b84a', idle: '#5a4226' };
-function hudPipLayout(W, s) { return { x: W * .635, gap: 9.5 * s, r: 4.2 * s }; }
+function hudPipLayout(W, s) { return { x: W * .629, gap: 10 * s, r: 4.7 * s }; }
 /* v88 막대 · 판 점 = 그린 그림(출시점검/이펙트UI_그림교체_2026-12-22). 막대는 틀 · 채움 모두 양 끝을 늘리지 않는 3조각으로 그린다(둥근 끝이 찌그러지지 않게) */
 function slice3(im, x, y, w, h, capK) {
   if (!ok(im) || w <= 0) return; const sw = im.naturalWidth, sh = im.naturalHeight, sc = Math.round(sh * capK), dc = Math.min(w / 2, h * sc / sh);
@@ -586,7 +586,8 @@ function drawHUD() {
     if (owed) ctx.globalAlpha = .5;   // v102 시작 카드로 첫 선물을 미리 받은 판: 찬 막대 + 카드가 흐리게
     const ft = GB.fullT !== undefined ? g.t - GB.fullT : 9, mp = miss ? .9 * Math.abs(Math.sin(Math.PI * 2 * clamp((g.t - GB.missT) / .9, 0, 1))) : ft > .4 && ft < .75 ? 1.1 * Math.sin(Math.PI * (ft - .4) / .35) : 0, mh = (xh + 2 * s) * (1 + mp);
     hudBar(left - gw * mp * .02, xy - 1 * s - (mh - xh - 2 * s) * .3, gw * (1 + mp * .04), mh, g.hudXp, max && ft > .4 ? 'gold' : 'green');   /* v98 금색은 반짝이가 닿는 순간부터 */   // v88 그린 막대: 차는 동안 초록, 가득 = 금빛 선물
-    ctx.font = `${14 * s * (1 + mp * .1)}px ${FONT}`; ctx.textAlign = 'left'; textOut('선물', left + gw * (1 + mp * .02) + 7 * s, xy + xh / 2, miss ? '#ff9a8a' : max && ft > .4 ? TH.gold : TH.xpTx, 2.4); ctx.textAlign = 'center';
+    ctx.font = `${14 * s * (1 + mp * .1)}px ${FONT}`; const gf = IMG.hud_gift; if (!CUE_OLD && ok(gf)) { const D = 21 * s * (1 + mp * .5), gx = left + gw + 11 * s, gy = xy + xh / 2 - 1 * s, ga = ctx.globalAlpha; ctx.save(); ctx.translate(gx, gy); if (miss) ctx.rotate(Math.sin(g.t * 46) * .16); else if (max && ft > .4) ctx.rotate(Math.sin(g.t * 9) * .07); ctx.globalAlpha = ga * (miss ? .55 : max ? 1 : .7 + .3 * k); ctx.drawImage(gf, -D / 2, -D / 2, D, D * gf.naturalHeight / gf.naturalWidth); ctx.restore(); }   // v105 '선물' 글 대신 튜토리얼에서 배운 그 상자
+    else { ctx.textAlign = 'left'; textOut('선물', left + gw * (1 + mp * .02) + 7 * s, xy + xh / 2, miss ? '#ff9a8a' : max && ft > .4 ? TH.gold : TH.xpTx, 2.4); ctx.textAlign = 'center'; }
     const sp = IMG.fx2_spark; if (ft < .6 && ok(sp)) for (let i = 0; i < 3; i++) { const q = clamp((ft - i * .06) / .42, 0, 1); if (q <= 0 || q >= 1) continue; const e = q * q, cs = sp.naturalHeight, D = (30 - 10 * e) * s, x = wx(p.x) + (left + gw * (.92 - i * .16) - wx(p.x)) * e + Math.sin(Math.PI * q) * (i - 1) * 34 * s, y = wy(p.y) - 24 * s + (xy - wy(p.y) + 24 * s) * e; ctx.drawImage(sp, 0, 0, cs, cs, x - D / 2, y - D / 2, D, D); }
     // v98 채점 '여운': 다 찬 뒤 구역 끝까지 막대 끝에 능력 카드 그림을 켜 두고 2초마다 한 번 톡 + 반짝
     const ci = IMG.fall_card; const near = !miss && !(max && ft > .4) && g.hudXp > .75; if (near && ok(ci)) { const h = 26 * s, w = h * ci.naturalWidth / ci.naturalHeight; ctx.globalAlpha = .25 + .45 * clamp((g.hudXp - .75) / .25, 0, 1); ctx.drawImage(ci, left + gw - 10 * s - w / 2, xy + xh / 2 - h / 2, w, h); ctx.globalAlpha = 1; }   // 예고: 4분의 3부터 흐리게 떠서 찰수록 밝아진다
@@ -670,6 +671,7 @@ function render(dt) {
   // 중간 보스는 발판과 어두운 막 앞에 그린다. 바닥 아래만 잘라 땅에서 올라오는 모습은 그대로 둔다
   if (!g.minis && g.boss && g.boss.alive !== false) { const B = g.boss, fy = B.floorY === undefined ? 1e6 : B.floorY; ctx.save(); ctx.beginPath(); ctx.rect(0, -view.H, view.W, view.H + wy(fy) + (B.y > fy + 4 ? 0 : 6 * view.s)); ctx.clip(); drawBoss(); ctx.restore(); drawBossBits(); }   // v103 채점 '발판이 보스 몸을 가로지른다' → 챕터 보스도 중간 보스처럼 발판 앞에
   if (g.minis) { ctx.save(); ctx.beginPath(); ctx.rect(0, -view.H, view.W, view.H + wy((g.midStage || g.room).floorY)); ctx.clip(); drawMinis(); ctx.restore(); drawBossBits(); }
+  if (g.zone === 'water' && !g.room) drawWaterTint(.75, 40);   // v105 물빛은 괴물 · 주인공 뒤에
   for (const j of g.jars) if (j.alive) drawJar(j);
   drawZoneObjs();   // v41 구역 물건
   for (const s of g.shards) drawShard(s);
