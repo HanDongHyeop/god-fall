@@ -528,11 +528,12 @@ function drawFx2() {
   if (DMG_LOOK) for (const m of g.popups) {   // v99 시안: '내가 맞음 · 피했다!'는 몬스터 숫자보다 위에
     if (!m.look || m.dmg) continue;
     if (m.follow && g.p) { m.x = g.p.x; m.y = g.p.y - m.follow; }
-    ctx.globalAlpha = m.t > .7 ? Math.max(0, (1 - m.t) / .3) : 1; dmgLook(m, clamp(wx(m.x), 80 * s, view.W - 80 * s), Math.max(wy(m.y) - m.t * 28 * s, 64 * s) - DMG_LOOK.up * s, 1 + .5 * Math.max(0, 1 - m.t / .13)); ctx.globalAlpha = 1;
+    ctx.globalAlpha = m.t > .7 ? Math.max(0, (1 - m.t) / .3) : 1; dmgLook(m, clamp(wx(m.x), 80 * s, view.W - 80 * s), Math.max(wy(m.y) - m.t * 28 * s - DMG_LOOK.up * s, (64 + DMG_LOOK[m.look][0] / 2) * s),   /* v100 화면 맨 위에서 보스 체력 막대 밑으로 들어가지 않게: 글자 위 끝이 64px 아래 */
+      1 + .5 * Math.max(0, 1 - m.t / .13)); ctx.globalAlpha = 1;
   }
 }
 
-/* v99 시안 숫자(data.js DMG_LOOK, ?dmg=a|b|c): 겉테 → 테 → 글자 순서로 두세 겹. 한 겹 테보다 밝은 배경 · 어두운 몸 모두에서 갈라진다 */
+/* v99 · v100 피해 숫자(data.js DMG_LOOK, 기본 c · ?dmg=old|a|b): 겉테 → 테 → 글자 순서로 두세 겹. 한 겹 테보다 밝은 배경 · 어두운 몸 모두에서 갈라진다 */
 function dmgLook(m, x, y, pop) {
   const s = view.s, [fs, col, ink, lw, rim, rw] = DMG_LOOK[m.look];
   ctx.font = `${fs * s * pop}px ${FONT}`; ctx.lineJoin = 'round';

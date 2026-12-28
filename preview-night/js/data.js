@@ -560,9 +560,9 @@ const SURV_OLD = { hp: .2, fill: 0, hebe: .3, hide: .08, snack: .06, nike: .15, 
 const SURV = { .../[?&]surv=old(?:&|$)/.test(location.search) ? SURV_OLD : SURV_NEW }, surv = () => game.mode === 'eel' ? SURV_OLD : SURV;
 const CARD_K = { chain: .28, chainN: 1, corpse: .18, pierceN: 1, hydra: .1, avatarPct: .35, side: .2, fanIn: .22, fanOut: .16, owl: .24, strike: .85, heavyPct: .25, aresCrit: .12, seek: [36, 70, 120, 180] };   // v67a 카드 숫자 한곳(문구와 같은지 qa_v67a가 본다): 번개 탄 옮겨 가는 피해 · 마리 수, 망자의 폭죽 폭발, 관통 횟수, 히드라 독니, 신의 현현 공격력 %. v67b(오너 '아직 세, 더 낮춰', 31번 문서 2-5) 더 낮추고 세 갈래 양옆 · 부채 안쪽/바깥 · 올빼미 · 낙뢰 · 무거운 일격(+20%로 내리면 발사 간격 +20%와 상쇄돼 이득이 0 → +25% 그대로) · 아레스 치명 · 유도 거리(일반 ~ 전설)도 여기로 모았다
 const CARD_PITY = { after: 4, hero: .12, legend: .05, specialLegendOnly: true };   // v67a 전설 연속 보정은 중간 보스·빛나는 선물에만
-/* v99(2026-12-27 밤, 흐름서 M-44 · 카드 5) 피해 숫자를 또렷하게 — 시안 3개. 기본(주소에 ?dmg= 없음)은 지금 그대로. a = 밝은 겉테 한 겹 더 · b = 크기 · c = 흰 글자 + 뜻은 테 색 + 좌우로 비켜 뜸.
+/* v99(2026-12-27 밤, 흐름서 M-44 · 카드 5) 피해 숫자를 또렷하게 — v100(오너 2026-12-28) **c 확정 = 기본**. 비교 주소: ?dmg=old = 예전(v99까지) 모습 · ?dmg=a · ?dmg=b · ?dmg=c(기본과 같음). a = 밝은 겉테 한 겹 더 · b = 크기 · c = 흰 글자 + 뜻은 테 색 + 좌우로 비켜 뜸.
    n 보통 · c 치명/밟기 · h 내가 맞음 · m 피함 = [크기 px, 글자색, 테 색, 테 굵기, 겉테 색, 겉테 굵기]. up = 내가 맞음 · 피함이 시작하는 자리를 더 올리는 px, side = 좌우로 비키는 px, stack = 0.35초 안에 같은 곳에 이어지면 두 개마다 위로 한 칸(px) */
-const DMG_LOOK = (() => { const k = (/[?&]dmg=([abc])(?:&|$)/.exec(typeof location === 'undefined' ? '' : location.search) || [])[1], cream = '#fff3d6', ink = '#1a0a1e'; return !k ? null : { k, ...({
+const DMG_LOOK = (() => { const k = (/[?&]dmg=(a|b|c|old)(?:&|$)/.exec(typeof location === 'undefined' ? '' : location.search) || [])[1] || 'c', cream = '#fff3d6', ink = '#1a0a1e'; return k === 'old' ? null : { k, ...({
   a: { n: [15, '#ffffff', ink, 4, null, 0], c: [19, '#ffd83a', ink, 3.8, cream, 1.3], h: [21, '#ff3f55', ink, 4, cream, 1.6], m: [19, '#ffd83a', ink, 3.8, cream, 1.3], up: 3, side: 0 },
   b: { n: [18, '#ffffff', ink, 5, null, 0], c: [23, '#ffe05a', ink, 5.6, null, 0], h: [27, '#ff6a76', ink, 6.4, null, 0], m: [22, '#ffe27a', ink, 5.6, null, 0], up: 7, side: 0 },
   c: { n: [17, '#ffffff', '#3a2a5a', 4.4, ink, .9], c: [20, '#fff0a0', '#b8460a', 4.6, ink, 1], h: [26, '#ffffff', '#d0142e', 6, ink, 1.3], m: [20, '#ffffff', '#1c7a3a', 4.6, ink, 1], up: 6, side: 16, stack: 14 },
