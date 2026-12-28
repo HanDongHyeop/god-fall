@@ -78,7 +78,7 @@ function drawModeFront() {
 /* v91 '지금 밟아도 된다' 표시 = 이미 있는 그림만(그린 꺾쇠를 아래로 · 그린 반짝이가 머리 위를 돎). 장어 · 떠 있는 보스가 함께 쓴다. x · y = 밟을 자리(월드), left = 남은 초 */
 function drawWeakMark(x, y, w, left, n = 1) {
   const s = view.s, im = IMG.fx2_btn_chev, sp = IMG.fx2_spark, t = game.t, blink = left < .5 && Math.floor(t * 14) % 2 ? .35 : 1;
-  if (ok(sp)) { const cs = sp.naturalHeight; for (let i = 0; i < 3; i++) { const a = t * 4.2 + i * 2.094, D = 24 * s; ctx.globalAlpha = blink; ctx.drawImage(sp, 0, 0, cs, cs, wx(x + Math.cos(a) * w * .3) - D / 2, wy(y - 10 + Math.sin(a) * 5) - D / 2, D, D); } }
+  if (!CUE_OLD && drawDizzy(x, y - 6, w, left)) ; else if (ok(sp)) { const cs = sp.naturalHeight; for (let i = 0; i < 3; i++) { const a = t * 4.2 + i * 2.094, D = 24 * s; ctx.globalAlpha = blink; ctx.drawImage(sp, 0, 0, cs, cs, wx(x + Math.cos(a) * w * .3) - D / 2, wy(y - 10 + Math.sin(a) * 5) - D / 2, D, D); } }
   if (ok(im)) for (let i = 0; i < n; i++) { const X = wx(x + (i - (n - 1) / 2) * 84), h = 33 * s, W2 = h * im.naturalWidth / im.naturalHeight; for (let q = 0; q < 2; q++) { const k = (t * 1.8 + q * .5) % 1; ctx.save(); ctx.globalAlpha = blink * Math.sin(Math.PI * k); ctx.translate(X, wy(y - 62 + k * 34)); ctx.rotate(Math.PI / 2); ctx.drawImage(im, -W2 / 2, -h / 2, W2, h); ctx.restore(); } }
   ctx.globalAlpha = 1;
 }

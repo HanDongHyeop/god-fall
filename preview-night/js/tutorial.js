@@ -132,6 +132,6 @@ function ftueCardTip() {
   const f = Meta.s.ftue; if (!f || (f.tips && f.tips.card)) return;
   (f.tips || (f.tips = {})).card = true; Meta.save();
   const wait = () => { if (game.state !== 'card') return; if (!modal.ready) { setTimeout(wait, 150); return; }
-    Guide.card({ sel: '#cards', pad: 2, hand: false, text: '판을 깰 때마다 <b>능력 카드</b>를 하나 골라.<br>괴물을 많이 잡아 <b>선물</b> 막대를 채우면 <b>두 장</b>!' }); };
+    Guide.card({ sel: '#cards', pad: 2, hand: false, text: '괴물을 잡아 <b>선물</b> 막대를 채우면<br>판 끝에 <b>능력 카드</b>를 하나 골라!' }); };
   setTimeout(wait, 400);
 }

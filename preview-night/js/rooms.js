@@ -248,7 +248,7 @@ function miniTick(dt, r) {
     if (t > MINI_T.warn && !r.warned) { r.warned = true; g.shake = 7; sfx.roar(); sfx.bgmFor && sfx.bgmFor('boss'); vibrate(40); }
     if (r.warned && !r.revealed) { const q = Math.floor((t - MINI_T.warn) / .36); if (q !== r.warnQ) { r.warnQ = q; g.shake = Math.max(g.shake, 5); if (q > 0) sfx.drum && sfx.drum(); } }
     if (t > RV && !r.revealed) {
-      r.revealed = true; r.title = ['함정이다!', '쓰러뜨려야 나갈 수 있습니다']; g.whiteout = .45; g.shake = 14; sfx.roar(); sfx.boom(); vibrate(60); popup(WORLD_W / 2, r.floorY - 150, '중간 보스', '#ff8a8a', true);
+      r.revealed = true; r.title = ['함정이다!', '쓰러뜨려야 나갈 수 있습니다']; g.whiteout = .45; g.shake = 14; sfx.roar(); sfx.boom(); vibrate(60); cueText(WORLD_W / 2, r.floorY - 150, '중간 보스', '#ff8a8a', true);
       r.bg2 = 'trap'; r.bgK = 0;
       for (const it of r.bait || []) { puff(it.x, it.y - 26, 5, 16, 8); chunks(it.x, it.y - 20, 7, ['#ff6c7b', '#2a0f12', '#ffffff'], 260, 4); }
       if (r.baitCrystal) { puff(r.baitCrystal.x, r.baitCrystal.y, 7, 22, 10); chunks(r.baitCrystal.x, r.baitCrystal.y, 10, ['#ff6c7b', '#2a0f12', '#ffffff'], 300, 5); }
@@ -277,8 +277,8 @@ function miniTick(dt, r) {
 function miniFight() { const g = game; g.state = 'play'; g.p.inv = .8; input.blockUntil = performance.now() + 60; }
 /* 체력 100% 회복. 함정 방에서만 쓴다. 몸의 빛기둥·문구와 체력 막대의 초록빛으로 알린다 */
 function fullHeal() {
-  const g = game, p = g.p; g.hpFrom = p.hp; p.hp = p.maxHp; g.hudHp = p.hp; g.hpFlash = 1;
-  popup(p.x, p.y - 62, '체력 100% 회복!', '#8dffb0', true);
+  const g = game, p = g.p, up = p.maxHp - p.hp; g.hpFrom = p.hp; p.hp = p.maxHp; g.hudHp = p.hp; g.hpFlash = 1;
+  if (!cueText(p.x, p.y - 62, '체력 100% 회복!', '#8dffb0', true) && up > 0) { popup(p.x, p.y - 62, '+' + up, '#8dffb0', true); healCue(p.x, p.y - 20, 5); }
   g.fx.push({ type: 'pillar', x: p.x, y: p.y, w: 44, col: '#59e88c', t: 0, life: .7 });
   g.fx.push({ type: 'ring', x: p.x, y: p.y - 10, r: 78, col: '#8dffb0', t: 0, life: .45 });
   sparks(p.x, p.y - 10, 18, '#8dffb0', 220, .5); sfx.reward(); vibrate(40);
@@ -343,11 +343,11 @@ function drawDoorPrompt() {
 function roomItemNear() { const g = game, p = g.p, r = g.room; if (!r) return null; for (const it of r.items) if (!it.sold && Math.abs(p.x - it.x) < 24 && Math.abs(p.y - it.y) < 60 && p.onGround) return it; return null; }
 function roomBuy(it) {
   const g = game, p = g.p;
-  if (it.cost && p.shards < it.cost) { popup(it.x, it.y - 70, '파편이 모자랍니다', '#ff8a8a', true); sfx.empty(); return; }
-  if (it.hpCost) { const c = Math.round(p.maxHp * it.hpCost); if (p.hp <= c) { popup(it.x, it.y - 70, '체력이 모자랍니다', '#ff8a8a', true); sfx.empty(); return; } p.hp -= c; popup(p.x, p.y - 30, '-' + c, '#ff5068', true); }
+  if (it.cost && p.shards < it.cost) { cueText(it.x, it.y - 70, '파편이 모자랍니다', '#ff8a8a', true); nopeCue(it); return; }
+  if (it.hpCost) { const c = Math.round(p.maxHp * it.hpCost); if (p.hp <= c) { cueText(it.x, it.y - 70, '체력이 모자랍니다', '#ff8a8a', true); nopeCue(it); return; } p.hp -= c; popup(p.x, p.y - 30, '-' + c, '#ff5068', true); }
   p.shards -= it.cost; it.sold = true; it.buy(); sfx.buy();
   g.fx.push({ type: 'ring', x: it.x, y: it.y - 40, r: 44, col: 'rgba(255,230,140,.95)', t: 0, life: .35 }); sparks(it.x, it.y - 40, 12, '#ffe27a', 220, .4);
-  popup(it.x, it.y - 74, it.name + '!', '#ffe27a', true);
+  if (!cueText(it.x, it.y - 74, it.name + '!', '#ffe27a', true) && it.icon) iconCue('c_' + it.icon, it.x, it.y - 50, { h: 40 });
   if (it.once) for (const o of g.room.items) o.sold = true;
 }
 function crystalHit(b) {
@@ -403,8 +403,8 @@ function drawTrapWarn() {
     ctx.restore();
   }
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const k = 1 + .05 * blink;
-  ctx.font = `${Math.round(32 * s * k)}px ${FONT}`; textOut('WARNING', W / 2, cy - 7 * s, blink > .5 ? '#ff3b4a' : '#ffd24a', 4.2);
-  ctx.font = `${13 * s}px ${FONT}`; textOut('함정이다! 무언가 올라온다', W / 2, cy + 19 * s, '#fff', 2.8);
+  if (!CUE_OLD && warnSkulls(cy, k, t)) ; else { ctx.font = `${Math.round(32 * s * k)}px ${FONT}`; textOut('WARNING', W / 2, cy - 7 * s, blink > .5 ? '#ff3b4a' : '#ffd24a', 4.2);
+  ctx.font = `${13 * s}px ${FONT}`; textOut('함정이다! 무언가 올라온다', W / 2, cy + 19 * s, '#fff', 2.8); }
   ctx.globalAlpha = 1;
 }
 function drawRoomFront() {
@@ -415,8 +415,8 @@ function drawRoomFront() {
   const near = roomItemNear();
   for (const it of r.items) {
     if (it.sold) continue;
-    const x = clamp(wx(it.x), 44 * s, view.W - 44 * s), y = wy(it.y) - 62 * s;
-    if (it.cost) { const afford = p.shards >= it.cost, im = IMG.o_rose; ctx.font = `${13 * s}px ${FONT}`; textOut(String(it.cost), x + 5 * s, y, afford ? '#fff' : '#ff8a8a', 2.8); if (ok(im)) { const h = 12 * s, w = h * im.naturalWidth / im.naturalHeight, tw = ctx.measureText(String(it.cost)).width; ctx.drawImage(im, x + 5 * s - tw / 2 - w - 2 * s, y - h / 2, w, h); } }
+    const x = clamp(wx(it.x), 44 * s, view.W - 44 * s) + nopeX(it) * s, y = wy(it.y) - 62 * s;
+    if (it.cost) { const afford = p.shards >= it.cost, im = IMG.o_rose; ctx.font = `${(13 + 5 * Math.max(0, it.nope || 0) / .42) * s}px ${FONT}`; textOut(String(it.cost), x + 5 * s, y, it.nope > 0 ? '#ff3b4a' : afford ? '#fff' : '#ff8a8a', 2.8); if (ok(im)) { const h = 12 * s, w = h * im.naturalWidth / im.naturalHeight, tw = ctx.measureText(String(it.cost)).width; ctx.drawImage(im, x + 5 * s - tw / 2 - w - 2 * s, y - h / 2, w, h); } }
     else if (it.hpCost) { ctx.font = `${11.5 * s}px ${FONT}`; textOut(`체력 -${Math.round(it.hpCost * 100)}%`, x, y, '#ff8a8a', 2.6); }
   }
   if (near) {

@@ -67,14 +67,14 @@ function zoneTick(dt) {
       if (!stompOn(t, 14, 26) && !(Math.abs(p.x - t.x) < 16 && Math.abs(p.y - (t.y - 22)) < 30 && p.onGround === false && p.vy > 0)) continue;
       t.lit = true; t.t = 0; p.vy = -T.stompV * .9; p.squash = -.22; refill(p); sfx.boom(); vibrate(30); g.shake = Math.max(g.shake, 7);
       g.fx.push({ type: 'ring', x: t.x, y: t.y - 30, r: 120, col: 'rgba(255,190,100,.95)', t: 0, life: .45 }); sparks(t.x, t.y - 34, 14, '#ffb45a', 260, .5);
-      popup(t.x, t.y - 70, '길이 열렸다!', '#ffd28a', true);
+      cueText(t.x, t.y - 70, '길이 열렸다!', '#ffd28a', true);
       if (has('z_ember')) { healBy(p.maxHp * .05); g.hpFrom = p.hp; g.hudHp = p.hp; g.hpFlash = 1; }
       g.later.push({ t: .35, fn: () => { for (const c of t.gate) if (lvl.at(c, t.row)) breakTile(c, t.row); g.shake = Math.max(g.shake, 9); } });
     }
   } else if (g.zone === 'water') {
     const Z = ZONE.water;
     if (!p.high) g.o2 = Math.max(0, g.o2 - Z.drain * 1.15 * (has('z_gill') ? .7 : 1) * dt);
-    if (g.o2 <= 0 && !g.god) { g.o2T += dt; if (g.o2T >= Z.every) { g.o2T = 0; const d = Math.max(1, Math.round(p.maxHp * Z.hurt)); p.hp -= d; p.hitFlash = .12; g.vign = 1; g.shake = Math.max(g.shake, 6); popup(p.x, p.y - 34, '숨이 막힌다 -' + d, '#8fd8ff', true); sfx.hurt(); if (p.hp <= 0) { p.hp = 0; gameOver(); return; } } } else g.o2T = 0;
+    if (g.o2 <= 0 && !g.god) { g.o2T += dt; if (g.o2T >= Z.every) { g.o2T = 0; const d = Math.max(1, Math.round(p.maxHp * Z.hurt)); p.hp -= d; p.hitFlash = .12; g.vign = 1; g.shake = Math.max(g.shake, 6); popup(p.x, p.y - 34, '-' + d, '#8fd8ff', true); sfx.hurt(); if (p.hp <= 0) { p.hp = 0; gameOver(); return; } } } else g.o2T = 0;
     if (Math.random() < dt * 5) g.fx.push({ type: 'dot', x: p.x + (Math.random() - .5) * 14, y: p.y - 22, vx: (Math.random() - .5) * 14, vy: -50 - Math.random() * 40, t: 0, life: 1, r: 1.5 + Math.random() * 2, col: 'rgba(200,245,255,.7)', g: 0 });
   } else if (g.zone === 'spike') {
     // 벽 가시: 양쪽 벽에 몸이 닿으면 찔린다
@@ -130,9 +130,9 @@ function drawZoneScreen() {
     }
     ctx.restore();
     ctx.fillStyle = 'rgba(205,240,255,.32)';   // 부유물: 화면보다 느리게 흘러(시차) 깊이가 느껴진다
-    for (let i = 0; i < 34; i++) { const k = i * 7.31, x = ((i * 97.7 + Math.sin(g.t * .4 + k) * 14) * s) % W, y = (((i * 131.3) - g.cam * .45 - g.t * (6 + i % 5)) * s % H + H) % H; ctx.fillRect(x, y, (1 + i % 2) * s, (1 + i % 2) * s); }
+    for (let i = 0; i < 34; i++) { const k = i * 7.31, x = ((i * 97.7 + Math.sin(g.t * .4 + k) * 14) * s) % W, y = (((i * 131.3) - g.cam * .45 - g.t * (6 + i % 5)) * s % H + H) % H; if (bitOk()) drawBit(3, x, y, (4 + i % 3 * 2) * s, .34 + .22 * Math.sin(g.t * 1.7 + k)); else ctx.fillRect(x, y, (1 + i % 2) * s, (1 + i % 2) * s); }
     ctx.strokeStyle = 'rgba(215,248,255,.55)'; ctx.lineWidth = 1.1 * s;   // 올라가는 거품(양쪽 벽 가까이 세 줄기씩)
-    for (let i = 0; i < 18; i++) { const col = i % 6, side = col < 3 ? 0 : 1, bx = side ? W - (26 + (col - 3) * 22) * s : (26 + col * 22) * s, sp = 34 + (i * 13) % 30, y = H - ((g.t * sp + i * 157) * s % (H + 60 * s)), r = (1.6 + (i % 3) * .9) * s; ctx.beginPath(); ctx.arc(bx + Math.sin(g.t * 2.2 + i) * 5 * s, y, r, 0, 7); ctx.stroke(); }
+    for (let i = 0; i < 18; i++) { const col = i % 6, side = col < 3 ? 0 : 1, bx = side ? W - (26 + (col - 3) * 22) * s : (26 + col * 22) * s, sp = 34 + (i * 13) % 30, y = H - ((g.t * sp + i * 157) * s % (H + 60 * s)), r = (1.6 + (i % 3) * .9) * s; if (bitOk()) { drawBit(i % 7 === 3 ? 2 : i % 2, bx + Math.sin(g.t * 2.2 + i) * 5 * s, y, r * (i % 7 === 3 ? 6.5 : 4.2), .8); continue; } ctx.beginPath(); ctx.arc(bx + Math.sin(g.t * 2.2 + i) * 5 * s, y, r, 0, 7); ctx.stroke(); }
     const eg = ctx.createRadialGradient(W / 2, H * .5, H * .32, W / 2, H * .5, H * .78); eg.addColorStop(0, 'rgba(6,30,90,0)'); eg.addColorStop(1, 'rgba(6,30,90,.34)'); ctx.fillStyle = eg; ctx.fillRect(0, 0, W, H);
     ctx.strokeStyle = 'rgba(190,240,255,.14)'; ctx.lineWidth = 2 * s;   // 흔들리는 물결 빛
     for (let i = 0; i < 4; i++) { const yy = ((g.t * 14 + i * 230) % (H + 120)) - 60; ctx.beginPath(); for (let x = 0; x <= W; x += 24 * s) { const y2 = yy + Math.sin(x * .012 + g.t * 1.3 + i) * 10 * s; x ? ctx.lineTo(x, y2) : ctx.moveTo(x, y2); } ctx.stroke(); }
@@ -227,7 +227,7 @@ function drawHardWarn() {
     ctx.restore();
   }
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const k = 1 + .05 * blink;
-  ctx.font = `${Math.round(34 * s * k)}px ${FONT}`; textOut('어려움', W / 2, cy - 8 * s, blink > .5 ? '#ff3b4a' : '#ffd24a', 4.2);
-  ctx.font = `${12.5 * s}px ${FONT}`; textOut('분노한 괴물 · 가시 함정 턱 · 하트 절반', W / 2, cy + 20 * s, '#fff', 2.8);
+  if (!CUE_OLD && warnSkulls(cy, k, t)) ; else { ctx.font = `${Math.round(34 * s * k)}px ${FONT}`; textOut('어려움', W / 2, cy - 8 * s, blink > .5 ? '#ff3b4a' : '#ffd24a', 4.2);
+  ctx.font = `${12.5 * s}px ${FONT}`; textOut('분노한 괴물 · 가시 함정 턱 · 하트 절반', W / 2, cy + 20 * s, '#fff', 2.8); }
   ctx.globalAlpha = 1;
 }

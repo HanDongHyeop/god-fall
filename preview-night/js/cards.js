@@ -26,7 +26,7 @@ const CARDS = [
   { id: 'hide', name: '두꺼운 가죽', tier: '일반', desc: '받는 피해 -8%.', repeat: true, apply: () => { game.st.dmgCut = Math.min(.6, (game.st.dmgCut || 0) + surv().hide); } },
   { id: 'swift', name: '가벼운 샌들', tier: '일반', desc: '이동 속도 +12%.', apply: () => { game.st.runPct = (game.st.runPct || 0) + .12; } },
   { id: 'purse', name: '파편 주머니', tier: '일반', desc: '얻는 파편 +20%.', noMini: true, apply: p => { p.gemMul = (p.gemMul || 1) * 1.2; } },
-  { id: 'snack', name: '넥타르 한 모금', tier: '일반', desc: '웨이브를 시작할 때마다 체력 6% 회복.', repeat: true, noMini: true, apply: () => { game.st.waveHeal = (game.st.waveHeal || 0) + surv().snack; } },
+  { id: 'snack', name: '넥타르 한 모금', tier: '일반', desc: '판을 시작할 때마다 체력 6% 회복.', repeat: true, noMini: true, apply: () => { game.st.waveHeal = (game.st.waveHeal || 0) + surv().snack; } },
   { id: 'pet_fire', name: '불씨 도롱뇽', tier: '일반', pet: true, desc: '도롱뇽이 따라다니며 가까운 적에게 불씨를 뱉습니다(피해 90%).' },
   { id: 'pet_snake', name: '새끼 히드라', tier: '일반', pet: true, desc: '새끼 히드라가 따라다니며 독을 뱉습니다(피해 60%). 맞은 적은 3초 동안 중독됩니다.' },
   { id: 'pet_bolt', name: '아기 독수리', tier: '일반', pet: true, desc: '아기 독수리가 번개를 모았다가 가까운 적에게 한 번에 내리칩니다(피해 220%).' },
@@ -46,9 +46,9 @@ const CARDS = [
   { id: 'owl', name: '아테나의 올빼미', tier: '희귀', desc: '올빼미가 따라다니며 내가 쏠 때 적을 쫓는 탄을 같이 쏩니다(피해 24%).' },
   { id: 'titan', name: '타이탄 밟기', tier: '희귀', fam: 'titan', lv: 1, desc: '적을 밟으면 큰 충격파로 주변 적에게 공격력 150% 피해.', noMini: true, note: '밟을 수 없는 몬스터는 데미지를 줄 수 없습니다' },
   { id: 'feast', name: '포식의 제단', tier: '희귀', desc: '적을 8마리 쓰러뜨릴 때마다 체력 8% 회복.', noMini: true },
-  { id: 'olive', name: '올리브 관', tier: '희귀', desc: '웨이브마다 피해를 한 번 막아 줍니다.', noMini: true, note: '고른 다음 웨이브부터 적용됩니다' },
-  { id: 'interest', name: '이자 신탁', tier: '희귀', desc: '웨이브를 넘길 때 가진 파편의 25%를 더 받습니다.', noMini: true },
-  { id: 'member', name: '떠돌이 회원권', tier: '희귀', desc: '웨이브마다 좌판이 나오고 30% 할인됩니다.', noMini: true },
+  { id: 'olive', name: '올리브 관', tier: '희귀', desc: '판마다 피해를 한 번 막아 줍니다.', noMini: true, note: '고른 다음 판부터 적용됩니다' },
+  { id: 'interest', name: '이자 신탁', tier: '희귀', desc: '판을 넘길 때 가진 파편의 25%를 더 받습니다.', noMini: true },
+  { id: 'member', name: '떠돌이 회원권', tier: '희귀', desc: '판마다 좌판이 나오고 30% 할인됩니다.', noMini: true },
   { id: 'pet_ice', name: '눈송이 정령', tier: '희귀', pet: true, desc: '눈송이 정령이 따라다니며 얼음 조각을 쏩니다(피해 80%). 맞은 적은 잠깐 업니다.', note: '보스와 중간 보스는 얼지 않습니다' },
   { id: 'z_gill', name: '아가미 부적', tier: '희귀', zone: 'water', noMini: true, desc: '산소가 30% 느리게 줄어듭니다.' },
   { id: 'z_ember', name: '불씨 주머니', tier: '희귀', zone: 'dark', noMini: true, desc: '횃불을 켤 때마다 체력 5% 회복.' },
@@ -69,7 +69,7 @@ const CARDS = [
   { id: 'ares', name: '아레스의 창끝', tier: '영웅', desc: '치명타 확률 +12%, 치명타 피해 +40%.', apply: () => { game.st.crit += CARD_K.aresCrit; game.st.critDmg += .4; } },
   { id: 'wings', name: '날개 신발', tier: '영웅', desc: '탄을 다 쓰면 공중에서 한 번 더 뛸 수 있습니다.' },
   { id: 'cell', name: '신성 회로', tier: '영웅', desc: '파편을 먹을 때마다 탄이 1 찹니다.', noMini: true },
-  { id: 'nike', name: '니케의 월계관', tier: '영웅', desc: '지금 체력 30% 회복. 웨이브를 시작할 때마다 체력 15% 회복.', noMini: true, apply: p => { healBy(p.maxHp * .3); game.st.waveHeal = (game.st.waveHeal || 0) + surv().nike; } },
+  { id: 'nike', name: '니케의 월계관', tier: '영웅', desc: '지금 체력 30% 회복. 판을 시작할 때마다 체력 15% 회복.', noMini: true, apply: p => { healBy(p.maxHp * .3); game.st.waveHeal = (game.st.waveHeal || 0) + surv().nike; } },
   // v34 타이탄 밟기 묶음(titan, 카드표 문서 제안): 영웅 = 가시·그림자처럼 못 밟던 적도 밟는다, 전설 = 거기에 흡혈
   { id: 'titan2', name: '히페리온의 발구름', tier: '영웅', fam: 'titan', lv: 2, desc: '가시 달린 적·그림자처럼 못 밟던 적도 밟아서 잡고, 밟으면 큰 충격파(공격력 150%)가 터집니다.', noMini: true },
   { id: 'giant', name: '거인의 피', tier: '영웅', desc: '최대 체력 +40%. 체력이 모두 찹니다.', apply: p => { p.maxHp = Math.round(p.maxHp * 1.4); p.hp = p.maxHp; } },
@@ -119,8 +119,8 @@ const CARD_GROUP = {
 const cardPool = () => CARDS.filter(c => !(game.fall && FALL_NO.has(c.id)) && (c.repeat || !game.cards.has(c.id)) && !(c.fam && famLv(c.fam) >= c.lv) && !(c.need && !c.need()) && !(c.zone && c.zone !== game.zone));   // v39 need = 조건이 맞을 때만 나온다(동료 강화는 동료가 있을 때)   // 사다리: 같은 묶음의 같거나 낮은 등급은 뺀다
 const SURV_IDS = new Set(['ambrosia', 'hebe', 'aegis', 'hide', 'giant', 'nike', 'olive', 'feast', 'snack', 'thanatos']);   // 생존 카드(data.js SURV)
 { /* 문구는 값(SURV)에서 만든다. desc0 = 예전 문구(장어 모드) */
-  const P = x => Math.round(x * 100) + '%', T0 = { ambrosia: `최대 체력 +${P(SURV.hp)}, 늘어난 만큼 회복.`, hebe: `체력 ${P(SURV.hebe)} 회복.`, aegis: '맞은 뒤 무적 시간 +80%.', hide: `받는 피해 -${P(SURV.hide)}.`, snack: `웨이브를 시작할 때마다 체력 ${P(SURV.snack)} 회복.`, feast: `적을 8마리 쓰러뜨릴 때마다 체력 ${P(SURV.feast)} 회복.`,
-    olive: '웨이브마다 피해를 한 번 막아 줍니다.', nike: `지금 체력 30% 회복. 웨이브를 시작할 때마다 체력 ${P(SURV.nike)} 회복.`, giant: '최대 체력 +40%. 체력이 모두 찹니다.', thanatos: '판마다 한 번, 죽는 순간 체력을 채워 되살아나며 주변 적을 쓸어 버립니다.' };
+  const P = x => Math.round(x * 100) + '%', T0 = { ambrosia: `최대 체력 +${P(SURV.hp)}, 늘어난 만큼 회복.`, hebe: `체력 ${P(SURV.hebe)} 회복.`, aegis: '맞은 뒤 무적 시간 +80%.', hide: `받는 피해 -${P(SURV.hide)}.`, snack: `판을 시작할 때마다 체력 ${P(SURV.snack)} 회복.`, feast: `적을 8마리 쓰러뜨릴 때마다 체력 ${P(SURV.feast)} 회복.`,
+    olive: '판마다 피해를 한 번 막아 줍니다.', nike: `지금 체력 30% 회복. 판을 시작할 때마다 체력 ${P(SURV.nike)} 회복.`, giant: '최대 체력 +40%. 체력이 모두 찹니다.', thanatos: '판마다 한 번, 죽는 순간 체력을 채워 되살아나며 주변 적을 쓸어 버립니다.' };
   if (SURV.atk) for (const id in T0) { const c = CARDS.find(c => c.id === id); c.desc0 = c.desc; c.desc = `${T0[id]} 공격력${String.fromCharCode(160)}+${P(SURV.atk)}.`; }
 }
 function applyCard(c) {
@@ -157,7 +157,7 @@ function takeOfTier(pool, t) {
   }
   return null;
 }
-function grantRandomCard() { const pool = game.firstRun ? cardPool().filter(c => c.tier !== '전설') : cardPool(), c = takeOfTier(pool, rollTier(false, 1)); if (c) { applyCard(c); popup(game.p.x, game.p.y - 50, c.name, TIER[c.tier].hi, true); if (c.tier === '전설') legendFx(c); } }
+function grantRandomCard() { const pool = game.firstRun ? cardPool().filter(c => c.tier !== '전설') : cardPool(), c = takeOfTier(pool, rollTier(false, 1)); if (c) { applyCard(c); if (!cueText(game.p.x, game.p.y - 50, c.name, TIER[c.tier].hi, true)) iconCue('c_' + c.id, undefined, 0, { h: 46 }); if (c.tier === '전설') legendFx(c); } }
 function pickCards(boost, filter) {
   const g = game, n = 3, out = [], pity = pityUp(boost);
   let pool = filter ? cardPool().filter(filter) : cardPool();
@@ -188,8 +188,8 @@ const modal = { sel: 0, list: [], openedAt: 0, ready: false, timers: [] };
    슬롯이 0.06초마다 돌 때 주소를 바꾸면 휴대폰이 그때마다 그림을 새로 풀어 칸이 비거나 버벅였다 */
 function paintTile(cv, id) {
   const im = IMG['c_' + id], x = cv.getContext('2d'); if (!x) return;
+  if (!im || !im.complete || !im.naturalWidth) { if (im) { im.addEventListener('load', () => { if (cv._id === id) paintTile(cv, id); }, { once: true }); const l = imageLoads.get(im); if (l) l.start(); } cv._id = id; return; }   // v101 그림이 아직이면 칸을 비우지 않고 앞 그림을 둔다
   x.clearRect(0, 0, cv.width, cv.height);
-  if (!im || !im.complete || !im.naturalWidth) { if (im) im.addEventListener('load', () => { if (cv._id === id) paintTile(cv, id); }, { once: true }); cv._id = id; return; }
   const k = Math.min(cv.width / im.naturalWidth, cv.height / im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k;
   x.drawImage(im, (cv.width - w) / 2, (cv.height - h) / 2, w, h); cv._id = id;
 }
@@ -222,7 +222,7 @@ function openCards(boost, opt) {
     b.onclick = () => chooseCard(i);
     box.appendChild(b);
     // 슬롯 회전: 멈출 때까지 지금 등급의 아이콘이 빠르게 바뀐다
-    const cv = b.querySelector('.tile .ti'), spin = () => { const now = CARDS.filter(x => x.tier === TIER_SEQ[b._tier]); paintTile(cv, now[Math.floor(Math.random() * now.length)].id); };
+    const cv = b.querySelector('.tile .ti'), spin = () => { const all = CARDS.filter(x => x.tier === TIER_SEQ[b._tier]), got = all.filter(x => ok(IMG['c_' + x.id])), now = got.length ? got : all; paintTile(cv, now[Math.floor(Math.random() * now.length)].id); };
     spin();
     const iv = setInterval(() => {
       if (b._locked) { clearInterval(iv); return; }
@@ -296,7 +296,7 @@ function chooseCard(i) {
     applyCard(c);
     const after = modal.after; modal.after = null;
     if (after) after(c); else nextWave();
-    const p = game.p; popup(p.x, p.y - 44, c.name, TIER[c.tier].hi, 2, null, 44);   /* v79d 검토(2026-12-15) 또렷함 1: 17px · 얇은 테 → 21px · 굵은 테 */ cardFx(c); if (c.tier === '전설') legendFx(c);
+    const p = game.p; cueText(p.x, p.y - 44, c.name, TIER[c.tier].hi, 2, null, 44);   /* v79d 검토(2026-12-15) 또렷함 1: 17px · 얇은 테 → 21px · 굵은 테 */ cardFx(c); if (c.tier === '전설') legendFx(c);
     if (game.state === 'card') { game.shake = game.kick = game.whiteout = 0; }   // v94 바로 다음 카드 창이 이어 열린 동안에는 판이 멈춰 있어 흔들림 · 흰빛이 안 가라앉는다
   }, 620);
 }

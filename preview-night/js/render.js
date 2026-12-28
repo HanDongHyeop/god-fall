@@ -45,7 +45,7 @@ function drawTiles() {
   let L = bimg('o_ledge_l'), Rr = bimg('o_ledge_r'), Mm = bimg('o_ledge_m'), Sp = bimg('o_spike');
   for (let r = r0; r <= r1; r++) for (let c = 0; c < COLS; c++) {
     if (g.fall && !c) { artB = fallRowBiome(r); L = bimg('o_ledge_l'); Rr = bimg('o_ledge_r'); Mm = bimg('o_ledge_m'); Sp = bimg('o_spike'); }   // v95 줄마다 맵이 다르다
-    const t = lvl.at(c, r); if (!t) continue;
+    const t = lvl.at(c, r); if (!t || g.fall && c && c < COLS - 1 && fallSealed(r)) continue;   // v102 봉인 바닥은 한 장 그림으로(endless.js drawSeal)
     const x = Math.round(wx(c * TILE)), y = Math.round(wy(r * TILE)), w = Math.round(wx((c + 1) * TILE)) - x, h = Math.round(wy((r + 1) * TILE)) - y;
     if (t === ONEWAY) {
       const th = Math.round(40 / PX * s), l = lvl.at(c - 1, r) === ONEWAY, rt = lvl.at(c + 1, r) === ONEWAY;
@@ -69,7 +69,7 @@ function drawTiles() {
   }
   artB = null;
   // 잉크 얼룩: 지형 위에 남는다
-  for (const d of g.decals) { ctx.fillStyle = d.col; ctx.globalAlpha = .7; for (const b of d.blobs) { const y = wy(b[1]); if (y < -20 || y > view.H + 20) continue; if (!lvl.at(Math.floor(b[0] / TILE), Math.floor(b[1] / TILE))) continue; ctx.beginPath(); ctx.arc(wx(b[0]), y, b[2] * s, 0, 7); ctx.fill(); } }
+  for (const d of g.decals) { ctx.fillStyle = d.col; ctx.globalAlpha = .7; for (const b of d.blobs) { const y = wy(b[1]); if (y < -20 || y > view.H + 20) continue; if (!lvl.at(Math.floor(b[0] / TILE), Math.floor(b[1] / TILE))) continue; if (bitOk()) { drawBit(4 + (b[0] * 7 + b[1] | 0) % 4, wx(b[0]), y, b[2] * s * 4.6, .85); continue; } ctx.beginPath(); ctx.arc(wx(b[0]), y, b[2] * s, 0, 7); ctx.fill(); } }
   ctx.globalAlpha = 1;
 }
 function drawDoors() {
@@ -380,7 +380,7 @@ function drawHero() {
   ctx.save();
   ctx.translate(wx(p.x), wy(p.y + p.h / 2));
   const cy = -24 * s; ctx.translate(0, cy);
-  ctx.rotate(p.tilt + (p.spin > 0 && !p.onGround ? (1 - p.spin) * Math.PI * 2 * (p.face > 0 ? 1 : -1) : 0));
+  ctx.rotate(p.tilt + twistAng(p) + (p.spin > 0 && !p.onGround ? (1 - p.spin) * Math.PI * 2 * (p.face > 0 ? 1 : -1) : 0));
   ctx.translate(0, -cy);
   if (p.suck) { ctx.translate(0, cy); ctx.rotate(p.suck * 2.4); ctx.scale(1 - p.suck * .8, 1 - p.suck * .8); ctx.translate(0, -cy); ctx.globalAlpha = 1 - p.suck * .55; }   // v81 N10 갈림 포탈로 빨려 들어감(흐름서 M-24 ②)
   if (p.onGround && (name === 'run_a' || name === 'run_b')) ctx.scale(1.03, .945);   // v90 발이 닿는 장에서 살짝 내려앉음(흐름서 0-7 ③)
@@ -389,7 +389,7 @@ function drawHero() {
   const gy = p.onGround && name !== 'idle' ? M.pivy - fr.bottom : 0, dx = -M.pivx * k, dy = (-M.pivy + gy) * k, dw = M.cw * k, dh = M.ch * k;
   if (ok(im)) ctx.drawImage(im, dx, dy, dw, dh);
   // 맞은 순간은 온몸이 하얗게, 무적 시간에는 하양이 깜빡인다
-  const blink = p.inv > 0 && p.hurtT <= 0 && Math.floor(g.t * 14) % 2 === 0;
+  const blink = p.inv > 0 && p.hurtT <= 0 && !(p.ghostT > 0) && Math.floor(g.t * 14) % 2 === 0;
   if ((p.hitFlash > 0 || blink) && ok(wim)) { ctx.globalAlpha = p.hitFlash > 0 ? 1 : .6; ctx.drawImage(wim, dx, dy, dw, dh); ctx.globalAlpha = 1; }
   ctx.restore();
   // v32.1: 탄창은 점프 버튼 테두리에 보인다. 머리 위에는 점프가 2회 이상일 때(날개 신발)만 남은 점프를 작은 점으로 — 뛸 때마다 하나씩 꺼지고 땅에 닿으면 다시 켜진다
@@ -430,6 +430,7 @@ function stretchArt(im, sx, sw, x0, y0, x1, y1, w, al, flip) {
 }
 function drawFxArt(f, k, x, y, s) {
   const t = f.type;
+  if (t === 'seal') { drawSealBurst(f, k, x, y, s); return true; }
   if (t === 'hit') {
     const im = IMG.fx2_fxa; if (!ok(im)) return false; const i = k < .45 ? 1 : 2, D = f.r * s * 3.3;   // 닿는 그 프레임에 가장 밝은 장(오너 원칙, 흐름서 0-6) → 흩어지는 장. 작은 시작 장(0번)은 쓰지 않는다
     ctx.save(); ctx.translate(x, y); ctx.rotate(f.rot); ctx.drawImage(im, i * 128, 0, 128, 128, -D / 2, -D / 2, D, D); ctx.restore(); return true;
@@ -575,16 +576,19 @@ function drawHUD() {
   textOut(`${hpShown} / ${p.maxHp}`, left + bw / 2, top + bh / 2 + .5 * s, '#fff', 2.6);
   // v40 경험치 막대(체력 막대 바로 아래). v62 = 사냥 막대 + '선물'(가득 차면 금색 = 이 판 끝 카드가 빛나는 선물)
   if (!g.tut && g.xpNeed > 0 && !(g.boss && g.boss.barK > 0)) {
-    const xy = top + bh + 2 * s, xh = (g.fall ? 10 : 6) * s, gw = g.fall ? bw * .84 : bw, max = !!g.huntFull, miss = !!g.fall && g.fall.missT !== undefined, k = max ? 1 : miss ? 0 : clamp(g.xp / g.xpNeed, 0, 1);   // v62 사냥 막대: 차면 판 끝 카드가 빛나는 선물. v96 끝없는 낙하에서 못 채운 채 구역 끝 = 막대가 비워진다
+    const GB = g.fall || g.gbar || {};   // v101 본 게임도 끝없는 낙하와 같은 막대(규칙이 같아짐: 채우면 판 끝에 카드 한 장)
+    const xy = top + bh + 2 * s, xh = 10 * s, gw = bw * .84, owed = g.giftOwed > 0 && !g.fall && !g.mode, max = owed || !!g.huntFull, miss = !owed && GB.missT !== undefined && (!!g.fall || g.t - GB.missT < .9), k = max ? 1 : miss ? 0 : clamp(g.xp / g.xpNeed, 0, 1);   // v62 사냥 막대: 차면 판 끝 카드가 빛나는 선물. v96 끝없는 낙하에서 못 채운 채 구역 끝 = 막대가 비워진다
     g.hudXp = hudLive ? approachSnap(g.hudXp === undefined ? k : g.hudXp, k, 8, 1 / 60, .002) : (g.hudXp || 0);
     // v96 흐름서 M-36: 못 채움 = 막대가 비워지며 두 번 크게 뜀 / 가득 = 몸에서 금빛 반짝이 셋이 막대로 날아가 닿는 순간 막대가 한 번 크게 뜀
-    const ft = g.fall && g.fall.fullT !== undefined ? g.t - g.fall.fullT : 9, mp = miss ? .9 * Math.abs(Math.sin(Math.PI * 2 * clamp((g.t - g.fall.missT) / .9, 0, 1))) : ft > .4 && ft < .75 ? 1.1 * Math.sin(Math.PI * (ft - .4) / .35) : 0, mh = (xh + 2 * s) * (1 + mp);
+    if (owed) ctx.globalAlpha = .5;   // v102 시작 카드로 첫 선물을 미리 받은 판: 찬 막대 + 카드가 흐리게
+    const ft = GB.fullT !== undefined ? g.t - GB.fullT : 9, mp = miss ? .9 * Math.abs(Math.sin(Math.PI * 2 * clamp((g.t - GB.missT) / .9, 0, 1))) : ft > .4 && ft < .75 ? 1.1 * Math.sin(Math.PI * (ft - .4) / .35) : 0, mh = (xh + 2 * s) * (1 + mp);
     hudBar(left - gw * mp * .02, xy - 1 * s - (mh - xh - 2 * s) * .3, gw * (1 + mp * .04), mh, g.hudXp, max && ft > .4 ? 'gold' : 'green');   /* v98 금색은 반짝이가 닿는 순간부터 */   // v88 그린 막대: 차는 동안 초록, 가득 = 금빛 선물
-    ctx.font = `${(g.fall ? 14 : 11) * s * (1 + mp * (g.fall ? .1 : .22))}px ${FONT}`; ctx.textAlign = 'left'; textOut('선물', left + gw * (1 + mp * .02) + (g.fall ? 7 : 4) * s, xy + xh / 2, miss ? '#ff9a8a' : max && ft > .4 ? TH.gold : TH.xpTx, 2.4); ctx.textAlign = 'center';
+    ctx.font = `${14 * s * (1 + mp * .1)}px ${FONT}`; ctx.textAlign = 'left'; textOut('선물', left + gw * (1 + mp * .02) + 7 * s, xy + xh / 2, miss ? '#ff9a8a' : max && ft > .4 ? TH.gold : TH.xpTx, 2.4); ctx.textAlign = 'center';
     const sp = IMG.fx2_spark; if (ft < .6 && ok(sp)) for (let i = 0; i < 3; i++) { const q = clamp((ft - i * .06) / .42, 0, 1); if (q <= 0 || q >= 1) continue; const e = q * q, cs = sp.naturalHeight, D = (30 - 10 * e) * s, x = wx(p.x) + (left + gw * (.92 - i * .16) - wx(p.x)) * e + Math.sin(Math.PI * q) * (i - 1) * 34 * s, y = wy(p.y) - 24 * s + (xy - wy(p.y) + 24 * s) * e; ctx.drawImage(sp, 0, 0, cs, cs, x - D / 2, y - D / 2, D, D); }
     // v98 채점 '여운': 다 찬 뒤 구역 끝까지 막대 끝에 능력 카드 그림을 켜 두고 2초마다 한 번 톡 + 반짝
-    const ci = IMG.fall_card; const near = g.fall && !miss && !(max && ft > .4) && g.hudXp > .75; if (near && ok(ci)) { const h = 26 * s, w = h * ci.naturalWidth / ci.naturalHeight; ctx.globalAlpha = .25 + .45 * clamp((g.hudXp - .75) / .25, 0, 1); ctx.drawImage(ci, left + gw - 10 * s - w / 2, xy + xh / 2 - h / 2, w, h); ctx.globalAlpha = 1; }   // 예고: 4분의 3부터 흐리게 떠서 찰수록 밝아진다
-    if (g.fall && max && ft > .4 && ok(ci)) { const q = ((ft - .4) % 2) / .4, hop = q < 1 ? Math.sin(Math.PI * q) : 0, pop = ft < .75 ? 1 + .5 * Math.sin(Math.PI * (ft - .4) / .35) : 1 + .22 * hop, h = 30 * s * pop, w = h * ci.naturalWidth / ci.naturalHeight, cx = left + gw - 10 * s, cy = xy + xh / 2; ctx.drawImage(ci, cx - w / 2, cy - h / 2, w, h); if (hop > 0 && ok(sp)) { const cs = sp.naturalHeight, D = 20 * s * hop; ctx.drawImage(sp, 0, 0, cs, cs, cx + w * .3 - D / 2, cy - h * .45 - D / 2, D, D); } }
+    const ci = IMG.fall_card; const near = !miss && !(max && ft > .4) && g.hudXp > .75; if (near && ok(ci)) { const h = 26 * s, w = h * ci.naturalWidth / ci.naturalHeight; ctx.globalAlpha = .25 + .45 * clamp((g.hudXp - .75) / .25, 0, 1); ctx.drawImage(ci, left + gw - 10 * s - w / 2, xy + xh / 2 - h / 2, w, h); ctx.globalAlpha = 1; }   // 예고: 4분의 3부터 흐리게 떠서 찰수록 밝아진다
+    if (max && ft > .4 && ok(ci)) { const q = ((ft - .4) % 2) / .4, hop = q < 1 ? Math.sin(Math.PI * q) : 0, pop = ft < .75 ? 1 + .5 * Math.sin(Math.PI * (ft - .4) / .35) : 1 + .22 * hop, h = 30 * s * pop, w = h * ci.naturalWidth / ci.naturalHeight, cx = left + gw - 10 * s, cy = xy + xh / 2; ctx.drawImage(ci, cx - w / 2, cy - h / 2, w, h); if (hop > 0 && !owed && ok(sp)) { const cs = sp.naturalHeight, D = 20 * s * hop; ctx.drawImage(sp, 0, 0, cs, cs, cx + w * .3 - D / 2, cy - h * .45 - D / 2, D, D); } }
+    ctx.globalAlpha = 1;
   }
   drawModeHud();   // v42 도전 모드: 남은 시간 · 장어 체력
   // 판 표시: 챕터 안의 9칸(전투·휴식·중간 보스·보스). 휴식 칸은 초록 잎, 마지막은 보스 해골
@@ -659,7 +663,7 @@ function render(dt) {
   if (readLv() >= 3 && !miniRoom) { ctx.fillStyle = 'rgba(8,6,20,.30)'; ctx.fillRect(-20, -40, view.W + 40, view.H + 80); }   // v68 N08 배경만 한 단계 어둡게(발판 · 괴물은 이 뒤에 그린다)
   if (g.eel) drawEelBack();   // v94 공격하는 장어는 바 뒤(밟을 바가 늘 보이게)
   const wob = g.eel ? g.eel.wob * view.s : 0;   // v94 씹는 동안 탑과 바 위의 주인공이 같이 떨린다
-  drawSkillsBack(); if (wob) { ctx.save(); ctx.translate(wob, 0); drawTiles(); ctx.restore(); } else drawTiles(); drawDoors(); drawRest(); drawPortal(); if (!g.minis) drawBossBits();
+  drawSkillsBack(); if (wob) { ctx.save(); ctx.translate(wob, 0); drawTiles(); ctx.restore(); } else drawTiles(); if (g.fall) drawSeal(); drawDoors(); drawRest(); drawPortal(); if (!g.minis) drawBossBits();
   if (g.room && !miniRoom) drawRoomBack();
   // 중간 보스는 발판과 어두운 막 앞에 그린다. 바닥 아래만 잘라 땅에서 올라오는 모습은 그대로 둔다
   if (g.minis) { ctx.save(); ctx.beginPath(); ctx.rect(0, -view.H, view.W, view.H + wy((g.midStage || g.room).floorY)); ctx.clip(); drawMinis(); ctx.restore(); drawBossBits(); }
@@ -671,9 +675,9 @@ function render(dt) {
   for (const e of g.enemies) if (e.alive) { artB = e.B || null; drawEnemy(e); } artB = null;
   drawEnemyShots(); drawBullets();
   if (g.eel) drawEelRay();   // v94 빔은 주인공 뒤(맞아도 주인공이 보이게)
-  drawWarnBack();
+  drawWarnBack(); drawCueBack();
   if (g.state !== 'dying' && g.state !== 'continue') { if (wob && g.p.onGround) { ctx.save(); ctx.translate(wob, 0); drawHero(); ctx.restore(); } else drawHero(); drawSkillsFront(); }
-  drawFx(); drawFx2();
+  drawFx(); drawFx2(); drawCueSoul(); drawCueFront();
   if (g.mode) drawModeFront();   // v94 씹는 장어 · 빔은 주인공보다 앞 레이어
   if (g.room) drawRoomFront();
   drawDoorPrompt(); drawRestPrompt();
@@ -689,8 +693,9 @@ function render(dt) {
     const q = ctx.createRadialGradient(view.W / 2, view.H / 2, view.H * .28, view.W / 2, view.H / 2, view.H * .68);
     q.addColorStop(0, 'rgba(255,20,50,0)'); q.addColorStop(1, `rgba(220,10,40,${v * .72})`); ctx.fillStyle = q; ctx.fillRect(0, 0, view.W, view.H);
   }
+  drawCueEdge();
   if (g.eel) drawEelScreen();   // v94 분노 테두리 · 클리어!
   if (g.cine > 0) drawCine();
-  if (g.state !== 'result') { drawHUD(); if (g.state !== 'dying' && g.state !== 'continue') drawComboFx(); if (g.state === 'play' || g.state === 'guide') { drawButtons(dt); drawStick(); } drawBanner(); drawHints(); drawDebug(); }
+  if (g.state !== 'result') { drawHUD(); drawCueHud(); if (g.state !== 'dying' && g.state !== 'continue') drawComboFx(); if (g.state === 'play' || g.state === 'guide') { drawButtons(dt); drawStick(); } drawBanner(); drawHints(); drawDebug(); }
   if (g.fade > 0) { ctx.fillStyle = `rgba(4,4,12,${g.fade})`; ctx.fillRect(0, 0, view.W, view.H); }
 }

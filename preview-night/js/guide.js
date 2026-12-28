@@ -94,9 +94,10 @@ const Guide = (() => {
       const t0 = performance.now(), limit = st.limit || 4000;
       const poll = () => {
         if (seq !== S) return;
+        if (st.skipIf && st.skipIf()) { next(); return; }
         const ready = (!st.wait || st.wait()) && (!st.sel || rectOf(st));
         if (ready) {
-          if (st.sel) { const el = document.querySelector(st.sel); if (el && el.scrollIntoView && st.scroll !== false) try { el.scrollIntoView({ block: 'center' }); } catch (e) {} }
+          if (st.sel) { const el = document.querySelector(st.sel); if (el && el.scrollIntoView && st.scroll !== false) try { el.scrollIntoView({ block: 'center' }); for (let q = el.parentElement; q && q !== document.body; q = q.parentElement) if (q.scrollTop && getComputedStyle(q).overflowY !== 'auto' && getComputedStyle(q).overflowY !== 'scroll') q.scrollTop = q.scrollLeft = 0; } catch (e) {} }   // v102 넘침을 숨긴 판(#stage · 상자 화면)까지 밀려 올라가 단추가 엇나가고, 첫 상자가 안 닫힌 채 안내가 끝나던 것
           setTimeout(() => { if (seq !== S) return; if (st.call) { st.call(next); return; } open(Object.assign({}, st, { onDone: () => { if (st.after) st.after(); setTimeout(next, st.gap || 260); } }), st.mode || 'force'); watch(S, st); }, st.sel ? 120 : 0);
         } else if (performance.now() - t0 > limit) next();   // 대상이 끝내 없으면 건너뛴다
         else setTimeout(poll, 100);

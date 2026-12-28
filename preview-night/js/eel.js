@@ -125,7 +125,7 @@ function eelHit(dmg, crit, x, y, raw) {
   g.fx.push({ type: 'hit', x, y, r: crit ? 18 : 12, t: 0, life: .1, rot: Math.random() * 3 }); if (E.hitN % 2 === 0) chunks(x, y, 2, EEL_COL, 180, 3.2);
   g.shake = Math.max(g.shake, crit ? 3 : 1.6); sfx.hit(); if (E.hitN % 3 === 0) sfx.bossHit();
   if (E.hp <= 0) eelDie();
-  else if (!E.rage && E.hp < E.maxHp * EEL.rageAt) { E.rage = 1; E.rageT = 0; sfx.roar(); g.shake = Math.max(g.shake, 10); vibrate(60); popup(WORLD_W / 2, g.cam + view.safeT / view.s + 92, '장어가 사나워졌다!', '#ffd24a', 2); /* 체력 막대 바로 아래(가운데는 예고 띠 · 주인공을 가림) */ }
+  else if (!E.rage && E.hp < E.maxHp * EEL.rageAt) { E.rage = 1; E.rageT = 0; sfx.roar(); g.shake = Math.max(g.shake, 10); vibrate(60); cueText(WORLD_W / 2, g.cam + view.safeT / view.s + 92, '장어가 사나워졌다!', '#ffd24a', 2); /* 체력 막대 바로 아래(가운데는 예고 띠 · 주인공을 가림) */ }
 }
 /* 내 탄: 지나온 길로 본다(빠른 탄이 건너뛰지 않게). 맞았으면 E를 돌려준다(updateBullets) */
 function eelBullet(b) {

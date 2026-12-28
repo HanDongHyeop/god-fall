@@ -9,6 +9,7 @@ const REST_TITLE = { wheel: '행운의 룰렛', nymph: '님프의 샘', gold: '�
 /* buildWave에서 부른다. 바닥(F)에 휴식 물건을 놓는다 */
 function setupRest(kind, F) {
   const g = game, y = F * TILE;
+  for (const im of [IMG.fx2_wheel, IMG.fx2_rprops, ...REST.wheel.concat(REST.nymph).map(S => IMG[S.icon])]) if (im && imageLoads.get(im)) imageLoads.get(im).start();   // v101 늦게 받는 그림을 이 판에 들어서며 먼저 받는다(느린 폰에서 칸이 비지 않게)
   g.rest = { kind, x: WORLD_W / 2, y, t: 0, done: kind === 'gold', ang: 0, spin: null, pick: -1, showT: 0 };
   if (kind === 'nymph') g.rest.springs = REST.nymph.map((n, i) => ({ ...n, x: WORLD_W / 2 + (i ? 82 : -82), y, used: false }));
   if (kind === 'gold') g.portal = { x: WORLD_W / 2, y: y - 34, r: 34 };
@@ -30,13 +31,13 @@ function useRest(target) {
     r.spin = { from: r.ang, to, t: 0, dur: 2.8, pick: i, lastSeg: -1 }; sfx.cardOpen(); vibrate(20);
   } else if (r.kind === 'nymph') {
     target.used = true; r.done = true; r.pick = r.springs.indexOf(target);
-    target.apply(g.p); restReward(target.name, target.col, target.x);
+    target.apply(g.p); restReward(target.name, target.col, target.x, target.icon);
     for (const s of r.springs) if (s !== target) s.gone = true;
   }
 }
-function restReward(name, col, x) {
+function restReward(name, col, x, icon) {
   const g = game, p = g.p;
-  popup(x, g.rest.y - 120, name + '!', '#ffe27a', true); sfx.reward(); vibrate(40);
+  if (!cueText(x, g.rest.y - 120, name + '!', '#ffe27a', true) && icon) iconCue(icon, x, g.rest.y - 120, { h: 40 }); sfx.reward(); vibrate(40);
   g.fx.push({ type: 'pillar', x: p.x, y: p.y, w: 40, col, t: 0, life: .6 });
   g.fx.push({ type: 'ring', x: p.x, y: p.y - 10, r: 90, col: '#fff', t: 0, life: .45 });
   chunks(p.x, p.y - 10, 18, [col, '#ffffff', '#ffe27a'], 320, 3.4); g.whiteout = Math.max(g.whiteout, .2);
@@ -55,7 +56,7 @@ function restTick(dt) {
     // 칸 경계를 지날 때마다 딸깍
     const seg = Math.floor(((r.ang % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) / (Math.PI * 2 / REST.wheel.length));
     if (seg !== sp.lastSeg) { sp.lastSeg = seg; sfx.cardTick(); r.tick = 1; }
-    if (k >= 1) { const S = REST.wheel[sp.pick]; r.spin = null; r.done = true; r.pick = sp.pick; r.ang = sp.to; r.wob = .3;   /* v89 멈춘 뒤 까딱 */ S.apply && S.apply(g.p); r.showT = 2.2; g.shake = Math.max(g.shake, 6); if (S.id === 'card') { later(.7, () => openCards(true, { title: '행운의 룰렛', sub: '신의 선물을 고르세요', after: () => { g.state = 'play'; } })); later(.75, () => restReward(S.name, S.col, r.x)); } else restReward(S.name, S.col, r.x); }
+    if (k >= 1) { const S = REST.wheel[sp.pick]; r.spin = null; r.done = true; r.pick = sp.pick; r.ang = sp.to; r.wob = .3;   /* v89 멈춘 뒤 까딱 */ S.apply && S.apply(g.p); r.showT = 2.2; g.shake = Math.max(g.shake, 6); if (S.id === 'card') { later(.7, () => openCards(true, { title: '행운의 룰렛', sub: '신의 선물을 고르세요', after: () => { g.state = 'play'; } })); later(.75, () => restReward(S.name, S.col, r.x, S.icon)); } else restReward(S.name, S.col, r.x, S.icon); }
   }
   r.wob = Math.max(0, (r.wob || 0) - dt); r.tick = Math.max(0, (r.tick || 0) - dt * 6); r.showT = Math.max(0, r.showT - dt);
 }
