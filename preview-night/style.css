@@ -1558,3 +1558,4 @@ img { display: block; -webkit-user-drag: none; }
 #stage .ch-rec.done { display: none; }
 /* v105 확률 창: 막대 길이 = 확률 · 강화 창: 레벨이 두 번 나오던 것 */
 #stage .rates .r.pc { background: linear-gradient(90deg, var(--c) var(--p), color-mix(in srgb, var(--c) 28%, #1b100a) 0); } .ip-up:not(:has(.row.no)) .row:first-child > span:first-child { display: none; }
+/* v106 카드 빛기둥이 제목 띠 · 부제를 덮어 물들이던 것 */ #mCard .ribbon, #mCard .csub { position: relative; z-index: 6; }

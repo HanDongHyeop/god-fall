@@ -79,6 +79,10 @@ if (!TUT_OLD) {
     } else if (S === 'spike') {   // 통로 안의 가시 괴물: 밟기 표시에 빨간 도장, 단추로 손
       const u = foes('spike')[0]; p.high = p.high && T.st < .1 ? p.high : p.high; if (u && p.x > X(6.4) && p.x < X(8.6) && u.y - p.y < 190 && u.y - p.y > 40 && !p.onGround && p.vy > 0) { if (tap) T.acted = true; if (!T.acted) { want = .035; T.spT = (T.spT || 0) + real; } }
       if (u && p.hurtT > .3 && u.y - p.y > 0 && Math.abs(p.x - u.x) < 50) { p.vy = -760; T.acted = false; }   // 밟았으면 튕겨 올라가 다시
+      if (u && p.y > Yf(T2.spike + 1.7) && p.vy >= 0) {   // 벽에 붙어 닿지 않고 지나쳤다 → 바람이 두 번까지 다시 띄우고, 그래도면 그냥 보낸다(예전엔 괴물이 머리 위에 남아 다음 걸음이 영영 안 나왔다)
+        T.spN = (T.spN || 0) + 1; if (T.spN <= 2) { T.acted = false; T.spT = 0; p.inv = Math.max(p.inv, 1.1); p.onGround = false; p.x = X(7.5); p.vy = -Math.sqrt(2 * 1500 * (p.y - Yf(T2.spikeF) + 90)); p.spin = 1; sfx.flap(); g.fx.push({ type: 'pillar', x: p.x, y: p.y, w: 44, col: '#8fe6ff', t: 0, life: .5 }); }
+        else { u.alive = false; puff(u.x, u.y, 3, 12, 12); T.spikeOk = true; go('boss'); }
+      }
       if (!u) { if (!T.spikeOk) { T.spikeOk = true; good(); } if (p.y > Yf(T2.spike + 1.5)) go('boss'); }
     } else if (S === 'boss') want = tutBoss(real, dt);
     else if (S === 'gift') { if (T.gift && !T.giftFull && T.st > .6) { T.giftFull = true; sfx.reward(); vibrate(20); } if (!T.asked && T.st > 1.5) { T.asked = true; tutGift(); } if (T.card && T.swarm === undefined && g.state === 'play') { T.swarm = T.st; T.card0 = T.t; for (let i = 0; i < 6; i++) { const e = mon(i % 2 ? 'bat' : 'sac', X(1.4 + i * 1.44), Yf(T2.arena) - 120 - (i % 3) * 44, 'swarm'); g.fx.push({ type: 'mark', x: e.x, y: e.y, r: 20, col: '#ffb45a', t: 0, life: .45 }); } }   /* 고른 카드를 바로 써 보게: 괴물이 스스로 다가오고 새 능력이 쉬지 않고 쓸어 버린다 */
@@ -138,7 +142,7 @@ const T2_CARDS = ['pet_fire', 'orbit', 'pet_laser'];   // 고른 순간 몸 옆�
 const T2_WORD = { move: '밀어서 이동', jump: '눌러서 점프', drop: '', shoot: '공중에서 탭!', reload: '', stomp: '밟아!', high: '', spike: '가시는 쏴!', boss: '', gift: '', portal: '' };
 function tutSay(w) { const T = game.tutS; if (!T) return; if (w && T.good < .42) { T.sayQ = w; T.say = ''; T.sayT = 99; return; }   /* 앞 걸음의 ✓가 사라진 뒤에 */ T.sayQ = null; T.say = w; T.sayT = w ? 0 : 99; }
 function tutSkipBtn(on) {
-  let b = document.getElementById('tutSkip'); if (on && !b) { b = document.createElement('button'); b.id = 'tutSkip'; b.type = 'button'; b.className = 'oL'; b.textContent = '건너뛰기'; b.onclick = () => { if (!game.tut || !game.tutS || !game.tutS.v2) return; sfx.tap(); if (game.state === 'card') { clearCardTimers(); game.state = 'play'; } exitTutorial(); }; $('stage').append(b); } if (b) b.style.display = on ? '' : 'none';
+  let b = document.getElementById('tutSkip'); if (on && !b) { b = document.createElement('button'); b.id = 'tutSkip'; b.type = 'button'; b.className = 'oL'; b.textContent = '건너뛰기'; b.onclick = () => { if (!game.tut || !game.tutS || !game.tutS.v2) return; sfx.tap(); $('mPause').classList.remove('on'); if (game.state === 'pause') game.state = 'play'; if (game.state === 'card') { clearCardTimers(); game.state = 'play'; } exitTutorial(); }; $('stage').append(b); } if (b) b.style.display = on ? '' : 'none';
 }
 /* ───── 그리기: 게임과 같은 캔버스 · 같은 좌표(ui.* · wx/wy)라 어느 폰에서도 어긋날 수 없다 ───── */
 const tutCell = (im, i, x, y, z, rot = 0, flip = false, al = 1) => { if (!ok(im)) return; const c = im.naturalHeight, a0 = ctx.globalAlpha; ctx.save(); ctx.globalAlpha = a0 * al; ctx.translate(x, y); if (rot) ctx.rotate(rot); if (flip) ctx.scale(-1, 1); ctx.drawImage(im, i * c, 0, c, c, -z / 2, -z / 2, z, z); ctx.restore(); };

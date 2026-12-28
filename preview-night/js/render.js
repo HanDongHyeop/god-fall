@@ -60,7 +60,8 @@ function drawTiles() {
         put(r % 9 === 4 ? 't_wall_band' : 't_wall', x, y, w, h);
         const iw = Math.round(5 * s), ix = c === 0 ? x + w - iw : x;
         ctx.fillStyle = 'rgba(4,4,14,.45)'; ctx.fillRect(ix, y, iw, h);
-      } else put('t_hard', x, y, w, h);
+      } else if (!CUE_OLD && lvl.at(c, r - 1) === HARD && ok(bimg('t_hard'))) { const im = bimg('t_hard'), n = im.naturalHeight, k = Math.round(n * .13); ctx.drawImage(im, 0, k, im.naturalWidth, n - k, x, y, w, h); }   // v106 위가 막힌 칸은 밝은 윗선을 빼고 그린다(두꺼운 바닥이 줄무늬로 보였음)
+      else put('t_hard', x, y, w, h);
       if (t === SPIKE && ok(Sp)) { const sh = Math.round(62 / PX * s); ctx.drawImage(Sp, x, y - sh + Math.round(3 * s), w, sh); }
       if (t === TRAP) drawTrapTile(c, r, x, y, w, h, Sp);   // v46 가시 함정 턱(zones.js)
     } else if (t === BREAK) {

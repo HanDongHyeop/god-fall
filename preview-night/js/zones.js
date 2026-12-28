@@ -142,10 +142,10 @@ function drawZoneScreen() {
   if (g.zone === 'dark') {
     const holes = [[wx(p.x), wy(p.y - 6), zoneSight() * s]];
     for (const t of g.torches) if (t.lit) { const y = wy(t.y - 30); if (y > -300 * s && y < H + 300 * s) holes.push([wx(t.x), y, ZONE.dark.torch * s * Math.min(1, .3 + t.t * 2)]); }
-    // v105 어둠 = '구멍 밖'만 겹쳐 자르고(clip evenodd를 구멍마다) 칠하기를 반지름을 늘려 가며 열 번 → 가장자리가 부드러운 원(예전 가로 띠 방식은 계단처럼 깨지고 세 겹 띠가 보였다). 빛 밖도 16%는 남겨 아래에서 올 것이 어렴풋이 보인다(예전 6%)
-    for (let q = 0; q < 10; q++) { const k = .56 + q * .049;
+    // v105 어둠 = '구멍 밖'만 겹쳐 자르고(clip evenodd를 구멍마다) 칠하기를 반지름을 늘려 가며 열 번 → 가장자리가 부드러운 원(예전 가로 띠 방식은 계단처럼 깨지고 세 겹 띠가 보였다). 빛 밖도 20%는 남겨 아래에서 올 것이 어렴풋이 보인다(예전 6%)
+    const nq = fxLow() ? 4 : 10, aq = 1 - Math.pow(.2, 1 / nq); for (let q = 0; q < nq; q++) { const k = .56 + (q + 1) / nq * .44;
       ctx.save(); for (const [x, y, r0] of holes) { ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.moveTo(x + r0 * k, y); ctx.arc(x, y, r0 * k, 0, 7); ctx.clip('evenodd'); }
-      ctx.fillStyle = 'rgba(4,3,10,.167)'; ctx.fillRect(0, 0, W, H); ctx.restore();
+      ctx.fillStyle = `rgba(4,3,10,${aq})`; ctx.fillRect(0, 0, W, H); ctx.restore();
     }
     // 꺼진 횃불의 불씨는 어둠 위에도 보인다
     for (const t of g.torches) if (!t.lit) { const x = wx(t.x), y = wy(t.y - 30); if (y < -20 || y > H + 20) continue; const a = .5 + .4 * Math.sin(g.t * 5 + t.x); if (inrOk()) { inrCoal(x, y - 1 * s, .5 + .5 * Math.sin(g.t * 5 + t.x)); continue; } ctx.fillStyle = `rgba(255,150,60,${a})`; ctx.beginPath(); ctx.arc(x, y, 3 * s, 0, 7); ctx.fill(); ctx.fillStyle = `rgba(255,170,80,${a * .25})`; ctx.beginPath(); ctx.arc(x, y, 12 * s, 0, 7); ctx.fill(); }

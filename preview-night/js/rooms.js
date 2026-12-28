@@ -310,7 +310,7 @@ function miniWin(wait = 0) {
     g.bossDone = true; g.portal = { x: WORLD_W / 2, y: g.floorRow * TILE - 34, r: 34, k: wait ? 0 : 1 }; if (wait) g.portal.openT = wait + .85;
     g.state = 'play'; g.midStage = null; p.inv = 1.5; waveBgm(); return;
   }
-  r.winT = .35; p.inv = 1.5; r.title = ['함정을 부쉈다!', '체력이 모두 회복되었습니다'];
+  r.winT = .35 + (wait ? wait + .15 : 0); p.inv = 1.5;   /* v106 파편이 나온 뒤에 문이 열리게 */ r.title = ['함정을 부쉈다!', '체력이 모두 회복되었습니다'];
   waveBgm();
 }
 function tickFade(dt) { const g = game; g.fade = clamp(g.fade + g.fadeOut * dt * 3.4, 0, 1); if (g.fade === 0 || g.fade === 1) g.fadeOut = 0; }
