@@ -3,8 +3,8 @@
    eel  심연의 장어: 탑을 먹는 보스(2026-12-24 오너 설계) → eel.js. 여기에는 열림 조건 · 결과 · 체력 막대만 */
 'use strict';
 const MODES = {
-  seal: { name: '보스 봉인전', sub: '2분 동안 보스에게 준 피해가 점수', open: 2, tries: 2, time: 120, cardAt: [40, 80], cards: 2, tier: [100, 250, 500, 900] },   // tier = 보상 단계(보스 체력 대비 %)
-  eel: { name: '심연의 장어', sub: '능력 3개를 고르고, 탑을 먹는 장어를 쓰러뜨리기', open: 3, tries: 2, cards: 3 },   // v94 시작할 때 9장 중 cards장을 고르고 그 뒤로는 카드 없음(오너, eelpick.js)
+  seal: { name: '보스 봉인전', sub: '2분 동안 준 피해 = 점수', open: 2, tries: 2, time: 120, cardAt: [40, 80], cards: 2, tier: [100, 250, 500, 900] },   // tier = 보상 단계(보스 체력 대비 %)
+  eel: { name: '심연의 장어', sub: '능력 셋을 골라 장어 잡기', open: 3, tries: 2, cards: 3 },   // v94 시작할 때 9장 중 cards장을 고르고 그 뒤로는 카드 없음(오너, eelpick.js)
 };
 const modeToday = () => new Date().toISOString().slice(0, 10);
 const modeWeekId = (now = Date.now()) => Math.floor((Math.floor(now / 864e5) + 3) / 7);

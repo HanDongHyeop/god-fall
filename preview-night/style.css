@@ -1540,3 +1540,10 @@ img { display: block; -webkit-user-drag: none; }
 #mResult .cu.miss img { filter: grayscale(1) brightness(.55); opacity: .7; }
 /* v103 로비 섬 위의 신(heroSpot). 섬과 같은 박자로 둥실 + 숨 */
 .isl-hero { position: absolute; width: 0; height: 0; opacity: 0; animation: bob 3.6s ease-in-out infinite; } .isl-hero.ok { opacity: 1; transition: opacity .15s; } .isl-hero img { position: absolute; width: calc(var(--u) * 34); height: calc(var(--u) * 34); left: calc(var(--u) * -17); top: calc(var(--u) * -25.5); transform-origin: 50% 75%; animation: islBreath 1.8s ease-in-out infinite; } @keyframes islBreath { 50% { transform: scale(1.025, .965); } }
+/* v104 상점 상자: 글 두세 줄 대신 나오는 것의 그림(설명 글은 i 단추의 확률 창에 그대로) */
+#stage .chest .wh { display: flex; flex-wrap: wrap; gap: calc(var(--u) * .8); margin-bottom: calc(var(--u) * 1.6); } #stage .chest .wh img { width: calc(var(--u) * 7.4); height: calc(var(--u) * 7.4); object-fit: contain; padding: calc(var(--u) * .5); border-radius: calc(var(--u) * 1.6); background: var(--p3); }
+/* v104 도전 창: 모드마다 그림(글보다 먼저 알아보게) · 막대에 이미 있는 '다음 상자까지' 글과 아래 설명은 뺌 */
+#stage .card-pop.modes .md:not(.lock) { grid-template-columns: calc(var(--u) * 19) 1fr auto; } #stage .card-pop.modes .md:not(.lock)::before { content: ''; grid-column: 1; grid-row: 1 / span 3; width: calc(var(--u) * 19); height: calc(var(--u) * 17); background: center / contain no-repeat; }
+#stage .card-pop.modes .md:has([data-mode="seal"])::before { background-image: url(assets/ui/md_seal.webp); } #stage .card-pop.modes .md:has([data-mode="eel"])::before { background-image: url(assets/ui/md_eel.webp); } #stage .card-pop.modes .md:has([data-mode="fall"])::before { background-image: url(assets/ui/md_fall.webp); }
+#stage .card-pop.modes .md:not(.lock) > .md-t, #stage .card-pop.modes .md:not(.lock) > .md-s, #stage .card-pop.modes .md:not(.lock) > .md-i { grid-column: 2; } #stage .card-pop.modes .md:not(.lock) > .btn[data-mode] { grid-column: 3; min-width: calc(var(--u) * 19); } #stage .card-pop.modes .md > .bg-ms { grid-column: 1 / -1; }
+#stage .card-pop.modes .mw-note, #stage .card-pop.modes > .note { display: none; }
