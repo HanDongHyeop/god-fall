@@ -5,11 +5,11 @@
 const PPT = {
   phoneW: 578, phoneH: 993,
   stick:  { left: 103, bottom: 121, knobR: 41 },
-  zone:   { x0: .043, x1: .300, y0: .107, y1: .967 },   // 조이스틱이 나타날 수 있는 x 범위(그대로)
+  zone:   { x0: .043, x1: .300, y0: .107, y1: 1 },   // 조이스틱이 나타날 수 있는 x 범위(그대로)
   touch:  { x0: 0, x1: .56 },                            // 조이스틱을 잡을 수 있는 x 범위: 화면 가운데까지 넓힌다(2026-11-06)
   // 2026-11-12 v30: 공격 버튼을 없애고 점프 버튼 하나로 합쳤다(v30.1: 점프 뒤 누르고 있으면 공격). 예전 공격 자리(right 188, bottom 123)보다 오른쪽으로 56, 살짝 아래로 3.
   // 판정: 버튼 반지름의 1.3배 원 + 버튼 왼쪽 끝(1.05r)·위(1.45r)부터 화면 오른쪽 끝·아래 끝까지의 빈 곳 전부(조이스틱 영역 밖만)
-  btn: { right: 132, bottom: 120, r: 70, hitR: 1.3, ext: { left: 1.05, up: 1.45 } },
+  btn: { right: 132, bottom: 120, r: 70, hitR: 1.3, ext: { left: 1.75, up: 3.2 } },   // v91 조이스틱 영역과 점프 영역 사이의 빈틈(폭 8%) · 버튼 바로 위 빈 곳도 점프로 받는다(빠르게 누르다 엄지가 조금 빗나가면 씹히던 것)
 };
 const STICK_RADIUS_RATIO = 2.45, STICK_DEAD_PX = 6;
 /* 테스트용 키. 화면에 글자로 쓰지 않는다(나중에 바꿀 값) */
@@ -40,7 +40,8 @@ try { const saved = JSON.parse(localStorage.getItem('gf_tune') || '{}'); delete 
 const HAND_X = 6;   // 던지는 손의 가로 위치(세계 단위)
 // v31: 점프 횟수 = 1(날개 신발 +1). 게이지 한 칸 = 점프 1회
 const jumpMax = () => 1 + (typeof has === 'function' && has('wings') ? 1 : 0), gaugeCost = () => 100 / jumpMax();
-const COYOTE = .08, BUFFER = .11;
+const COYOTE = .1, BUFFER = .16;   // v91 착지 직전 · 발판 끝에서 누른 점프를 조금 더 너그럽게(.08 · .11)
+const PRESS_KEEP = 180;   // v91 입력을 안 받는 짧은 순간(판 시작 · 카드 창 닫힌 직후)에 누른 점프를 이만큼(ms) 기억한다
 /* v50(2026-11-23 사용자 확정): 양쪽 벽면을 없앴다. 화면에 보이는 폭(VIEW_W 360)이 전부 플레이 영역이다(예전에는 양옆 40씩이 벽이라 280).
    벽 칸(맨 왼쪽 · 맨 오른쪽 칸)은 지우지 않고 화면 바로 바깥으로 밀어냈다: 칸 수 9 → 11, 세계 폭 440, 화면은 x 40~400을 비춘다(VIEW_X).
    그래서 '벽 안쪽'을 기준으로 쓰던 식(TILE + n, WORLD_W - TILE - n, 벽 턱, 벽 튕김, 벽 타는 괴물, 샛길 문)은 그대로 '화면 끝' 기준으로 동작한다 */
@@ -146,6 +147,28 @@ function loadImg(key, src, deferred = false) {
   imageLoads.set(im, load);
   if (!deferred) load.start();
   return im;
+}
+/* v88 코드 도형 → 그린 그림(2026-12-22 오너 결정 · 출시점검/이펙트UI_그림교체_2026-12-22). 원본 굽기 = 그 폴더 build_game.py.
+   FX_ART(처치 터짐 · 고리 5색 · 잉크 방울 · 반짝이)는 늦게 받고(판 시작을 안 막음), HUD_ART(점프 단추 · 조이스틱 · 위쪽 막대 · 판 점)는 판 시작 전에 받는다(play.js runArt) */
+const FX_ART = ['kill', 'ring_gold', 'ring_white', 'ring_red', 'ring_cyan', 'ring_green', 'drops', 'spark'].map(n => loadImg('fx2_' + n, `assets/ui/fx/${n}.webp`, true));
+const HUD_ART = ['pips', 'bar_frame', 'fill_red', 'fill_green', 'fill_gold', 'fill_cyan', 'btn_rim', 'btn_face', 'btn_face_gold', 'btn_emblem', 'btn_stick_base', 'btn_knob', 'btn_gem_blue', 'btn_gem_red', 'btn_gem_empty', 'btn_chev'].map(n => loadImg('fx2_' + n, `assets/ui/fx/${n}.webp`, true));
+// 색 글자 → 그림 색 이름(고리: gold · white · red · cyan · green / 방울은 + ink · pink)
+const _tone = new Map(), DROP_ROW = ['ink', 'gold', 'white', 'red', 'cyan', 'green', 'pink'], SPARK_COL = ['gold', 'white', 'red', 'cyan', 'green', 'pink'];
+function fxTone(col, drop) {
+  const key = col + (drop ? '|d' : ''); let t = _tone.get(key); if (t) return t;
+  let r = 255, g = 255, b = 255; const c = String(col);
+  if (c[0] === '#') { let h = c.slice(1); if (h.length === 3) h = h.replace(/./g, q => q + q); r = parseInt(h.slice(0, 2), 16); g = parseInt(h.slice(2, 4), 16); b = parseInt(h.slice(4, 6), 16); }
+  else { const m = c.match(/[\d.]+/g); if (m && m.length >= 3) [r, g, b] = m.map(Number); }
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  let h = 0; if (d) h = mx === r ? ((g - b) / d + 6) % 6 * 60 : mx === g ? ((b - r) / d + 2) * 60 : ((r - g) / d + 4) * 60;
+  if (drop && l < 95) t = 'ink';
+  else if (d < 45 || (l > 222 && d < 70)) t = 'white';
+  else if (drop && h >= 300 && h < 345) t = 'pink';
+  else if (h < 18 || h >= 290) t = 'red';
+  else if (h < 72) t = 'gold';
+  else if (h < 160) t = 'green';
+  else t = 'cyan';
+  _tone.set(key, t); return t;
 }
 const rawDrawImage = ctx.drawImage.bind(ctx);
 ctx.drawImage = (im, ...a) => { if (im && im.tagName === 'IMG' && !(im.complete && im.naturalWidth > 0)) return; rawDrawImage(im, ...a); };
@@ -369,43 +392,69 @@ var layout = function () {
 /* ───── 입력 ───── */
 const input = {
   ptr: new Map(), axis: 0, attackHeld: false, jumpHeld: false, jumpEdge: false, attackEdge: false,
-  stick: { id: null, ox: 0, oy: 0, dx: 0, knobX: 0, knobY: 0, baseX: 0, baseY: 0, baseAlpha: 0, pop: 0, dirL: 0, dirR: 0, centerX: 0, centerY: 0 },
-  keys: { l: false, r: false, a: false, j: false }, blockUntil: 0,
+  stick: { id: null, tx: 0, bias: 0, ox: 0, oy: 0, dx: 0, knobX: 0, knobY: 0, baseX: 0, baseY: 0, baseAlpha: 0, pop: 0, dirL: 0, dirR: 0, centerX: 0, centerY: 0 },
+  keys: { l: false, r: false, a: false, j: false }, blockUntil: 0, lateTap: 0,
   resetStickVisual() { const s = this.stick; if (s.id !== null) return; s.knobX = s.centerX = s.baseX = ui.stickHome.x; s.knobY = s.centerY = s.baseY = ui.stickHome.y; },
   inZone(x, y) { const z = ui.zone; return x >= z.x0 && x <= z.x1 && y >= z.y0 && y <= z.y1; },
   hitJump(x, y, pad = 0) {
     const b = ui.btn, B = PPT.btn; if (Math.hypot(x - b.x, y - b.y) <= b.r * B.hitR + pad) return true;
     return x > ui.zone.x1 && x >= b.x - b.r * B.ext.left - pad && y >= b.y - b.r * B.ext.up - pad;
   },
+  /* v91(2026-12-23 오너 '이동 · 점프가 살짝 씹힘'): 화면에 닿은 손가락은 상태와 상관없이 모두 기억한다.
+     예전에는 ① 카드 창 · 판 시작 · 보스 등장 뒤에 누르고 있던 손가락을 잊어버려 뗐다 다시 눌러야 했고 ② 앞 손가락을 떼기 전에 닿은 새 손가락이 버려졌고
+     ③ 엄지가 옆으로 밀려나면 되돌아올 때 그만큼 헛돌았고 ④ 조이스틱 옆쪽을 톡 누르면 아무 일도 없었다 */
+  live() { return game.state === 'play' && performance.now() >= this.blockUntil; },
   down(e) {
     sfx.init();
-    if (performance.now() < this.blockUntil || game.state !== 'play') return;
     const r = stage.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-    let role = null;
-    if (this.hitJump(x, y)) role = 'jump';
-    else if (this.stick.id === null && this.inZone(x, y)) role = 'stick';
+    const role = this.hitJump(x, y) ? 'jump' : this.inZone(x, y) ? 'stick' : null;
     if (!role) return;
-    this.ptr.set(e.pointerId, { role, x, y });
-    if (role === 'stick') this.beginStick(e.pointerId, x, y);
-    else { this.jumpEdge = true; btnAnim.ring = 1; this.syncButtons(); }
+    this.ptr.set(e.pointerId, { role, x, y, x0: x, y0: y, at: performance.now(), wait: true });
+    if (this.live()) this.wake();
+  },
+  /* 기다리던 손가락을 쓰기 시작한다(입력을 받는 때가 되면 매 프레임) */
+  wake() {
+    for (const [id, p] of this.ptr) {
+      if (!p.wait) continue;
+      if (p.role === 'stick') { if (this.stick.id !== null) continue; p.wait = false; this.beginStick(id, p.x0, p.y0); this.pull(p.x); }
+      else { p.wait = false; if (performance.now() - p.at < PRESS_KEEP) { this.jumpEdge = true; btnAnim.ring = 1; } this.syncButtons(); }
+    }
   },
   move(e) {
     const p = this.ptr.get(e.pointerId); if (!p) return;
     const r = stage.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
     p.x = x; p.y = y;
-    if (p.role === 'stick') this.stick.dx = x - this.stick.ox;
+    if (p.role === 'stick' && this.stick.id === e.pointerId) this.pull(x);
   },
-  up(e) { const p = this.ptr.get(e.pointerId); if (!p) return; this.ptr.delete(e.pointerId); if (p.role === 'stick') this.endStick(); else this.syncButtons(); },
+  /* 조이스틱 끌기. 톡 누름(bias): 쉬는 자리의 옆쪽을 누르면 그쪽으로 바로 간다. 끌기 시작하면 누른 점 기준.
+     끝까지 민 뒤 더 밀면 기준점이 따라온다 → 반대로 꺾을 때 헛도는 거리가 없다(그림 중심은 그대로) */
+  pull(x) {
+    const s = this.stick, d = x - s.tx;
+    if (s.bias && Math.abs(d) > STICK_DEAD_PX) { s.ox = Math.sign(d) === Math.sign(s.bias) ? s.tx - s.bias : s.tx; s.bias = 0; }
+    s.dx = s.bias || x - s.ox;
+    const m = ui.travel * 1.2; if (Math.abs(s.dx) > m) { s.ox = x - Math.sign(s.dx) * m; s.dx = x - s.ox; }
+  },
+  up(e) {
+    const p = this.ptr.get(e.pointerId); if (!p) return; this.ptr.delete(e.pointerId);
+    if (p.role !== 'stick') { if (p.wait && p.at && performance.now() - p.at < PRESS_KEEP) this.lateTap = p.at; this.syncButtons(); return; }   // 막힌 순간에 톡 눌렀다 뗀 점프도 기억
+    if (this.stick.id === e.pointerId) { this.endStick(); if (this.live()) this.wake(); }   // 먼저 닿아 있던 다른 손가락이 바로 이어받는다
+  },
   beginStick(id, x, y) {
     // 화면 맨 왼쪽 끝(16px 안)에 엄지를 대면 더 밀 자리가 없으므로, 시작점을 16px로 잡아 그 자리 그대로 왼쪽 입력이 되게 한다(2026-11-07)
-    const s = this.stick; s.id = id; s.ox = Math.max(x, 16); s.oy = y; s.dx = x - s.ox;
+    const s = this.stick; s.id = id; s.ox = Math.max(x, 16); s.oy = y; s.dx = x - s.ox; s.tx = s.ox; s.bias = 0;
+    { const h = ui.stickHome, b = s.ox - h.x; if (Math.abs(b) > ui.knobR * .5 && Math.abs(b) <= ui.baseR && Math.abs(y - h.y) <= ui.baseR) s.dx = s.bias = clamp(b, -ui.travel, ui.travel); }
     const ax = clamp(x, ui.knobR + 3, Math.max(ui.knobR + 3, ui.zone.sx1)), ay = clamp(y, ui.knobR + 3, view.H - ui.knobR - 3 - view.safeB * .5);
     s.centerX = s.baseX = s.knobX = ax; s.centerY = s.baseY = s.knobY = ay; s.baseAlpha = .35; s.pop = 0;
   },
   endStick() { const s = this.stick; s.id = null; s.dx = 0; s.centerX = ui.stickHome.x; s.centerY = ui.stickHome.y; },
-  syncButtons() { let j = false; for (const p of this.ptr.values()) if (p.role === 'jump') j = true; this.attackHeld = false; this.jumpHeld = j; },
-  clearAll() { this.ptr.clear(); this.attackHeld = this.jumpHeld = this.jumpEdge = this.attackEdge = false; if (this.stick.id !== null) this.endStick(); this.keys.l = this.keys.r = this.keys.a = this.keys.j = false; },
+  syncButtons() { let j = false; for (const p of this.ptr.values()) if (p.role === 'jump' && !p.wait) j = true; this.attackHeld = false; this.jumpHeld = j; },
+  /* 누름을 모두 멈춘다. 아직 화면에 닿아 있는 손가락은 '기다림'으로 남겨, 다시 받을 때 뗐다 누르지 않아도 이어진다(점프는 새로 눌러야 뛴다) */
+  clearAll() { for (const p of this.ptr.values()) { p.wait = true; p.at = 0; p.x0 = p.x; p.y0 = p.y; } this.lateTap = 0; this.attackHeld = this.jumpHeld = this.jumpEdge = this.attackEdge = false; if (this.stick.id !== null) this.endStick(); this.keys.l = this.keys.r = this.keys.a = this.keys.j = false; },
+  /* 폰이 알려 주는 실제 손가락 수(n)로 유령 손가락을 치운다: 뗀 소식(pointerup)을 놓쳐도 조이스틱이 잠기지 않게 */
+  sweep(n) { if (this.ptr.size <= n) return; const ids = [...this.ptr.keys()]; for (const id of ids.slice(0, ids.length - n)) { const st = this.stick.id === id; this.ptr.delete(id); if (st) this.endStick(); } this.syncButtons(); if (n && this.live()) this.wake(); },
+  reset() { this.ptr.clear(); this.clearAll(); },   // 손가락 기록까지 지움(창을 벗어남)
   update(dt) {
+    if (this.live()) { if (this.ptr.size) this.wake(); if (this.lateTap) { if (performance.now() - this.lateTap < PRESS_KEEP) { this.jumpEdge = true; btnAnim.ring = 1; } this.lateTap = 0; } }
     const s = this.stick; let axis = 0;
     if (s.id !== null) {
       const dx = s.dx, leftReach = Math.max(14, Math.min(ui.travel, s.ox - 2)), reach = dx < 0 ? leftReach : ui.travel;
@@ -427,10 +476,10 @@ const input = {
 };
 for (const [t, fn] of [['pointerdown', 'down'], ['pointermove', 'move'], ['pointerup', 'up'], ['pointercancel', 'up'], ['lostpointercapture', 'up']])
   cv.addEventListener(t, e => { e.preventDefault(); input[fn](e); }, { passive: false });
+for (const t of ['touchstart', 'touchend', 'touchcancel']) cv.addEventListener(t, e => { if (e.touches && e.touches.length < 2) input.sweep(e.touches.length); }, { passive: true });   // v91
 for (const t of ['touchstart', 'touchmove', 'touchend', 'gesturestart', 'dblclick', 'contextmenu']) cv.addEventListener(t, e => e.preventDefault(), { passive: false });
-addEventListener('blur', () => input.clearAll());
-document.addEventListener('visibilitychange', () => { if (document.hidden) { input.clearAll(); if (sfx.ctx) sfx.ctx.suspend(); if (game.state === 'play' && typeof UI !== 'undefined') UI.pause(); } else if (sfx.ctx) sfx.ctx.resume(); });
-addEventListener('resize', () => layout()); addEventListener('orientationchange', () => layout());
+addEventListener('blur', () => input.reset());
+document.addEventListener('visibilitychange', () => { if (document.hidden) { input.reset(); if (sfx.ctx) sfx.ctx.suspend(); if (game.state === 'play' && typeof UI !== 'undefined') UI.pause(); } else if (sfx.ctx) sfx.ctx.resume(); });
 addEventListener('keydown', e => {
   sfx.init();
   const k = KEYMAP[e.code];
@@ -459,7 +508,7 @@ const game = {
   enemies: [], jars: [], shards: [], bullets: [], fx: [], popups: [], dust: [], decor: [],
   levelH: 0, cam: 0, kick: 0, shake: 0, hitStop: 0, flash: 0, portal: null,
   cards: new Set(), choiceBonus: 0, kills: 0, maxCombo: 0, shardTotal: 0, god: false, p: null,
-  stats: { jumps: 0 },
+  stats: { jumps: 0 }, fall: null,
 };
 const has = id => game.cards.has(id);
 function newPlayer() {
@@ -518,11 +567,11 @@ function paperBits(x, y, n = 2) {
 }
 // 그림 조각: 블록·항아리 그림을 그대로 잘라 날린다(같은 질감)
 function popup(x, y, text, col = '#fff', big = false, icon = null, follow = 0) { game.popups.push({ x, y, text, col, t: 0, big, icon, follow }); }   // v79 icon = 글 왼쪽 그림(IMG 이름) · follow = 캐릭터 발에서 위로 몇 px(0 = 세계에 고정)
-function sparks(x, y, n, col, sp = 150, life = .35, r = 2.4) {
+function sparks(x, y, n, col, sp = 150, life = .35, r = 2.4, spk = false) {   // v88 spk = 그린 반짝이로
   n = fxN(n);
   for (let i = 0; i < n; i++) {
     const a = Math.random() * Math.PI * 2, v = sp * (.3 + Math.random());
-    game.fx.push({ type: 'dot', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, life: life * (.5 + Math.random() * .7), r: r * (.6 + Math.random() * .8), col, g: 400 });
+    game.fx.push({ type: 'dot', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, life: life * (.5 + Math.random() * .7), r: r * (.6 + Math.random() * .8), col, g: 400, spk });
   }
 }
 function chunks(x, y, n, cols, sp = 220, size = 4.5) {
@@ -580,8 +629,9 @@ function refill(p) { p.ammo = p.maxAmmo; p.gauge = 100; p.jumps = 0; p.glide = 3
 /* ───── 1프레임(1/60초) 갱신 ───── */
 function fxUpdate(dt) {
   const g = game;
+  const bossK = g.hitStop > 0 ? 0 : g.timeScale * (g.slowT > 0 ? .35 : 1) * (has('kronos') ? .6 : 1);   // v99 보스 예고 띠(back)는 보스와 같은 시계로: 타격 멈춤 · 느려짐 동안 띠만 먼저 꺼지던 것
   for (const f of g.fx) {
-    f.t += dt;
+    f.t += f.back ? dt * bossK : dt;
     if (f.type === 'spr' || f.type === 'bit' || f.type === 'puff') {
       f.x += f.vx * dt; f.y += f.vy * dt; if (f.g) f.vy += f.g * dt; const dr = Math.exp(-(f.drag || 3) * dt); f.vx *= dr; if (f.flutter) { f.x += Math.sin(f.t * 8 + f.ph) * f.flutter * dt; f.vy *= dr; } if (f.vr) f.rot += f.vr * dt;
     } else if (f.type === 'dot' || f.type === 'chunk') { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += (f.type === 'chunk' ? 950 : (f.g || 200)) * dt; if (f.vr) f.rot += f.vr * dt; f.vx *= Math.exp(-1.6 * dt); }
@@ -599,17 +649,39 @@ function rr(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x 
 // 칸 경계를 기기 픽셀에 맞춘다
 // 탄 = 날개 편지. 날갯짓(펼침·접힘)과 작은 흔들림, 위로 남는 바람 줄기
 // 상태 → 프레임. 원본 그림은 왼쪽을 보고 있어 오른쪽으로 갈 때 뒤집는다
+/* v90(2026-12-23) 고리 박자 = 오너 타격 기준(흐름서 0-6 · M-30): 닿는 그 프레임이 가장 밝고 크며, 그 뒤로는 줄기만 한다(예전: 작은 빛살로 시작해 5~10프레임 뒤에 가장 밝았고 옅은 장 다음에 진한 장이 와 한 번 더 번쩍였다).
+   그림 5장은 그대로, 순서만: 소용돌이(1) + 빛살(0) 겹 → 소용돌이 → 끊긴 붓 고리(2) → 반짝이(4), 옅은 고리(3)는 안 씀. [끝나는 때, 장, 투명도 시작 → 끝, 겹칠 장] */
+const RING_STEPS = [[.12, 1, 1, .95, 0], [.22, 1, .86, .68], [.76, 2, 1, .55], [1, 4, 1, .4]];
+function drawRingArt(im, x, y, r, k) {
+  const cs = im.naturalHeight, S = RING_STEPS, j = Math.max(0, S.findIndex(q => k < q[0])), q = S[j], k0 = j ? S[j - 1][0] : 0, u = (k - k0) / (q[0] - k0), g = Math.max(0, (k - .12) / .88), D = r / .4 * (.72 + .48 * (1 - (1 - g) * (1 - g)));
+  const put = (i, d, a) => { ctx.globalAlpha = a; ctx.drawImage(im, i * cs, 0, cs, cs, x - d / 2, y - d / 2, d, d); };
+  put(q[1], D, q[2] + (q[3] - q[2]) * u); if (q[4] !== undefined) put(q[4], D, 1); ctx.globalAlpha = 1;
+}
 function drawFx() {
   const s = view.s;
   for (const f of game.fx) {
     const k = f.t / f.life, x = wx(f.x), y = wy(f.y);
-    if (f.type === 'dot') { ctx.fillStyle = f.col; ctx.globalAlpha = 1 - k; const r = f.r * s; ctx.fillRect(x - r, y - r, r * 2, r * 2); ctx.globalAlpha = 1; }
-    else if (f.type === 'ring') { ctx.strokeStyle = f.col; ctx.globalAlpha = 1 - k; ctx.lineWidth = (5 * (1 - k) + 1) * s; ctx.beginPath(); ctx.arc(x, y, f.r * s * (.4 + k * .8), 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
+    if ((f.type === 'puff' || f.type === 'line' || f.type === 'streak' || f.type === 'gust' || f.type === 'gustHand') && inrFx(f, k, x, y, s)) continue;   // v91 그린 먼지 · 속도 줄 · 바람(inrun.js)
+    if (f.type === 'dot') {
+      const im = f.spk && IMG.fx2_spark;   // v88 처치 반짝이 = 그린 반짝이(그 밖의 작은 점은 그대로)
+      if (im && ok(im)) { const cs = im.naturalHeight, i = Math.max(0, SPARK_COL.indexOf(fxTone(f.col))), D = f.r * s * 3.4; ctx.globalAlpha = 1 - k; ctx.drawImage(im, i * cs, 0, cs, cs, x - D / 2, y - D / 2, D, D); ctx.globalAlpha = 1; continue; }
+      if (f.spk) continue;
+      // v88 그 밖의 작은 점(불씨 · 물방울 · 독 거품 · 꼬리)도 네모 대신 그린 둥근 방울(색은 7벌 중 가까운 것)
+      const dr = IMG.fx2_drops; if (!ok(dr)) continue; const cs = dr.naturalWidth / 4, row = Math.max(0, DROP_ROW.indexOf(fxTone(f.col, true))), D = f.r * s * 2.4;
+      ctx.globalAlpha = 1 - k; ctx.drawImage(dr, 0, row * cs, cs, cs, x - D / 2, y - D / 2, D, D); ctx.globalAlpha = 1; }
+    else if (f.type === 'ring') {
+      // v88 고리 = 그린 금빛 충격파 5장(빛살 → 소용돌이 → 붓 고리 → 옅어짐 → 반짝이), 색은 5벌 중 가까운 것. 그린 원 반지름이 칸의 0.4 → 예전 원 크기에 맞춘다
+      if (f.kill) continue;   // 처치 터짐 그림 안에 고리가 이미 있다
+      const im = IMG['fx2_ring_' + fxTone(f.col)]; if (!ok(im)) continue;
+      // 중요도별(오너 2026-12-22): 큰 고리(전설 · 신성 폭주 · 카드 · 보스 = big 또는 예전 반지름 70 이상)는 크게, 보통 고리(줍기 · 얼음 · 표식 등)는 0.78배 · 1.3배 빨리 끝남. 첫 프레임부터 투명도 1(페이드인 없음)
+      const big = f.big || f.r >= 70, kk = big ? k : k * 1.3; if (kk >= 1) continue;
+      drawRingArt(im, x, y, f.r * s * (big ? 1 : .78), kk); }
     else if (f.type === 'burst') {
-      // 흰 덩어리: 순간적으로 커졌다가 바로 사라진다
-      const rr2 = f.r * s * (k < .4 ? .6 + k : 1 - (k - .4) * .9);
-      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(x, y, rr2, 0, 7); ctx.fill();
-      if (k > .4) { ctx.fillStyle = f.ink || '#2b1626'; ctx.beginPath(); ctx.arc(x, y, rr2 * (k - .25) * 1.25, 0, 7); ctx.fill(); }
+      // v88 처치 터짐 = 그린 8장(흰 번쩍 → 잉크가 터짐 → 붓 고리 · 방울 → 흩어짐). 폭발(fire)은 큰 흰 번쩍 1장만(3장째부터 보라 잉크) 쓰고 나머지는 고리 · 조각이 맡는다
+      const im = IMG.fx2_kill; if (!ok(im)) continue;
+      // 오너 타격 기준(2026-12-22): 닿는(처치되는) 바로 그 프레임에 가장 센 장이 터진다 — 시트 첫 장(작은 별 = 커지는 앞장)은 건너뛰고 큰 흰 번쩍부터
+      const cs = im.naturalHeight, n = f.fire ? 1 : 7, i = 1 + Math.min(n - 1, Math.floor(k * n)), D = f.r * s * (f.fire ? 2.4 : f.imp > 1 ? 3.5 : 2.8);   // 중요도별 크기: 일반 작게 · 정예/보스 크게
+      ctx.drawImage(im, i * cs, 0, cs, cs, x - D / 2, y - D / 2, D, D);
     } else if (f.type === 'line') { ctx.fillStyle = '#fff'; const w = 62 * s * (1 - k * .3), h = 5 * s * (1 - k); ctx.fillRect(x - w / 2, y - h / 2, w, h); }
     else if (f.type === 'gustHand') {
       // 던지는 순간 손끝의 바람: 아래로 벌어지는 작은 호
@@ -633,7 +705,10 @@ function drawFx() {
       const im = IMG[f.name]; if (!ok(im)) continue; const w = f.w * s, h = f.h * s;
       ctx.save(); ctx.translate(x, y); ctx.rotate(f.rot); ctx.globalAlpha = k > .7 ? (1 - k) / .3 : 1; ctx.drawImage(im, f.sx, f.sy, f.sw, f.sh, -w / 2, -h / 2, w, h); ctx.restore();
     } else if (f.type === 'chunk') {
-      ctx.save(); ctx.translate(x, y); ctx.rotate(f.rot); ctx.globalAlpha = 1 - k * k; ctx.fillStyle = f.col; const m = f.r * s; ctx.fillRect(-m, -m * .7, m * 2, m * 1.4); ctx.restore();
+      // v88 네모 조각 → 그린 잉크 방울 4모양 × 7색
+      const im = IMG.fx2_drops; if (!ok(im)) continue; if (f.di === undefined) f.di = Math.random() * 4 | 0;
+      const cs = im.naturalWidth / 4, row = Math.max(0, DROP_ROW.indexOf(fxTone(f.col, true))), D = f.r * s * 2.2;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(f.rot); ctx.globalAlpha = 1 - k * k; ctx.drawImage(im, f.di * cs, row * cs, cs, cs, -D / 2, -D / 2, D, D); ctx.restore();
     }
   }
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -642,8 +717,9 @@ function drawFx() {
     const k = m.t, fs = (m.big === 3 ? 26 : m.big === 2 ? 21 : m.big ? 17 : 12) * s;   // v78 big 2 = 보스 처치 '+받은 양'
     ctx.font = `${fs}px ${FONT}`; ctx.lineJoin = 'round'; ctx.lineWidth = (m.big >= 2 ? 4.5 : 3) * s; ctx.strokeStyle = 'rgba(10,14,28,.9)';
     if (m.follow && game.p) { m.x = game.p.x; m.y = game.p.y - m.follow; }   // v79e 재검토: '+받은 양' · 카드 이름이 카메라를 따라 쓸려 올라가 체력 막대 뒤로 숨던 것
-    const x = clamp(wx(m.x), 80 * s, view.W - 80 * s), y = Math.max(wy(m.y) - k * 28 * s, (m.big >= 2 ? 78 : 64) * s);
+    const hw = Math.max(80 * s, ctx.measureText(m.text).width / 2 + 10 * s), x = clamp(wx(m.x), Math.min(hw, view.W / 2), Math.max(view.W - hw, view.W / 2)), y = Math.max(wy(m.y) - k * 28 * s, (m.big >= 2 ? 78 : 64) * s);
     ctx.globalAlpha = k > .7 ? (1 - k) / .3 : 1;
+    if (m.look) { ctx.globalAlpha = 1; continue; }   // v99 시안: render.js 피해 숫자 뒤에(맨 위에) 그린다
     const im = m.icon && IMG[m.icon];
     if (im && im.complete && im.naturalWidth) {   // v79 F09 흐름서 M-04 ⑥: 글 높이만큼의 그림을 글 왼쪽에 — 그림 + 글을 한 덩어리로 가운데
       const ih = fs * 1.15, iw = ih * im.naturalWidth / im.naturalHeight, tw = ctx.measureText(m.text).width, gap = fs * .15, x0 = x - (iw + gap + tw) / 2;
@@ -656,60 +732,26 @@ function drawFx() {
 /* ───── HUD ───── */
 /* ───── 조작 UI ───── */
 function drawStick() {
-  const s = input.stick, R = ui.baseR, kr = ui.knobR;
+  // v88 조이스틱 = 그린 받침판 · 손잡이 · 방향 꺾쇠(예전 반투명 원 · 그라데이션 손잡이 · 초승달 대신). 배치 · 크기 · 투명도만 코드
+  const s = input.stick, R = ui.baseR, kr = ui.knobR, base = IMG.fx2_btn_stick_base, knob = IMG.fx2_btn_knob, chev = IMG.fx2_btn_chev;
   if (s.baseAlpha > .004) {
     const a = s.baseAlpha, rNow = R * (.88 + .12 * s.pop), x = s.baseX, y = s.baseY;
-    ctx.globalAlpha = a;
-    ctx.fillStyle = 'rgba(200,205,225,.17)'; ctx.beginPath(); ctx.arc(x, y, rNow, 0, 7); ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,.2)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, rNow - .75, 0, 7); ctx.stroke();
-    for (const [dir, k] of [[-1, s.dirL], [1, s.dirR]]) { if (k < .01) continue; drawCrescent(x, y, rNow, dir, k * a); drawChevron(x, y, rNow, dir, k * a); }
+    ctx.globalAlpha = a * .62; if (ok(base)) ctx.drawImage(base, x - rNow, y - rNow, rNow * 2, rNow * 2);
+    for (const [dir, k] of [[-1, s.dirL], [1, s.dirR]]) {
+      if (k < .01 || !ok(chev)) continue;
+      const h = R * .42 * (1 + .12 * k), w = h * chev.naturalWidth / chev.naturalHeight; let cx = x + dir * (R + w * .55); cx = clamp(cx, w / 2 + 3, view.W - w / 2 - 3);
+      ctx.globalAlpha = k * a; ctx.save(); ctx.translate(cx, y); if (dir < 0) ctx.scale(-1, 1); ctx.drawImage(chev, -w / 2, -h / 2, w, h); ctx.restore();
+    }
     ctx.globalAlpha = 1;
   }
   const active = s.id !== null || s.baseAlpha > .5, kx = s.knobX, ky = s.knobY;
-  ctx.globalAlpha = active ? .96 : .72;
-  const kg = ctx.createLinearGradient(kx, ky - kr, kx, ky + kr);
-  kg.addColorStop(0, '#8a8f9f'); kg.addColorStop(.5, '#616677'); kg.addColorStop(1, '#3f4354');
-  ctx.fillStyle = kg; ctx.beginPath(); ctx.arc(kx, ky, kr, 0, 7); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,.34)'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(kx, ky, kr - .8, Math.PI * 1.12, Math.PI * 1.88); ctx.stroke();
-  for (const [dir, k] of [[-1, s.dirL], [1, s.dirR]]) {
-    const ax = kx + dir * kr * .62, h = kr * .19, w = kr * .17;
-    ctx.fillStyle = k > .05 ? `rgba(255,232,170,${.55 + k * .45})` : 'rgba(205,209,220,.72)';
-    ctx.beginPath(); ctx.moveTo(ax + dir * w, ky); ctx.lineTo(ax - dir * w * .4, ky - h); ctx.lineTo(ax - dir * w * .4, ky + h); ctx.closePath(); ctx.fill();
-  }
+  ctx.globalAlpha = active ? .96 : .72; if (ok(knob)) ctx.drawImage(knob, kx - kr, ky - kr, kr * 2, kr * 2);
   ctx.globalAlpha = 1;
 }
-function drawCrescent(x, y, R, dir, alpha) {
-  const span = 1.22, a0 = dir > 0 ? -span : Math.PI - span, a1 = dir > 0 ? span : Math.PI + span;
-  const shift = R * .15, inner = Math.sqrt(R * R + shift * shift - 2 * R * shift * Math.cos(span)), cx = x - dir * shift;
-  const in0 = Math.atan2(R * Math.sin(a0), x + R * Math.cos(a0) - cx), in1 = Math.atan2(R * Math.sin(a1), x + R * Math.cos(a1) - cx);
-  const g = ctx.createLinearGradient(x + dir * R * .55, y, x + dir * R, y);
-  g.addColorStop(0, `rgba(255,186,50,${.05 * alpha})`); g.addColorStop(.5, `rgba(255,190,55,${.72 * alpha})`); g.addColorStop(1, `rgba(255,226,130,${alpha})`);
-  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, R, a0, a1, false); ctx.arc(cx, y, inner, in1, in0, true); ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = `rgba(255,248,214,${.95 * alpha})`; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.arc(x, y, R - .6, dir > 0 ? -span * .8 : Math.PI - span * .8, dir > 0 ? span * .8 : Math.PI + span * .8); ctx.stroke();
-}
-function drawChevron(x, y, R, dir, alpha) {
-  const size = R * .17; let cx = x + dir * (R + size * .85); cx = clamp(cx, size + 3, view.W - size - 3);
-  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  for (const [w, c] of [[size * .78, `rgba(110,70,10,${.55 * alpha})`], [size * .44, `rgba(255,243,205,${alpha})`]]) {
-    ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(cx - dir * size * .45, y - size); ctx.lineTo(cx + dir * size * .55, y); ctx.lineTo(cx - dir * size * .45, y + size); ctx.stroke();
-  }
-}
 /* 점프 버튼(v30): 금빛 테두리 메달 + 청금석 면 + 날개 도약 무늬. 공격 버튼과 합쳐 점프 상태에서 누르고 있으면 공격한다(v30.1).
-   층: 그림자 → 금 테두리 → 게이지 홈(2칸: 왼쪽 반원 1칸 · 오른쪽 반원 2칸, 아래에서 위로 찬다) → 면 → 안쪽 그늘 → 무늬 → 광택 → 눌림 고리.
+   v88부터 모두 그린 조각(assets/ui/fx/btn_*.webp): 금 테 → 탄창 보석 → 면 → 날개 문양 → 공격 꺾쇠 → 글 → 고리 그림.
    문·좌판·휴식 물건 앞 바닥에서는 면이 금빛으로 바뀌고 무늬 대신 할 일(들어가기·사기 등)을 적는다 */
 const btnAnim = { j: 0, act: 0, fire: 0, ring: 0, dim: 0, actLab: '' };
-function wingPath(cx, cy, f, s) {
-  // 한쪽 날개(s=1 오른쪽, -1 왼쪽). f = 면 반지름. 깃 세 갈래가 바깥 위로 뻗는다
-  const P = (x, y) => [cx + s * x * f, cy + y * f];
-  ctx.moveTo(...P(.07, .12));
-  ctx.quadraticCurveTo(...P(.30, .02), ...P(.60, -.30));
-  ctx.quadraticCurveTo(...P(.56, -.13), ...P(.47, -.07));
-  ctx.quadraticCurveTo(...P(.53, .01), ...P(.43, .08));
-  ctx.quadraticCurveTo(...P(.46, .15), ...P(.34, .19));
-  ctx.quadraticCurveTo(...P(.20, .24), ...P(.07, .21));
-  ctx.closePath();
-}
 function drawButtons(dt) {
   const b = ui.btn, p = game.p, on = input.jumpHeld || input.keys.j;
   const act = typeof interactNear === 'function' ? interactNear() : null;
@@ -721,55 +763,31 @@ function drawButtons(dt) {
   const canJump = !p || p.onGround || p.coyote > 0 || p.ammo > 0 || (has('wings') && !p.airJumped);   // v35: 공중에서는 쏠 탄(또는 날개 신발 점프)이 있으면 켜 둔다
   btnAnim.dim = approachSnap(btnAnim.dim, canJump || act ? 0 : 1, 12, dt);
   const R = b.r * (1 - .06 * btnAnim.j), x = b.x, y = b.y, fR = R * .72, A = btnAnim.act;
+  // v88 그린 조각으로 쌓는다: 금 테(홈 포함) → 탄창 보석 → 청금석 면(할 일 = 금빛 면) → 날개 문양 → 아래 공격 꺾쇠 → 글 → 고리 그림. 예전 그라데이션 · 곡선 날개 · 광택은 지움
+  const I = n => { const im = IMG['fx2_' + n]; return ok(im) ? im : null; }, disc = (im, r) => { if (im) ctx.drawImage(im, x - r, y - r, r * 2, r * 2); };
+  const ringAt = (key, fr, rad, al) => { const im = I('ring_' + key); if (!im || al <= .01) return; const cs = im.naturalHeight, D = rad / .4; ctx.globalAlpha = al; ctx.drawImage(im, fr * cs, 0, cs, cs, x - D / 2, y - D / 2, D, D); ctx.globalAlpha = 1; };
   ctx.save();
-  // 그림자
-  ctx.fillStyle = 'rgba(4,6,18,.45)'; ctx.beginPath(); ctx.ellipse(x, y + R * .1, R * 1.03, R * 1.01, 0, 0, 7); ctx.fill();
-  // 금 테두리: 위가 밝고 아래가 어두운 금속
-  const rim = ctx.createLinearGradient(x, y - R, x, y + R);
-  rim.addColorStop(0, '#fff3c4'); rim.addColorStop(.32, '#eab955'); rim.addColorStop(.68, '#a9691e'); rim.addColorStop(1, '#5e330c');
-  ctx.fillStyle = rim; ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.fill();
-  // 탄창 홈(v32.1): 점프가 1회라 테두리 홈은 탄창 칸으로 쓴다. 위에서 시계 방향으로 한 칸씩, 쏠 때마다 끝에서부터 꺼진다.
-  // 점프 횟수(날개 신발 2회)는 캐릭터 머리 위 점 2개로 따로 보인다(render.js drawHero)
-  const gR = R * .845, gW = R * .13, H2 = Math.PI / 2;
-  const nA = p ? Math.max(1, p.maxAmmo) : 8, left = p ? p.ammo : nA, sg = Math.min(.07, Math.PI / nA * .22), low = left <= 2;
-  ctx.lineCap = 'butt'; ctx.lineWidth = gW; ctx.strokeStyle = p && p.ammoFlash > 0 ? '#5a1424' : '#120c26'; ctx.beginPath(); ctx.arc(x, y, gR, 0, 7); ctx.stroke();
-  const cg = ctx.createLinearGradient(x, y + gR, x, y - gR);
-  if (low) { cg.addColorStop(0, '#e2503a'); cg.addColorStop(1, '#ffc08a'); } else { cg.addColorStop(0, '#2f8cf0'); cg.addColorStop(1, '#aef0ff'); }
+  disc(I('btn_rim'), R);
+  // 탄창 홈(v32.1): 위에서 시계 방향으로 한 칸씩, 쏠 때마다 끝에서부터 꺼진다 → 홈 위에 보석을 놓는다(파랑 = 남음, 2개 이하 = 빨강, 빈 자리 = 어두운 홈)
+  const gR = R * .79, nA = p ? Math.max(1, p.maxAmmo) : 8, left = p ? p.ammo : nA, low = left <= 2, H2 = Math.PI / 2;   // 그린 테의 남색 홈 = 반지름 0.74~0.83
+  const gd = Math.min(R * .17, Math.PI * 2 * gR / nA * .86), gFull = I(low ? 'btn_gem_red' : 'btn_gem_blue'), gEmpty = I('btn_gem_empty');
   for (let i = 0; i < nA; i++) {
-    const a0 = -H2 + Math.PI * 2 * i / nA + sg, a1 = -H2 + Math.PI * 2 * (i + 1) / nA - sg;
-    if (i < left) {
-      ctx.lineWidth = gW * 1.35; ctx.strokeStyle = low ? 'rgba(255,120,90,.26)' : 'rgba(110,210,255,.26)'; ctx.beginPath(); ctx.arc(x, y, gR, a0, a1); ctx.stroke();
-      ctx.lineWidth = gW * .78; ctx.strokeStyle = cg; ctx.beginPath(); ctx.arc(x, y, gR, a0, a1); ctx.stroke();
-    } else { ctx.lineWidth = gW * .5; ctx.strokeStyle = 'rgba(120,140,190,.22)'; ctx.beginPath(); ctx.arc(x, y, gR, a0, a1); ctx.stroke(); }
+    const a = -H2 + Math.PI * 2 * (i + .5) / nA, im = i < left ? gFull : gEmpty, d = i < left ? gd : gd * .86;
+    if (im) { ctx.globalAlpha = i < left || !(p && p.ammoFlash > 0) ? 1 : .55; ctx.drawImage(im, x + Math.cos(a) * gR - d / 2, y + Math.sin(a) * gR - d / 2, d, d); }
   }
-  // 면: 청금석. 할 일이 있으면 금빛으로 바뀐다
-  const fg = ctx.createRadialGradient(x - fR * .25, y - fR * .45, fR * .1, x, y, fR);
-  fg.addColorStop(0, '#5f95f6'); fg.addColorStop(.55, '#2a52ad'); fg.addColorStop(1, '#122760');
-  ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(x, y, fR, 0, 7); ctx.fill();
-  if (A > .01) {
-    const ag = ctx.createRadialGradient(x - fR * .25, y - fR * .45, fR * .1, x, y, fR);
-    ag.addColorStop(0, '#fff0a8'); ag.addColorStop(.55, '#e4a12a'); ag.addColorStop(1, '#7a4508');
-    ctx.globalAlpha = A; ctx.fillStyle = ag; ctx.beginPath(); ctx.arc(x, y, fR, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
-  }
-  if (btnAnim.fire > .01) { ctx.globalAlpha = btnAnim.fire * .3; ctx.fillStyle = '#bfe6ff'; ctx.beginPath(); ctx.arc(x, y, fR, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
-  // 안쪽 그늘(면이 테두리 안으로 들어가 보이게): 위는 어둡고 아래는 밝은 얇은 고리
-  const ig = ctx.createLinearGradient(x, y - fR, x, y + fR); ig.addColorStop(0, 'rgba(0,0,0,.55)'); ig.addColorStop(.5, 'rgba(0,0,0,.12)'); ig.addColorStop(1, 'rgba(255,240,200,.35)');
-  ctx.lineWidth = R * .045; ctx.strokeStyle = ig; ctx.beginPath(); ctx.arc(x, y, fR - R * .02, 0, 7); ctx.stroke();
-  // 무늬
-  const ic = 1 - A;
-  if (ic > .01) {
+  ctx.globalAlpha = 1;
+  const fD = fR * 1.01, face = I('btn_face'), gold = I('btn_face_gold');
+  disc(face, fD);
+  if (A > .01 && gold) { ctx.globalAlpha = A; disc(gold, fD); ctx.globalAlpha = 1; }
+  if (btnAnim.fire > .01 && face) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = btnAnim.fire * .22; disc(face, fD); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
+  // 점프를 쓸 수 없을 때(게이지 부족)는 면을 어둡게: 같은 면 그림을 곱하기로 한 번 더
+  if (btnAnim.dim > .01 && face) { ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = btnAnim.dim * .75; disc(A > .5 && gold ? gold : face, fD); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
+  const ic = 1 - A, em = I('btn_emblem'), chev = I('btn_chev');
+  if (ic > .01 && em) {
     ctx.globalAlpha = ic * (1 - .45 * btnAnim.dim);
-    const cy = y + fR * .1;
-    ctx.fillStyle = 'rgba(8,20,60,.4)'; ctx.beginPath(); wingPath(x, cy + fR * .06, fR, 1); wingPath(x, cy + fR * .06, fR, -1); ctx.fill();
-    const wg = ctx.createLinearGradient(x, cy - fR * .3, x, cy + fR * .25); wg.addColorStop(0, '#ffffff'); wg.addColorStop(1, '#cfe0ff');
-    ctx.fillStyle = wg; ctx.beginPath(); wingPath(x, cy, fR, 1); wingPath(x, cy, fR, -1); ctx.fill();
-    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    const chev = (dy, w) => { ctx.beginPath(); ctx.moveTo(x - fR * .2, cy + dy * fR + fR * .2); ctx.lineTo(x, cy + dy * fR); ctx.lineTo(x + fR * .2, cy + dy * fR + fR * .2); ctx.lineWidth = w; ctx.stroke(); };
-    ctx.strokeStyle = 'rgba(8,20,60,.45)'; chev(-.48, fR * .2); ctx.strokeStyle = '#fff'; chev(-.52, fR * .13);
-    // 아래로 쏘는 표시: 평소엔 흐리고, 공중에서 쏘는 동안 밝게 깜빡인다
-    const fa = .32 + .68 * btnAnim.fire * (.65 + .35 * Math.sin(game.t * 40));
-    ctx.globalAlpha = ic * fa; ctx.strokeStyle = '#ffe9a0'; ctx.lineWidth = fR * .09;
-    ctx.beginPath(); ctx.moveTo(x - fR * .12, cy + fR * .4); ctx.lineTo(x, cy + fR * .52); ctx.lineTo(x + fR * .12, cy + fR * .4); ctx.stroke();
+    const w = fR * 1.42, h = w * em.naturalHeight / em.naturalWidth; ctx.drawImage(em, x - w / 2, y - h * .62, w, h);
+    // 아래로 쏘는 표시: 평소엔 흐리고, 공중에서 쏘는 동안 밝게 깜빡인다(그린 꺾쇠를 아래로 돌림)
+    if (chev) { const fa = .32 + .68 * btnAnim.fire * (.65 + .35 * Math.sin(game.t * 40)), ch = fR * .3, cw = ch * chev.naturalWidth / chev.naturalHeight; ctx.globalAlpha = ic * fa; ctx.save(); ctx.translate(x, y + fR * .55); ctx.rotate(H2); ctx.drawImage(chev, -cw / 2, -ch / 2, cw, ch); ctx.restore(); }
     ctx.globalAlpha = 1;
   }
   if (A > .01) {
@@ -777,17 +795,11 @@ function drawButtons(dt) {
     const fs = Math.max(13, Math.min(fR * .5, fR * 1.86 / Math.max(2, btnAnim.actLab.length)));   // 글자 15px 안팎, 면 폭 안에 들어가게
     ctx.font = `${fs}px ${FONT}`; ctx.lineJoin = 'round'; ctx.lineWidth = fs * .26; ctx.strokeStyle = 'rgba(90,45,0,.85)';
     ctx.strokeText(btnAnim.actLab, x, y + fR * .06); ctx.fillStyle = '#fffbe8'; ctx.fillText(btnAnim.actLab, x, y + fR * .06);
-    // 할 일이 있을 때 바깥으로 퍼지는 금빛 고리(누를 수 있다는 표시)
-    const k = (game.t * 1.4) % 1; ctx.globalAlpha = A * (1 - k) * .8; ctx.strokeStyle = '#ffd86a'; ctx.lineWidth = R * .06;
-    ctx.beginPath(); ctx.arc(x, y, R * (1 + k * .32), 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
+    // 할 일이 있을 때 바깥으로 퍼지는 금빛 고리(누를 수 있다는 표시) = 그린 고리(옅어지는 장)
+    const k = (game.t * 1.4) % 1; ringAt('gold', 3, R * (1 + k * .32), A * (1 - k) * .9);
   }
-  // 광택: 면 위쪽에 얇은 초승달
-  ctx.save(); ctx.beginPath(); ctx.arc(x, y, fR, 0, 7); ctx.clip();
-  ctx.fillStyle = 'rgba(255,255,255,.16)'; ctx.beginPath(); ctx.ellipse(x - fR * .1, y - fR * .62, fR * .82, fR * .42, -.12, 0, 7); ctx.fill(); ctx.restore();
-  // 점프를 쓸 수 없을 때(게이지 부족)는 면을 어둡게
-  if (btnAnim.dim > .01) { ctx.globalAlpha = btnAnim.dim * .38; ctx.fillStyle = '#0a0a1c'; ctx.beginPath(); ctx.arc(x, y, fR, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
-  // 누른 순간 퍼지는 고리
-  if (btnAnim.ring > 0) { const k = 1 - btnAnim.ring; ctx.globalAlpha = btnAnim.ring * .9; ctx.strokeStyle = A > .5 ? '#ffe39a' : '#bff0ff'; ctx.lineWidth = R * .07 * btnAnim.ring + 1; ctx.beginPath(); ctx.arc(x, y, R * (1 + k * .38), 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
+  // 누른 순간 퍼지는 고리 = 그린 고리(붓 고리 장)
+  if (btnAnim.ring > 0) { const k = 1 - btnAnim.ring; ringAt(A > .5 ? 'gold' : 'cyan', 2, R * (1 + k * .38), btnAnim.ring); }
   ctx.restore();
 }
 function drawDebug() {

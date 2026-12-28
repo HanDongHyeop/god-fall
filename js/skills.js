@@ -67,7 +67,7 @@ function steerBullet(b, dt) {
   b.sk = s.tier || 1;
   let t = null, d = s.r, tp = null;
   for (const e of game.enemies) if (e.alive && !e.hidden && !b.hits.includes(e)) { const q = Math.hypot(e.x - b.x, e.y - b.y) - e.r; if (q < d) { d = q; t = e; tp = e; } }
-  for (const o of bigFoes()) if (!b.hits.includes(o)) { const P = foePt(o), q = Math.hypot(P.x - b.x, P.y - b.y) - P.r; if (q < d) { d = q; t = o; tp = P; } }
+  for (const o of bigFoes()) if (!b.hits.includes(o)) { const P = foePt(o, b.x, b.y), q = Math.hypot(P.x - b.x, P.y - b.y) - P.r; if (q < d) { d = q; t = o; tp = P; } }
   b.tgt = t; if (!t) return; t = tp;
   // 꺾는 힘은 가까울수록 커진다(속도 ÷ 남은 거리): 반경 안에 들어온 적은 빗나가지 않고 휘어 들어가 맞는다. 등급 차이는 알아채는 반경
   const sp = Math.hypot(b.vx, b.vy), a = Math.atan2(t.y - b.y, t.x - b.x), c = Math.atan2(b.vy, b.vx), turn = s.turn + (s.prop ? 2.6 * sp / Math.max(8, d + t.r) : 0);
@@ -114,7 +114,7 @@ function stormTick(dt) {
   p.stormT = 0;
   const e = list[Math.floor(Math.random() * list.length)], P = foePt(e);
   g.fx.push({ type: 'bolt', x: P.x, y: P.y, t: 0, life: .22, seed: Math.random() * 100 });
-  g.fx.push({ type: 'ring', x: P.x, y: P.y, r: 46, col: 'rgba(255,240,140,.95)', t: 0, life: .25 });
+  g.fx.push({ type: 'ring', x: P.x, y: P.y, r: 46, col: 'rgba(255,240,140,.95)', t: 0, life: .25 }, { type: 'hit', x: P.x, y: P.y, r: 26, t: 0, life: .12, rot: 0 });   // v89 M-29 섬광
   sparks(P.x, P.y, 10, '#fff6a8', 260, .3); g.shake = Math.max(g.shake, 4); g.whiteout = Math.max(g.whiteout, .06); sfx.zap(); sfx.boom();
   const sm = famMul('bolt', 'bolt');   // v73 계열 강화(번개)
   hitFoe(e, Math.round(atkNow() * sm), false, P.x, P.y);
@@ -186,8 +186,8 @@ function drawBoltFx(f) {
 function legendFx(c) {
   const g = game, p = g.p;
   g.slowT = .55; g.whiteout = Math.max(g.whiteout, .45); g.shake = Math.max(g.shake, 10); vibrate(80);
-  g.fx.push({ type: 'ring', x: p.x, y: p.y - 10, r: 200, col: 'rgba(255,220,120,.95)', t: 0, life: .7 });
-  g.fx.push({ type: 'ring', x: p.x, y: p.y - 10, r: 130, col: 'rgba(255,255,255,.95)', t: 0, life: .5 });
+  g.fx.push({ type: 'ring', x: p.x, y: p.y - 10, r: 200, col: 'rgba(255,220,120,.95)', t: 0, life: .7, big: 1 });
+  g.fx.push({ type: 'ring', x: p.x, y: p.y - 10, r: 130, col: 'rgba(255,255,255,.95)', t: 0, life: .5, big: 1 });
   sparks(p.x, p.y - 10, 26, '#ffe59a', 340, .6, 3);
   g.banner = { t: 0, life: 1.8, a: '전설 능력', b: c.name, gold: true };
 }
@@ -196,15 +196,15 @@ function legendFx(c) {
    유도(바람 길잡이~사냥 여신의 표식)·구슬·관통·번개 탄·낙뢰·천둥 폭풍·들이받기가 보스와 중간 보스에게도 든다.
    bigFoes = 지금 때릴 수 있는 보스(중간 보스 방에서는 살아 있는 중간 보스 전부). 등장·죽는 중·숨은 중에는 빠진다 */
 function bigFoes() {
-  const g = game;
+  const g = game; if (g.eel) return g.eel.alive && !g.eel.dead ? [g.eel] : [];   // v94 장어(eel.js)도 같은 길로 모든 카드가 듣는다
   if (g.minis) return g.minis.filter(m => m.alive && !m.hidden && m.state !== 'intro' && m.y - (m.drawH || m.h) * .4 < m.floorY + 4);
   const b = g.boss; return b && b.alive && !b.hidden && b.state !== 'intro' && b.state !== 'dead' && b.y - (b.drawH || b.h) * .4 < b.floorY + 4 ? [b] : [];
 }
 const isBig = o => !!(o && o.def && o.maxHp !== undefined && o.floorY !== undefined);
 /* 맞힐 점: 보스는 몸 가운데, 반지름은 몸 너비의 36% */
-function foePt(o) { if (isBig(o)) { const hh = o.drawH || o.h; return { x: o.x, y: o.y - hh * .5, r: o.w * .36 }; } return { x: o.x, y: o.y, r: o.r }; }
-function hitFoe(o, dmg, crit, x, y) { if (isBig(o)) { if (game.minis) game.boss = o; hitBoss(dmg, crit, x, y); } else hitEnemy(o, dmg, crit, x, y); }
-function overBig(b, x, y, pad) { const hh = b.drawH || b.h; return Math.abs(x - b.x) < b.w * .42 + pad && y > b.y - hh * .95 - pad && y < b.y + pad; }
+function foePt(o, x, y) { if (o.isEel) return eelNear(x === undefined ? game.p.x : x, y === undefined ? game.p.y : y); if (isBig(o)) { const hh = o.drawH || o.h; return { x: o.x, y: o.y - hh * .5, r: o.w * .36 }; } return { x: o.x, y: o.y, r: o.r }; }
+function hitFoe(o, dmg, crit, x, y) { if (o.isEel) eelHit(dmg, crit, x, y); else if (isBig(o)) { if (game.minis) game.boss = o; hitBoss(dmg, crit, x, y); } else hitEnemy(o, dmg, crit, x, y); }
+function overBig(b, x, y, pad) { if (b.isEel) return !!eelAt(x, y, pad); const hh = b.drawH || b.h; return Math.abs(x - b.x) < b.w * .42 + pad && y > b.y - hh * .95 - pad && y < b.y + pad; }
 
 /* ───── v33 콤보 = 몬스터를 밟은 횟수. 땅에 닿을 때만 0으로. 8번(HIGH.combo)마다 신성 폭주 ─────
    예전 콤보(공중 처치 수·착지 보상)와 파편을 이어 먹어 켜지던 신성 폭주는 없앴다(사용자: 개념이 너무 헷갈림).
@@ -230,6 +230,7 @@ function comboLand(p) {
 function addCombo() {
   const g = game, p = g.p; if (!p) return;
   if (g.tut && g.tutS) g.tutS.stomps++;
+  const cn = g.fall ? fallStomp() : 0, cw = g.fall ? ' 연속' : ' 콤보';   // v95 끝없는 낙하: 글은 '연속'(점수 배수를 만드는 수) 하나로 통일
   if (p.high && !has('avatar') && !comboEndless()) return;   // v34.1 신성 폭주 중에는 콤보를 세지 않는다(사용자). v34.2: 콤보는 5까지만, 폭주가 끝나면 0부터. 신의 현현(판 내내 폭주)은 1~5를 돌며 센다
   p.combo++; g.maxCombo = Math.max(g.maxCombo, p.combo);
   if (g.st.comboStrike && p.combo >= HIGH.combo) smite();   // 제우스: 콤보 5(HIGH.combo)마다 낙뢰
@@ -245,10 +246,10 @@ function addCombo() {
   }
   if (p.combo >= highNeed()) {
     { const f = Meta.s.ftue; if (!g.tut && f && (f.high || 0) < FTUE.highEasy.n && !has('avatar')) { f.high = (f.high || 0) + 1; if (f.high >= FTUE.highEasy.n) g.ftueHighTip = true; } }
-    list.push({ kind: 'max', text: p.combo + ' 콤보!', t: 0, life: 1.05 }); g.highN = (g.highN || 0) + 1;   // v34.2 임무·결과 화면의 '신성 폭주 n번'
+    list.push({ kind: 'max', text: (cn || p.combo) + cw + '!', t: 0, life: 1.05 }); g.highN = (g.highN || 0) + 1; if (g.fall) fallScore(FALL.high);   // v34.2 임무·결과 화면의 '신성 폭주 n번'
     if (!has('avatar')) startHigh(p.high ? 'refresh' : 'on');   // 신의 현현은 이미 판 내내 켜져 있다
     else p.combo = 0;   // 신의 현현: 콤보는 1~5만 돈다
-  } else list.push({ kind: 'n', n: p.combo, text: p.combo + ' 콤보', t: 0, life: .8 });
+  } else list.push({ kind: 'n', n: p.combo, text: (cn || p.combo) + cw, t: 0, life: .8 });
   g.cfx = list.filter(f => !f.dead);
 }
 /* 신성 폭주 켜기. mode: 'on' = 처음 켜짐(빠빰), 'refresh' = 켜진 채로 5콤보를 또 채움(시간을 다시 가득), 'free' = 보물 동굴 수정 */
@@ -257,13 +258,13 @@ function startHigh(mode = 'on') {
   const was = p.high; p.high = true; p.highT = highDur() * (g.zone === 'water' ? .8 : 1); p.highEnd = 0;
   if (g.zone === 'water') { g.o2=o2Max(); g.o2T=0; g.o2Glow=.75; g.fx.push({type:'ring',x:p.x,y:p.y-34,r:58,col:'rgba(118,229,255,.95)',t:0,life:.5}); for(let i=0;i<12;i++)g.fx.push({type:'dot',x:p.x+(Math.random()-.5)*22,y:p.y-24,vx:(Math.random()-.5)*44,vy:-70-Math.random()*85,t:0,life:.8,r:2+Math.random()*2.5,col:'rgba(200,248,255,.95)',g:0}); }
   if (mode === 'refresh' && was) {
-    p.highFlare = 1; g.fx.push({ type: 'ring', x: p.x, y: p.y - 8, r: 74, col: 'rgba(255,226,120,.95)', t: 0, life: .35 });
+    p.highFlare = 1; g.fx.push({ type: 'ring', x: p.x, y: p.y - 8, r: 74, col: 'rgba(255,226,120,.95)', t: 0, life: .35, big: 1 });
     sparks(p.x, p.y - 8, 14, '#ffe59a', 260, .4, 2.6); (g.cfx || (g.cfx = [])).push({ kind: 'sub', text: '신성 폭주 연장', t: 0, life: 1 }); sfx.highUp(); vibrate(20);
     return;
   }
   // 1박: 콤보 글자가 쾅 찍힌다
   p.highIn = 0; p.highBeat = 0; g.hitStop = Math.max(g.hitStop, 3 / 60); g.shake = Math.max(g.shake, 7); g.whiteout = Math.max(g.whiteout, .12);
-  g.fx.push({ type: 'ring', x: p.x, y: p.y - 8, r: 46, col: 'rgba(255,255,255,.95)', t: 0, life: .16 });
+  g.fx.push({ type: 'ring', x: p.x, y: p.y - 8, r: 46, col: 'rgba(255,255,255,.95)', t: 0, life: .16, big: 1 });
   sfx.highBeat1(); vibrate(25);
 }
 /* 2박: 몸에서 금빛 기둥·충격파·불꽃, 화면 위쪽에 '신성 폭주!' */
@@ -271,8 +272,8 @@ function highBeat2() {
   const g = game, p = g.p;
   g.slowT = Math.max(g.slowT || 0, .28); g.whiteout = Math.max(g.whiteout, .3); g.shake = Math.max(g.shake, 12); vibrate(60);
   g.fx.push({ type: 'pillar', x: p.x, y: p.y, w: 52, col: '#ffc23a', t: 0, life: .6 });
-  g.fx.push({ type: 'ring', x: p.x, y: p.y - 8, r: 120, col: 'rgba(255,214,100,.95)', t: 0, life: .45 });
-  g.fx.push({ type: 'ring', x: p.x, y: p.y - 8, r: 190, col: 'rgba(255,245,200,.8)', t: 0, life: .6 });
+  g.fx.push({ type: 'ring', x: p.x, y: p.y - 8, r: 120, col: 'rgba(255,214,100,.95)', t: 0, life: .45, big: 1 });
+  g.fx.push({ type: 'ring', x: p.x, y: p.y - 8, r: 190, col: 'rgba(255,245,200,.8)', t: 0, life: .6, big: 1 });
   sparks(p.x, p.y - 8, 30, '#ffe59a', 380, .6, 3); chunks(p.x, p.y - 8, 14, ['#ffd24a', '#fff6c8', '#ff9a3a'], 320, 3.6);
   (g.cfx || (g.cfx = [])).push({ kind: 'high', text: '신성 폭주!', t: 0, life: 1.5 });
   sfx.highBeat2();
@@ -327,12 +328,14 @@ function drawAuraBack() {
   for (let i = 0; i < N; i++) {
     const u = i / (N - 1), a = Math.PI * u, mid = Math.sin(a), bx = X - Math.cos(a) * 19 * s * grow, by = Y + 20 * s - mid * 6 * s;
     const h = (34 + 26 * mid + 10 * Math.sin(t * 8.1 + i * 2.1)) * s * grow * fl, w = (7 + 2 * mid) * s * grow, sw = Math.sin(t * 5.3 + i * 1.7) * 6 * s;
+    if (inrOk()) { ctx.globalAlpha = A * .5; inrFlame(bx, by + 3 * s, h * .92, t + i * .29, .62, -Math.cos(a) * .3 + sw * .008); ctx.globalAlpha = A; continue; }   // v91 그린 불꽃(흐름서 M-32)
     flameTongue(bx, by, h, w, sw, -Math.cos(a) * .22, 'rgba(255,214,110,.75)', 'rgba(255,150,40,.42)', 'rgba(255,90,20,0)');
   }
   // 안쪽 겹: 흰빛 작은 불꽃 7개
   for (let i = 0; i < 7; i++) {
     const u = i / 6, a = Math.PI * (.12 + .76 * u), mid = Math.sin(a), bx = X - Math.cos(a) * 13 * s * grow, by = Y + 16 * s - mid * 4 * s;
     const h = (22 + 18 * mid + 7 * Math.sin(t * 10.3 + i * 2.7)) * s * grow * fl, w = 5 * s * grow, sw = Math.sin(t * 6.7 + i * 2.3) * 4 * s;
+    if (inrOk()) { ctx.globalAlpha = A * .55; inrFlame(bx, by + 2 * s, h * .8, t * 1.15 + i * .37, .6, -Math.cos(a) * .24 + sw * .008); ctx.globalAlpha = A; continue; }
     flameTongue(bx, by, h, w, sw, -Math.cos(a) * .18, 'rgba(255,255,235,.85)', 'rgba(255,236,150,.5)', 'rgba(255,200,80,0)');
   }
   ctx.restore();
@@ -346,16 +349,19 @@ function drawAuraFront() {
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = A * .5;
     for (let i = 0; i < 5; i++) {
       const u = i / 4, bx = X + (u - .5) * 30 * s * grow, by = Y + 22 * s, h = (14 + 6 * Math.sin(t * 9 + i * 1.9)) * s * grow, sw = Math.sin(t * 6 + i) * 3 * s;
+      if (inrOk()) { inrFlame(bx, by + 2 * s, h * .95, t * 1.1 + i * .41, .8, sw * .02); continue; }
       flameTongue(bx, by, h, 4.5 * s * grow, sw, 0, 'rgba(255,240,190,.7)', 'rgba(255,170,60,.35)', 'rgba(255,110,20,0)');
     }
     for (let i = 0; i < 14; i++) {
       const ph = (t * 1.05 + i * .137) % 1, x = X + Math.sin(i * 12.9 + t * 1.4) * 22 * s + Math.sin(t * 7 + i) * 2 * s, y = Y + 18 * s - ph * 78 * s, r = (2.4 * (1 - ph) + .5) * s;
-      ctx.globalAlpha = A * (1 - ph) * inK; ctx.fillStyle = i % 3 ? '#ffe9a0' : '#fff7d6'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+      ctx.globalAlpha = A * (1 - ph) * inK; const sp_ = IMG.fx2_spark; if (ok(sp_)) { const cs = sp_.naturalHeight, D = r * 4.2; ctx.drawImage(sp_, (i % 3 ? 0 : 1) * cs, 0, cs, cs, x - D / 2, y - D / 2, D, D); continue; }   // v91 불씨 = 그린 반짝이
+      ctx.fillStyle = i % 3 ? '#ffe9a0' : '#fff7d6'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
     }
     ctx.restore();
   }
   // 꺼지는 순간: 금빛이 위로 흩어진다
-  if (p.highEnd > 0) { const k = 1 - p.highEnd / .35; ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 1 - k; ctx.strokeStyle = 'rgba(255,220,120,.9)'; ctx.lineWidth = 2 * s; ctx.beginPath(); ctx.ellipse(X, Y - k * 12 * s, (24 + k * 20) * s, (32 + k * 26) * s, 0, 0, 7); ctx.stroke(); ctx.restore(); }
+  if (p.highEnd > 0) { const k = 1 - p.highEnd / .35; ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 1 - k; const rg = IMG.fx2_ring_gold; if (ok(rg)) { const cs = rg.naturalHeight, D = (30 + k * 24) * s / .4; ctx.drawImage(rg, 2 * cs, 0, cs, cs, X - D / 2, Y - k * 12 * s - D / 2, D, D); ctx.restore(); return; }   // v91 그린 금 고리
+    ctx.strokeStyle = 'rgba(255,220,120,.9)'; ctx.lineWidth = 2 * s; ctx.beginPath(); ctx.ellipse(X, Y - k * 12 * s, (24 + k * 20) * s, (32 + k * 26) * s, 0, 0, 7); ctx.stroke(); ctx.restore(); }
 }
 /* 콤보·신성 폭주 글자(화면 맨 위층, 흰 섬광 위에 그린다). n = 밟을 때 작게, max = 5(HIGH.combo)의 배수, high = 화면 위쪽 큰 글자, sub = 연장 */
 function drawComboFx() {
@@ -389,7 +395,8 @@ function drawComboFx() {
       ctx.globalAlpha = out;
       const lw = view.W * (.2 + .8 * (1 - Math.pow(1 - clamp(f.t / .3, 0, 1), 3))), lg = ctx.createLinearGradient(cx - lw / 2, 0, cx + lw / 2, 0);
       lg.addColorStop(0, 'rgba(255,200,80,0)'); lg.addColorStop(.5, 'rgba(255,236,170,.9)'); lg.addColorStop(1, 'rgba(255,200,80,0)');
-      ctx.fillStyle = lg; ctx.fillRect(cx - lw / 2, cy - 1.5 * s, lw, 3 * s); ctx.globalAlpha = out * .5; ctx.fillRect(cx - lw * .4, cy + 20 * s, lw * .8, 1.6 * s); ctx.fillRect(cx - lw * .4, cy - 21 * s, lw * .8, 1.6 * s);
+      if (inrOk()) { inr('ray', cx - lw / 2, cy - 10 * s, lw, 20 * s); ctx.globalAlpha = out * .55; inr('strkG', cx - lw * .4, cy + 19 * s, lw * .8, 4.6 * s); inr('strkG', cx - lw * .4, cy - 24 * s, lw * .8, 4.6 * s); } else {   // v91 그린 빛줄기
+      ctx.fillStyle = lg; ctx.fillRect(cx - lw / 2, cy - 1.5 * s, lw, 3 * s); ctx.globalAlpha = out * .5; ctx.fillRect(cx - lw * .4, cy + 20 * s, lw * .8, 1.6 * s); ctx.fillRect(cx - lw * .4, cy - 21 * s, lw * .8, 1.6 * s); }
       ctx.globalAlpha = out; ctx.font = `${Math.round(34 * s * el)}px ${FONT}`;
       ctx.save(); ctx.shadowColor = 'rgba(255,190,60,.9)'; ctx.shadowBlur = 18 * s; ctx.lineWidth = 6 * s; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(60,20,0,.95)'; ctx.strokeText(f.text, cx, cy); ctx.restore();
       const gr = ctx.createLinearGradient(0, cy - 17 * s, 0, cy + 17 * s); gr.addColorStop(0, '#ffffff'); gr.addColorStop(.45, '#ffe066'); gr.addColorStop(1, '#ff8a1a');
