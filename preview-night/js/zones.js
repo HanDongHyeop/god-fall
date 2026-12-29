@@ -162,8 +162,11 @@ function drawBreathGauge() {
 }
 /* 판 시작 알림: 구역 이름과 규칙 한 줄(2.6초) */
 function drawZoneBanner() {
-  const g = game, s = view.s, W = view.W, H = view.H; if (!g.zone || g.room || g.zoneT === undefined || g.zoneT > 2.6 || g.state === 'card') return;
-  const Z = ZONE_INFO[g.zone], a = clamp(g.zoneT / .25, 0, 1) * clamp((2.6 - g.zoneT) / .4, 0, 1), y = H * .355;   // 판 알림 띠 바로 아래
+  const g = game, s = view.s, W = view.W, H = view.H; if (!g.zone || g.room || g.zoneT === undefined || g.zoneT > (CUE_OLD ? 2.6 : 3.8) || g.state === 'card') return;
+  // v111 판 이름 띠와 두 장이 겹쳐 주인공 · 적을 2초쯤 가리던 것 → 한 챕터에서 처음 한 번만, 판 띠가 걷힌 뒤(1.35초) 주인공 아래(60%)에
+  if (!CUE_OLD && !g.fall) { const p = g.p; if (p.zoneSeen !== g.zone) { p.zoneSeen = g.zone; p.zoneW = g.wave; } if (p.zoneW !== g.wave || g.zoneT < 1.35) return; }
+  const zt = CUE_OLD || g.fall ? g.zoneT : g.zoneT - 1.35; if (zt > 2.6) return;
+  const Z = ZONE_INFO[g.zone], a = clamp(zt / .25, 0, 1) * clamp((2.6 - zt) / .4, 0, 1), y = H * (CUE_OLD || g.fall ? .355 : .6);   // 판 알림 띠 바로 아래
   ctx.globalAlpha = a; if (inrOk()) inrPlate('plate', W / 2, y, Math.min(W - 40 * s, 400 * s), 58 * s); else { ctx.fillStyle = 'rgba(8,6,16,.78)'; ctx.fillRect(0, y - 30 * s, W, 60 * s); ctx.fillStyle = Z.col; ctx.fillRect(0, y - 30 * s, W, 2 * s); ctx.fillRect(0, y + 28 * s, W, 2 * s); }
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `${22 * s}px ${FONT}`; inkText(Z.title, W / 2, y - (inrOk() ? 6 : 8) * s, INK.zone[g.zone] || INK.body, Z.col, 3.6); ctx.font = `${13 * s}px ${FONT}`; inkText(Z.rule, W / 2, y + (inrOk() ? 16 : 15) * s, INK.body, '#fff', 2.8);
   ctx.globalAlpha = 1;

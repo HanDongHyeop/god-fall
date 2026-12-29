@@ -36,7 +36,7 @@ function drawCine() {
   if (!CUE_OLD && inrOk()) {   // v103 보스 이름 = 붉은 두루마리가 가운데에서 펼쳐지고 → 이름이 쾅 찍힘 → 도로 말림(예전엔 코드로 그린 검은 띠)
     const u = clamp((t - 2.05) / .26, 0, 1), v = clamp((3.5 - t) / .18, 0, 1), e = Math.min(1 - Math.pow(1 - u, 3), v * v * (3 - 2 * v)), pw = Math.min(W - 6 * s, 460 * s) * (.2 + .8 * e), n = clamp((t - 2.2) / .16, 0, 1), z = 1 + (1 - n) * (1 - n) * 1.3;
     ctx.globalAlpha = clamp(u * 6, 0, 1) * clamp(v * 5, 0, 1); inrPlate('plateR', W / 2, y, pw, 84 * s);
-    ctx.save(); ctx.beginPath(); ctx.rect(W / 2 - pw * .42, y - 60 * s, pw * .84, 120 * s); ctx.clip(); ctx.globalAlpha = n; ctx.save(); ctx.translate(W / 2, y - 8 * s); ctx.scale(z, z); ctx.font = `${32 * s}px ${FONT}`; textOut(b.def.name, 0, 0, '#ffe9b0', 5); ctx.restore(); ctx.globalAlpha = clamp((t - 2.42) / .16, 0, 1); ctx.font = `${13 * s}px ${FONT}`; textOut(b.def.sub, W / 2, y + 20 * s, '#ffd9c0', 2.4); ctx.restore(); ctx.globalAlpha = 1; return;
+    ctx.save(); ctx.beginPath(); ctx.rect(W / 2 - pw * .42, y - 60 * s, pw * .84, 120 * s); ctx.clip(); const vo = clamp(v * 5, 0, 1); /* v111 띠가 말려 사라질 때 이름만 허공에 남던 것 */ ctx.globalAlpha = n * vo; ctx.save(); ctx.translate(W / 2, y - 8 * s); ctx.scale(z, z); ctx.font = `${32 * s}px ${FONT}`; textOut(b.def.name, 0, 0, '#ffe9b0', 5); ctx.restore(); ctx.globalAlpha = clamp((t - 2.42) / .16, 0, 1) * vo; ctx.font = `${13 * s}px ${FONT}`; textOut(b.def.sub, W / 2, y + 20 * s, '#ffd9c0', 2.4); ctx.restore(); ctx.globalAlpha = 1; return;
   }
   ctx.fillStyle = 'rgba(8,4,16,.74)'; ctx.fillRect(0, y - 44 * s, W, 88 * s);
   ctx.fillStyle = b.def.col[2]; ctx.fillRect(0, y - 44 * s, W, 3 * s); ctx.fillRect(0, y + 41 * s, W, 3 * s);

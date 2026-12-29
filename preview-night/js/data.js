@@ -62,7 +62,7 @@ const GEAR = {
     skills: [[2, '최대 체력 +8%', 'hpPct', .08], [3, '회복 효과 +30%', 'healPct', .3], [4, '받는 피해 -12%', 'dmgCut', .12], [5, '판 시작 시 체력 10% 회복', 'waveHeal', .1]] },
   armor_c: { slot: 'armor', name: '네메아 사자 가죽', icon: 'armor_c', desc: '화살도 칼도 뚫지 못한 사자의 가죽.',
     skills: [[2, '받는 피해 -6%', 'dmgCut', .06], [3, '최대 체력 +10%', 'hpPct', .1], [4, '맞으면 주변 적에게 반격', 'thorns', 1], [5, '받는 피해 -12%', 'dmgCut', .12]] },
-  boots_a: { slot: 'boots', name: '낡은 가죽 샌들', icon: 'boots_a', desc: '끈이 몇 번 끊어졌던 샌들.',
+  boots_a: { slot: 'boots', name: '낡은 가죽 장화', icon: 'boots_a', desc: '끈이 몇 번 끊어졌던 장화.',
     skills: [[2, '이동 속도 +5%', 'runPct', .05], [3, '최대 체력 +6%', 'hpPct', .06], [4, '점프 높이 +8%', 'jumpPct', .08], [5, '이동 속도 +10%', 'runPct', .1]] },
   boots_b: { slot: 'boots', name: '황금 날개 샌들', icon: 'boots_b', desc: '헤르메스의 여벌 신발이다. 말없이 빌렸다.',
     skills: [[2, '점프 높이 +5%', 'jumpPct', .05], [3, '이동 속도 +8%', 'runPct', .08], [4, '점프할 때 충격파', 'jumpWave', 1], [5, '점프 높이 +10%', 'jumpPct', .1]] },

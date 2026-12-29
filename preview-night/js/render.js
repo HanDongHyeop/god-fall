@@ -628,7 +628,7 @@ function drawHUD() {
 }
 function drawBanner() {
   const g = game, b = g.banner; if (!b || (g.state !== 'play' && g.state !== 'descend' && !(g.state === 'intro' && g.midStage))) return;   // v77 흐름서 M-04: 중간 보스 이름 띠가 등장(1.6초) 동안 안 그려져 끝에 0.4초만 보이던 것 → 등장 중에도 그린다
-  const s = view.s, W = view.W, y = view.H * (b.low || g.state === 'descend' && !CUE_OLD && (b.low = true) ? .6 : g.fall ? .2 : .26), k = b.t,   /* v103 첫 낙하 동안은 이름 띠를 주인공 아래에(떨어지는 몸을 가렸음) */ inA = clamp(k / .22, 0, 1), outA = clamp((b.life - k) / .25, 0, 1), ease = 1 - Math.pow(1 - inA, 3), h = (b.thin ? 48 : 58) * s; if (k < 0) return;   // v103 막대를 못 채우고 내려온 판은 막대가 먼저(0.7초), 띠는 그 뒤에 얇고 짧게
+  const s = view.s, W = view.W, y = view.H * (b.low || !CUE_OLD && !g.fall && b.low === undefined && (b.low = g.state !== 'intro' && !g.rest /* 휴식 판은 룰렛 · 샘이 그 자리라 위에 */) /* 처음 그릴 때 정해 끝까지(중간 보스 띠가 도중에 내려앉지 않게) */ /* v112 판 띠는 늘 주인공 아래(포탈로 이어진 판에서 몸을 덮던 것) */ ? .6 : g.fall ? .2 : .26), k = b.t,   /* v103 첫 낙하 동안은 이름 띠를 주인공 아래에(떨어지는 몸을 가렸음) */ inA = clamp(k / .22, 0, 1), outA = clamp((b.life - k) / .25, 0, 1), ease = 1 - Math.pow(1 - inA, 3), h = (b.thin ? 48 : 58) * s; if (k < 0) return;   // v103 막대를 못 채우고 내려온 판은 막대가 먼저(0.7초), 띠는 그 뒤에 얇고 짧게
   ctx.globalAlpha = outA;
   if (inrOk()) { const pw = Math.min(W - 8 * s, 440 * s); inrPlate(b.gold ? 'plateG' : b.hard ? 'plateR' : 'plate', W / 2 + (1 - ease) * W, y, pw, h * .96); }   // v91 그린 이름 판(흐름서 M-32)
   else {

@@ -129,10 +129,12 @@ const shotPct = n => '탄의 ' + Math.round(n / (.5 * ((game.god_ && game.god_.d
 for (const c of CARDS) for (const k of ['desc', 'desc0']) if (c[k] && c[k].includes('{')) { const t = c[k]; Object.defineProperty(c, k, { get: () => t.replace(/\{(\d+)\}/g, (_, n) => shotPct(+n)), enumerable: true, configurable: true }); }
 /* v108 이 카드가 지금 가진 것과 어떻게 이어지나. null = 새 능력. from = 이 카드로 바뀌는(또는 더해지는) 가진 카드, tx = 앞 → 뒤 값 */
 const CARD_STEP = { seek: ['', '1칸', '2칸', '3칸', '4칸+'], orb: ['', '구슬 2개', '3개', '4개'], shot: ['', '2발', '3갈래', '5갈래'], rate: ['', '-12%', '-25%'], titan: ['', '보통 적', '모든 적', '+ 흡혈'], butt: ['', '', '들이받기', '+ 흡혈'] };
+/* 여러 장의 합친 값: 암브로시아는 곱으로 쌓이고(+20% → +44%), 가죽은 60%까지만 */
+const stackPct = (c, n) => c.id === 'ambrosia' ? '+' + Math.round((Math.pow(1 + surv().hp, n) - 1) * 100) + '%' : '-' + Math.round(Math.min(.6, surv().hide * n) * 100) + '%';
 function cardFrom(c) {
   const g = game, ids = g.cardList || []; if (g.mode === 'eel') return null;
   if (c.fam) { const lv = famLv(c.fam); if (!lv || lv >= c.lv) return null; const own = CARDS.find(o => o.fam === c.fam && o.lv === lv && has(o.id)); return own && { id: own.id, tx: CARD_STEP[c.fam][c.lv][0] === '+' ? CARD_STEP[c.fam][c.lv] : `${CARD_STEP[c.fam][lv]} → ${CARD_STEP[c.fam][c.lv]}` }; }
-  if (c.repeat) { const n = ids.filter(i => i === c.id).length; if (!n) return null; const pc = /([+-])(\d+)(%)/.exec(c.desc), k = c.id === 'mag' ? ['+', 3, '칸'] : c.id === 'snack' ? ['', +(/(\d+)%/.exec(c.desc) || [0, 0])[1], '%'] : pc ? [pc[1], +pc[2], '%'] : null; return { id: c.id, tx: k ? `${k[0]}${k[1] * n}${k[2]} → ${k[0]}${k[1] * (n + 1)}${k[2]}` : `${n} → ${n + 1}장` }; }
+  if (c.repeat) { const n = ids.filter(i => i === c.id).length; if (!n) return null; if (c.id === 'ambrosia' || c.id === 'hide') return { id: c.id, tx: `${stackPct(c, n)} → ${stackPct(c, n + 1)}` }; const pc = /([+-])(\d+)(%)/.exec(c.desc), k = c.id === 'mag' ? ['+', 3, '칸'] : c.id === 'snack' ? ['', +(/(\d+)%/.exec(c.desc) || [0, 0])[1], '%'] : pc ? [pc[1], +pc[2], '%'] : null; return { id: c.id, tx: k ? `${k[0]}${k[1] * n}${k[2]} → ${k[0]}${k[1] * (n + 1)}${k[2]}` : `${n} → ${n + 1}장` }; }
   if (c.id === 'pet_up' || c.id === 'pet_rage') { const L = petList(); return L.length ? { id: L[L.length - 1], tx: `동료 ${L.length}마리` } : null; }
   return null;
 }
@@ -358,6 +360,6 @@ function learnedHTML() {
   if (!ids.length) return '<p class="muted">아직 얻은 능력이 없습니다</p>';
   const cnt = {}; ids.forEach(i => cnt[i] = (cnt[i] || 0) + 1);
   // v108 윗등급으로 바뀐 낮은 카드는 숨기고, 여러 장은 합친 값으로, 등급은 그림 테 색으로
-  const old = i => { const c = CARD_BY[i]; return !CUE_OLD && c.fam && famLv(c.fam) > c.lv; }, sum = (c, n) => n > 1 && !CUE_OLD ? (c.id === 'mag' ? `탄창 +${3 * n}칸.` : c.desc.replace(/([+-]?)(\d+)%/g, (_, s, v) => s + v * n + '%')) : c.desc;
+  const old = i => { const c = CARD_BY[i]; return !CUE_OLD && c.fam && famLv(c.fam) > c.lv; }, sum = (c, n) => n > 1 && !CUE_OLD ? (c.id === 'ambrosia' || c.id === 'hide' ? c.desc.replace(/[+-]\d+%/, stackPct(c, n)).replace(/(공격력.\+)(\d+)%/, (_, a, v) => a + v * n + '%') : c.id === 'mag' ? `탄창 +${3 * n}칸.` : c.desc.replace(/([+-]?)(\d+)%/g, (_, s, v) => s + v * n + '%')) : c.desc;
   return `<div class="learned">${Object.keys(cnt).filter(i => !old(i)).sort((a, b) => TIER_RANK[CARD_BY[b].tier] - TIER_RANK[CARD_BY[a].tier]).map(i => { const c = CARD_BY[i]; return `<div class="lc" style="--c:${TIER[c.tier].col}"><img src="assets/card/${i}.webp" alt=""><div><b>${c.name}${cnt[i] > 1 ? ' ×' + cnt[i] : ''}</b><span>${game.mode === 'eel' ? EEL_DESC[i] || c.desc0 || c.desc : sum(c, cnt[i])}</span>${c.note ? `<span class="nt">${c.note}</span>` : ''}</div></div>`; }).join('')}</div>`;
 }
