@@ -246,7 +246,7 @@ function addCombo() {
   }
   if (p.combo >= highNeed()) {
     { const f = Meta.s.ftue; if (!g.tut && f && (f.high || 0) < FTUE.highEasy.n && !has('avatar')) { f.high = (f.high || 0) + 1; if (f.high >= FTUE.highEasy.n) g.ftueHighTip = true; } }
-    list.push({ kind: 'max', text: (cn || p.combo) + cw + '!', t: 0, life: CUE_OLD ? 1.05 : .55 }); g.highN = (g.highN || 0) + 1; if (g.fall) fallScore(FALL.high);   // v34.2 임무·결과 화면의 '신성 폭주 n번'
+    list.push({ kind: 'max', text: (cn || p.combo) + cw + '!', t: 0, life: CUE_OLD ? 1.05 : .5 }); g.highN = (g.highN || 0) + 1; if (g.fall) fallScore(FALL.high);   // v34.2 임무·결과 화면의 '신성 폭주 n번'
     if (!has('avatar')) startHigh(p.high ? 'refresh' : 'on');   // 신의 현현은 이미 판 내내 켜져 있다
     else p.combo = 0;   // 신의 현현: 콤보는 1~5만 돈다
   } else if (!(g.tut && g.tutS && g.tutS.v2)) list.push({ kind: 'n', n: p.combo, text: (cn || p.combo) + cw, t: 0, life: .8 });   // v103 튜토리얼은 별 다섯 칸이 대신
@@ -258,8 +258,8 @@ function startHigh(mode = 'on') {
   const was = p.high; p.high = true; p.highT = highDur() * (g.zone === 'water' ? .8 : 1); p.highEnd = 0;
   if (g.zone === 'water') { g.o2=o2Max(); g.o2T=0; g.o2Glow=.75; g.fx.push({type:'ring',x:p.x,y:p.y-34,r:58,col:'rgba(118,229,255,.95)',t:0,life:.5}); for(let i=0;i<12;i++)g.fx.push({type:'dot',x:p.x+(Math.random()-.5)*22,y:p.y-24,vx:(Math.random()-.5)*44,vy:-70-Math.random()*85,t:0,life:.8,r:2+Math.random()*2.5,col:'rgba(200,248,255,.95)',g:0}); }
   if (mode === 'refresh' && was) {
-    p.highFlare = 1; g.fx.push({ type: 'ring', x: p.x, y: p.y - 8, r: 74, col: 'rgba(255,226,120,.95)', t: 0, life: .35, big: 1 });
-    sparks(p.x, p.y - 8, 14, '#ffe59a', 260, .4, 2.6); (g.cfx || (g.cfx = [])).push({ kind: 'sub', text: '신성 폭주 연장', t: 0, life: 1 }); sfx.highUp(); vibrate(20);
+    p.highFlare = 1; if (!hiStart(true)) g.fx.push({ type: 'ring', x: p.x, y: p.y - 8, r: 74, col: 'rgba(255,226,120,.95)', t: 0, life: .35, big: 1 });
+    sparks(p.x, p.y - 8, 14, '#ffe59a', 260, .4, 2.6); if (CUE_OLD) (g.cfx || (g.cfx = [])).push({ kind: 'sub', text: '신성 폭주 연장', t: 0, life: 1 }); sfx.highUp(); vibrate(20);
     return;
   }
   // 1박: 콤보 글자가 쾅 찍힌다
@@ -270,12 +270,13 @@ function startHigh(mode = 'on') {
 /* 2박: 몸에서 금빛 기둥·충격파·불꽃, 화면 위쪽에 '신성 폭주!' */
 function highBeat2() {
   const g = game, p = g.p;
+  if (hiStart(false)) { g.slowT = Math.max(g.slowT || 0, .28); vibrate(30); sfx.highBeat2(); return; }   // v116 신의 문장(highfx.js, 흐름서 M-61). 고리 · 흔들림은 몸으로 빨려 든 순간에
   g.slowT = Math.max(g.slowT || 0, .28); g.whiteout = Math.max(g.whiteout, .3); g.shake = Math.max(g.shake, 12); vibrate(60);
   g.fx.push({ type: 'pillar', x: p.x, y: p.y, w: 52, col: '#ffc23a', t: 0, life: .6 });
   g.fx.push({ type: 'ring', x: p.x, y: p.y - 8, r: 120, col: 'rgba(255,214,100,.95)', t: 0, life: .45, big: 1 });
   g.fx.push({ type: 'ring', x: p.x, y: p.y - 8, r: 190, col: 'rgba(255,245,200,.8)', t: 0, life: .6, big: 1 });
   sparks(p.x, p.y - 8, 30, '#ffe59a', 380, .6, 3); chunks(p.x, p.y - 8, 14, ['#ffd24a', '#fff6c8', '#ff9a3a'], 320, 3.6);
-  (g.cfx || (g.cfx = [])).push({ kind: 'high', text: '신성 폭주!', t: 0, life: 1.5 });
+  if (CUE_OLD) (g.cfx || (g.cfx = [])).push({ kind: 'high', text: '신성 폭주!', t: 0, life: 1.5 });
   sfx.highBeat2();
 }
 function highTick(dt) {
@@ -379,9 +380,10 @@ function drawComboFx() {
       textOut(f.text, Math.min(X + (g.zone === 'water' ? 46 : 24) * s /* v111 물속은 숨 고리 옆으로 */, view.W - ctx.measureText(f.text).width / 2 - 6 * s) /* v108 화면 오른쪽 끝에서 잘리지 않게 */, Y - 56 * s - k * 16 * s, col, 3.4 * lad);
     } else if (f.kind === 'max') {
       // 크게 쾅 찍혔다가 자리를 잡고, 위로 빠지며 사라진다
+      const fade = g.hi && g.hi.m === 'on' ? clamp(1 - g.hi.t / .1, 0, 1) : 1; if (fade <= 0) { f.t = f.life; continue; }
       const slam = f.t < .13 ? 2.1 - f.t / .13 * 1.1 : 1 + Math.sin(Math.min(1, (f.t - .13) / .25) * Math.PI) * .08;
-      ctx.globalAlpha = out; ctx.font = `${Math.round(24 * s * slam)}px ${FONT}`;
-      const y = Y - 70 * s - Math.max(0, k - .55) * 40 * s, X_ = X, hw = ctx.measureText(f.text).width / 2 + 8 * s;   /* v103 화면 끝에서 '5'가 잘리던 것 */ { const X = clamp(X_, hw, view.W - hw);
+      ctx.globalAlpha = out * fade; ctx.font = `${Math.round(24 * s * slam)}px ${FONT}`;
+      const y = Math.max(Y - 70 * s - (HI_V && HI_V !== 'b' ? 60 * s * Math.pow(clamp((f.t - .13) / .14, 0, 1), .6) /* v116 펼쳐지는 문장이 숫자를 위로 밀어 올리고, 문장이 다 펴지기 전에 사라진다 */ : 0) - Math.max(0, k - .55) * 40 * s, CUE_OLD ? -1e4 : (view.safeT || 0) + 84 * s /* v116 위쪽 막대에 안 가리게 */), X_ = X, hw = ctx.measureText(f.text).width / 2 + 8 * s;   /* v103 화면 끝에서 '5'가 잘리던 것 */ { const X = clamp(X_, hw, view.W - hw);
       ctx.lineWidth = 5 * s; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(40,16,4,.95)'; ctx.strokeText(f.text, X, y);
       const gr = ctx.createLinearGradient(0, y - 12 * s, 0, y + 12 * s); gr.addColorStop(0, '#fffbe0'); gr.addColorStop(.5, '#ffd24a'); gr.addColorStop(1, '#ff9a2a');
       ctx.fillStyle = gr; ctx.fillText(f.text, X, y);

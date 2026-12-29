@@ -184,7 +184,7 @@ function startRunNow(opt) {
   const g = game;
   g.godId = opt.god; g.chapter = opt.chapter;
   if (typeof GFLog === 'function') GFLog('판 시작', `챕터 ${g.chapter + 1}, 판 ${opt.wave || (1 + g.chapter * STAGES)}`);
-  loadGod(g.godId); if (typeof preloadGame.done !== 'undefined') startWalk(g.godId);
+  loadGod(g.godId); g.hi = null; if (HI_V) imageLoads.get(loadImg('high_' + g.godId, `assets/ui/high/${g.godId}.webp`, true)).start(); if (typeof preloadGame.done !== 'undefined') startWalk(g.godId);
   const st = runStats();
   g.p = newPlayer();
   const p = g.p; p.god = g.godId; p.atk = st.atk; p.maxHp = p.hp = st.hp; p.maxAmmo = p.ammo = g.god_.ammo + st.ammo;

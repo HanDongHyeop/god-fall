@@ -96,7 +96,7 @@ html:not(.t-logo) .logo { animation: none !important; opacity: 0; }
 <body>
 <div id="measure"></div>
 <div id="stage" class="ui2">
-<script>{ const m = location.search.match(/[?&]ui=(old|b)(?:&|$)/); if (m) document.getElementById("stage").className = m[1] === "b" ? "ui2 ui2b" : ""; }   // v101 단순한 UI가 기본. 예전 UI = ?ui=old, 비교 시안 = ?ui=b</script>
+<script>{ const m = location.search.match(/[?&]ui=(old|b|c1|c2)(?:&|$)/); if (m) document.getElementById("stage").className = ({ b: "ui2 ui2b", c1: "ui2 ui3", c2: "ui2 ui3 ui3b" })[m[1]] || ""; }   // v101 단순한 UI가 기본. 예전 UI = ?ui=old, 비교 시안 = ?ui=b</script>
   <canvas id="c"></canvas>
   <button id="pause" aria-label="일시정지"><i></i><i></i></button>
 
@@ -157,6 +157,7 @@ html:not(.t-logo) .logo { animation: none !important; opacity: 0; }
 <script src="js/zones.js"></script>
 <script src="js/modes.js"></script>
 <script src="js/cue.js"></script>
+<script src="js/highfx.js"></script>
 <script src="js/eel.js"></script>
 <script src="js/eelpick.js"></script>
 <script src="js/guide.js"></script>

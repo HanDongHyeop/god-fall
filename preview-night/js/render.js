@@ -379,7 +379,7 @@ function heroFrame(p) {
 function drawHero() {
   const g = game, p = g.p; if (!p) return;
   const s = view.s, M = HERO_META[p.god], name = heroFrame(p), im = IMG[`h_${p.god}_${name}`], wim = IMG[`h_${p.god}_${name}_w`], fr = M.frames[name] || M.frames.idle, k = s / PX;
-  drawAuraBack();   // v33 신성 폭주 아우라(몸 뒤 불꽃) · v108 많은 동료는 주인공 뒤에
+  drawAuraBack(); drawHiBack();   // v33 신성 폭주 아우라(몸 뒤 불꽃) · v116 신의 문장 · v108 많은 동료는 주인공 뒤에
   if (petMany() && g.state !== 'dying') drawPets();
   ctx.save();
   ctx.translate(wx(p.x), wy(p.y + p.h / 2));
@@ -389,11 +389,12 @@ function drawHero() {
   if (p.suck) { ctx.translate(0, cy); ctx.rotate(p.suck * 2.4); ctx.scale(1 - p.suck * .8, 1 - p.suck * .8); ctx.translate(0, -cy); ctx.globalAlpha = 1 - p.suck * .55; }   // v81 N10 갈림 포탈로 빨려 들어감(흐름서 M-24 ②)
   if (p.onGround && (name === 'run_a' || name === 'run_b')) ctx.scale(1.03, .945);   // v90 발이 닿는 장에서 살짝 내려앉음(흐름서 0-7 ③)
   const breath = name === 'idle' ? Math.sin(p.breath * 3) * .014 : 0, fx = Math.abs(p.flip) < .4 ? .4 * (p.flip < 0 ? -1 : 1) : p.flip;
-  ctx.scale((1 + p.squash * .6) * fx, (1 - p.squash * .6) * (1 + breath));
+  const hz = hiPopK(p); ctx.scale((1 + p.squash * .6) * fx * hz, (1 - p.squash * .6) * (1 + breath) * hz);
   const gy = p.onGround && name !== 'idle' ? M.pivy - fr.bottom : 0, dx = -M.pivx * k, dy = (-M.pivy + gy) * k, dw = M.cw * k, dh = M.ch * k;
   if (ok(im)) ctx.drawImage(im, dx, dy, dw, dh);
   // 맞은 순간은 온몸이 하얗게, 무적 시간에는 하양이 깜빡인다
   const blink = p.inv > 0 && g.state !== 'intro' && g.state !== 'bossdead' /* v102 보스 등장 · 처치 장면에서는 안 깜박임(맞을 일이 없는데 3초 내내 하얗게 깜박였음) */ && p.hurtT <= 0 && !(p.ghostT > 0) && Math.floor(g.t * 14) % 2 === 0;
+  if (p.hiPop > HI.pop * .72 && ok(wim)) { ctx.globalAlpha = .85; ctx.drawImage(wim, dx, dy, dw, dh); ctx.globalAlpha = 1; }   // v116 힘이 몸에 들어온 순간
   if ((p.hitFlash > 0 || blink) && ok(wim)) { ctx.globalAlpha = p.hitFlash > 0 ? 1 : .6; ctx.drawImage(wim, dx, dy, dw, dh); ctx.globalAlpha = 1; }
   ctx.restore();
   if (g.state === 'dying') return;   // v102 쓰러지는 몸만(신수 · 숨 막대는 빼고)
@@ -411,7 +412,7 @@ function drawHero() {
   }
   if (g.zone === 'water' && !g.room) drawBreathGauge();
   if (!petMany()) drawPets();   // v39 동료 신수(올빼미 포함, pets.js)
-  drawAuraFront();   // v33 신성 폭주 아우라(몸 앞 불씨·테두리). 예전의 금빛 원 하나는 없앴다
+  drawAuraFront(); drawHiFront();   // v33 신성 폭주 아우라(몸 앞 불씨·테두리). 예전의 금빛 원 하나는 없앴다
 }
 /* v89 남은 전투 이펙트 = 그린 그림(assets/ui/fx2, 굽기 = _기획/GOD FALL/출시점검/탄룰렛_그림_2026-12-22/cut2.py).
    fxa = 128px 칸 4개(타격 별 3장 + 파도) · bolt = 낙뢰 한 줄기(위 → 아래 끝) · pillar = 48px 폭 빛기둥 6색 · ebul = 64px 칸 8개(적 탄 7색 + 고드름).
@@ -679,6 +680,7 @@ function render(dt) {
   for (const s of g.shards) drawShard(s);
   drawHearts();
   drawHaz();
+  drawHiMark();   // v116 신성 폭주 문장
   for (const e of g.enemies) if (e.alive) { artB = e.B || null; drawEnemy(e); } artB = null;
   drawEnemyShots(); drawBullets();
   if (g.eel) drawEelRay();   // v94 빔은 주인공 뒤(맞아도 주인공이 보이게)

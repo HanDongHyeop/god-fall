@@ -21,7 +21,7 @@ function cueTick(dt) {
 }
 /* 화면 시계로 흐른다(멈칫 · 느려짐 동안에도 연출은 끝까지) */
 function cueClock(dt) {
-  const g = game, p = g.p; if (!p) return;
+  const g = game, p = g.p; if (!p) return; hiClock(dt);
   if (p.ghostT > 0) p.ghostT -= dt; if (p.twistT > 0) p.twistT -= dt;
   if (g.cues) { for (const c of g.cues) { c.t += dt; if (c.type === 'icon' && c.into && c.t >= c.life && !c.end) { c.end = true; g.fx.push({ type: 'ring', x: p.x, y: p.y - 8, r: 44, col: 'rgba(255,226,120,.95)', t: 0, life: .3 }); } } g.cues = g.cues.filter(c => c.t < c.life); }
   const po = g.portal; if (po && po.openT !== undefined) { if ((po.openT -= dt) <= 0) { if (!po.k) sfx.door(); po.k = Math.min(1, (po.k || 0) + dt * 4); if (po.k >= 1) delete po.openT; } }   // v103 펑 한 뒤에 포탈이 열린다
