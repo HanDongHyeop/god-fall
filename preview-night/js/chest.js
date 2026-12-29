@@ -54,7 +54,7 @@ const cxReady = ic => { const L = [IMG['cx_' + CX_ART[ic]], IMG.cx_rays, IMG.cx_
     };
     // ④ 결과: 상자 안에서 튀어나와 칸으로. 칸 자리는 좋은 것이 앞, 나오는 순서는 낮은 것부터
     const show = () => {
-      const order = res.map((r, i) => ({ r, i, k: rankOf(r) })).sort((a, b) => b.k - a.k || a.i - b.i).map(o => o.r), n = order.length, lay = n === 1 ? 'n1' : n <= 3 ? 'n3' : n <= 6 ? 'n6' : 'n10', gap = n > 6 ? CX.gap10 : CX.gap, top = rankOf(order[0]);
+      const order = res.map((r, i) => ({ r, i, k: rankOf(r) })).sort((a, b) => b.k - a.k || a.i - b.i).map(o => o.r), n = order.length, lay = n === 1 ? 'n1' : n <= 3 ? 'n3' : n <= 6 ? 'n6' : n > 15 ? 'n10 n16' : 'n10', gap = n > 6 ? CX.gap10 : CX.gap, top = rankOf(order[0]);
       const t0 = i => (n - 1 - i) * gap + (n > 1 && rankOf(order[i]) >= 2 && rankOf(order[i]) === top ? CX.best : 0), star = n > 1 && top >= 2, flyOf = i => star && i === 0 ? CX.hero : n > 6 && rankOf(order[i]) < 2 ? CX.fly10 : CX.fly, last = t0(0) + flyOf(0);
       const cells = order.map((r, i) => {
         const k = rankOf(r), land = t0(i) + flyOf(i), d = `--fd:${land}ms`, tag = k >= 2 || (n <= 3 && r.type === 'item') ? `<i class="ga-tag oL" style="--c:${r.type === 'item' ? GRADES[r.item.g].color : GOD_BY[r.god].rankCol};animation-delay:${land + 60}ms">${r.type === 'item' ? GRADES[r.item.g].name : GOD_BY[r.god].rank}</i>` : '', fx = k >= 2 ? '<i class="ga-sun"></i>' : '';
@@ -62,7 +62,7 @@ const cxReady = ic => { const L = [IMG['cx_' + CX_ART[ic]], IMG.cx_rays, IMG.cx_
         if (r.type === 'shard') return `<div class="ga-it ${k >= 2 ? 'g2' : ''} ${star && i === 0 ? 'top' : ''}" style="--g:${GOD_BY[r.god].rankCol};${d}">${fx}<div class="sc" style="background:${GOD_BY[r.god].rankCol};overflow:hidden"><img style="inset:0;width:100%;height:auto" src="assets/god/${r.god}/big_bare.webp" alt=""><b class="oL">${r.n}</b></div>${tag}<span class="ga-nm">${GOD_BY[r.god].name} 조각</span></div>`;
         return `<div class="ga-it" style="${d}"><div class="sc"><img src="${uiIcon('cur_scroll')}" alt=""><img class="mini" src="${uiIcon(r.slot === 'weapon' ? 'w_' + Meta.s.god : r.slot + '_a')}" alt=""><b class="oL">${r.n}</b></div><span class="ga-nm">두루마리</span></div>`;
       }).join('');
-      el.insertAdjacentHTML('beforeend', `<div class="ga-flash cx-fl lv-${lv}"></div><div class="cx-top"><div class="ga-title oL" style="animation-delay:${last + (n === 1 ? 110 : 240)}ms">${lv === 'lg' ? '전설 획득!' : lv === 'ep' ? '에픽 획득!' : '획득!'}</div><div class="ga-grid ${lay}">${cells}</div></div><button class="btn gold cx-ok" id="gaOk" style="animation-delay:${last + CX.ok}ms">확인</button>`);
+      el.insertAdjacentHTML('beforeend', `<div class="ga-flash cx-fl lv-${lv}"></div><div class="cx-top"><div class="ga-title oL" style="animation-delay:${last + (n === 1 ? 110 : 240)}ms">${lv === 'lg' ? '전설 획득!' : order.some(r => r.type === 'shard' && GOD_BY[r.god].rank === '전설') ? '전설 조각 획득!' : lv === 'ep' ? '에픽 획득!' : '획득!'}</div><div class="ga-grid ${lay}">${cells}</div></div><button class="btn gold cx-ok" id="gaOk" style="animation-delay:${last + CX.ok}ms">확인</button>`);
       const m = ch.getBoundingClientRect(), mx = m.left + m.width / 2, my = m.top + m.height * .42;
       [...el.querySelectorAll('.ga-it')].forEach((c, i) => {
         const q = c.getBoundingClientRect(), dx = mx - (q.left + q.width / 2), dy = my - (q.top + q.height / 2), k = rankOf(order[i]), s0 = Math.min(.35, m.width * .22 / q.width), del = t0(i);

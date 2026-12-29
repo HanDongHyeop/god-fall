@@ -351,8 +351,8 @@ const Meta = {
       case 'mainW': return lt({ w: T.v });
       case 'mainD': return L.dmg ? lt({ d: T.v }) : lt({ d: T.v });
       case 'title': return `칭호 '${(M.titles || [])[T.i] || ''}'`;
-      case 'sig': return '비기 카드(곧 열림)';
-      case 'sig2': return '비기 카드 전설 칸(곧 열림)';
+      case 'sig': return '비기 카드';
+      case 'sig2': return '비기 카드 전설 칸';
       case 'frame': return `초상 테두리(${MASTERY_FRAME[T.v]})`;
       case 'reroll': return `카드 다시 고르기 +${T.v}(판마다)`;
       case 'startCard': return `시작 카드: 첫 선물을 판 시작에 미리(${L.name} 계열 일반 · 희귀)`;

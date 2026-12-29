@@ -78,7 +78,9 @@ function endBlink(e) {
   inkBurst(e.x, e.y, e.r * .8, ENEMY[e.kind].col, false);
 }
 /* 박쥐 돌진: 깨어나면 붉은 선을 긋고 잠깐 멈췄다가 그 선을 따라 빠르게 날아간다 */
+let dashMax = 2;   // v113 붉은 돌진 선은 동시에 두 줄까지(떼가 같이 깨면 5~6줄이 겹쳐 피할 곳을 못 읽었다). 넘친 놈은 그냥 날아온다
 function batDashStart(e) {
+  if (game.fx.filter(f => f.type === 'warnRay' && f.t < f.life).length >= dashMax) return;
   const g = game, p = g.p, a = Math.atan2(p.y + 20 - e.y, p.x - e.x);
   e.dashT = e.elite ? .4 : .55; sfx.charge(); e.dashA = a; e.vx = 0; e.vy = 0;
   g.fx.push({ type: 'warnRay', x: e.x, y: e.y, a, w: 14 * (e.sc || 1), len: 700, t: 0, life: e.dashT });
