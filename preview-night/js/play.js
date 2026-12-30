@@ -213,8 +213,9 @@ function mkEnemy(kind, x, y, o) {
   if (dlv(w) < 3 && e.gem) e.gem = Math.ceil(e.gem * 1.35);   // v38 챕터 1 앞쪽은 괴물을 약 25% 줄였다 → 파편은 그만큼 더(첫 좌판 값 유지)
   return e;
 }
-function pickKind(R, w) {
-  const tbl = game.biome.enemies, pool = [];
+function pickKind(R, w, solo = false) {
+  const tbl = game.biome.enemies, pool = [], N = introOf(w);
+  if (N) { for (const k in N.air) if (!solo || k === N.neu || k === N.pal) for (let i = 0; i < N.air[k]; i++) pool.push(k); if (pool.length) return pool[Math.floor(R() * pool.length)]; }   // v118 등장 순서표
   for (const k in tbl) {
     if ((k === 'tick' || k === 'leech') && w < 2 && game.chapter === 0) continue;
     if ((k === 'spit' || k === 'shade') && w < 3 && game.chapter === 0) continue;
@@ -337,23 +338,24 @@ function buildWave() {
   // 황금 낙하: 발판마다 항아리, 공중에는 파편 덩어리(통과 발판 위)
   if (restKind === 'gold') for (const [c0, c1, rr] of landings) for (let c = c0; c <= c1; c += 2) if (!lvl.at(c, rr - 1)) g.jars.push({ x: (c + .5) * TILE, y: rr * TILE - 14, r: 13, alive: true });
   // 공중 적: 다운웰처럼 촘촘하게
-  const spacing = DIFF.spacing(w) * spaceRamp(w) * (g.zone === 'spike' ? ZONE.spike.spacing : 1) * (g.deep ? HARDM.spacing : 1) * FIELD_DENSE, endY = rest ? 0 : (boss ? g.arenaTop * TILE - 240 : F * TILE - 180);
+  const spacing = DIFF.spacing(w) * spaceRamp(w) * (g.zone === 'spike' ? ZONE.spike.spacing : 1) * (g.deep ? HARDM.spacing : 1) * FIELD_DENSE * (introOf(w) && introOf(w).neu ? INTRO.few : 1), endY = rest ? 0 : (boss ? g.arenaTop * TILE - 240 : F * TILE - 180);
   const free = (x, y) => lvl.at(Math.floor(x / TILE), Math.floor(y / TILE)) === EMPTY;
+  const N = introOf(w), y00 = 380 + sh * TILE, soloY = N && N.neu ? y00 + (endY - y00) * INTRO.first : 0;   // v118 새 괴물을 짝 하나와만 만나는 앞쪽 구간
   for (let y = 380 + sh * TILE; y < endY; y += spacing * (.55 + R() * .9)) {
     const roll = R();
-    if (roll < .13 && w >= 1) { // 떼 박쥐
+    if (roll < .13 && w >= 1 && !(y < soloY && N.neu !== 'bat' && N.pal !== 'bat')) { // 떼 박쥐
       const cx = TILE * 2 + R() * (WORLD_W - TILE * 4), n = 3 + Math.floor(R() * 3);
       for (let i = 0; i < n; i++) { const x = clamp(cx + (R() - .5) * 110, TILE + 12, WORLD_W - TILE - 12), yy = y + R() * 70; if (free(x, yy)) g.enemies.push(mkEnemy('bat', x, yy, { sleep: true, ph: R() * 6 })); }
       y += 40; continue;
     }
-    if (g.zone !== 'spike' && roll < .13 + Math.min(.12, L * .012) * wallRamp(w)) { // 가시 장벽: 한 줄에 틈 하나
+    if (g.zone !== 'spike' && roll >= .13 && roll < .13 + Math.min(.12, L * .012) * wallRamp(w) * (N ? (y < soloY ? 0 : N.wall ?? 1) : 1)) { // 가시 장벽: 한 줄에 틈 하나
       const gap = 1 + Math.floor(R() * (COLS - 3));
       for (let c = 1; c < COLS - 1; c += 2) { if (c === gap || c === gap + 1) continue; const x = (c + .5) * TILE; if (free(x, y)) g.enemies.push(mkEnemy('urchin', x, y, { baseX: x, baseY: y, ph: R() * 6, still: true })); }
       y += 70; continue;
     }
     const c = 1 + Math.floor(R() * (COLS - 2)), x = (c + .5) * TILE;
-    if (!free(x, y) && pickKind(R, w) !== 'shade') continue;
-    let kind = pickKind(R, w);
+    if (!free(x, y) && pickKind(R, w, y < soloY) !== 'shade') continue;
+    let kind = pickKind(R, w, y < soloY);
     if (g.zone === 'spike' && kind !== 'eye' && kind !== 'sac' && kind !== 'bat') kind = R() < .6 ? 'eye' : 'sac';   // v41 림보: 밟을 수 있는 떠다니는 괴물만
     if (kind === 'leech') { const left = R() < .5; g.enemies.push(mkEnemy('leech', left ? TILE + 11 : WORLD_W - TILE - 11, y, { dir: R() < .5 ? -1 : 1, baseY: y, wall: left ? -1 : 1 })); }
     else if (kind === 'bat') g.enemies.push(mkEnemy('bat', x, y, { sleep: true, ph: R() * 6 }));
@@ -362,10 +364,11 @@ function buildWave() {
   // 땅 위 적과 장식
   const walkChance = rest ? -1 : Math.min(.82, .5 + L * .035) * (g.zone === 'water' ? ZONE.water.walk : 1);   // v62 수중: 바닥을 걷는 괴물은 적게
   const putWalker = (c, rr) => {
-    const tb = g.biome.enemies, rollK = R(), W_ = tb.mound + tb.tick + tb.spit;
+    const tb = N && N.ground || g.biome.enemies, rollK = R(), W_ = tb.mound + tb.tick + tb.spit;
     let kind = rollK < tb.mound / W_ ? 'mound' : rollK < (tb.mound + tb.tick) / W_ ? 'tick' : 'spit';
-    if (w < 2 && g.chapter === 0) kind = 'mound';
-    if (kind === 'spit' && w < 3 && g.chapter === 0) kind = 'mound';
+    if (!N && w < 2 && g.chapter === 0) kind = 'mound';
+    if (!N && kind === 'spit' && w < 3 && g.chapter === 0) kind = 'mound';
+    if (N && rr * TILE < soloY && kind !== N.neu && kind !== N.pal && kind !== 'mound') kind = 'mound';
     const rad = ENEMY[kind].r;
     g.enemies.push(mkEnemy(kind, (c + .5) * TILE, rr * TILE - rad, { dir: R() < .5 ? -1 : 1, spd: (32 + g.lvM * 3) * (R() < .3 ? 1.4 : 1), shootT: 1 + R() * 2 }));
   };
@@ -970,6 +973,7 @@ function updateEnemies(dt, jumpHeld) {
       e.y += e.dir * (30 + g.lvM * 4) * spd * dt;
       if (Math.abs(e.y - e.baseY) > 110) e.dir *= -1;
       e.face = e.wall;
+    } else if (k === 'shade' && e.lampT > 0 && (e.lampT -= dt) > 0) { e.x = e.baseX + Math.sin(tt * 46) * 2; e.y = e.baseY;   // v118 등잔 빛에 멈칫(darkfire.js)
     } else if (k === 'shade') {
       const dx = p.x - e.baseX, dy = p.y - e.baseY, d = Math.hypot(dx, dy);
       // 그림자는 벽을 지나 쫓아오지만 자기 자리에서 SHADE.leash 넘게는 따라오지 않고 돌아간다(무리가 되어 끝까지 따라붙던 문제, bot_v21.py 측정)

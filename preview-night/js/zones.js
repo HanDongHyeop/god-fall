@@ -39,7 +39,7 @@ function zoneBuild(R, F, lastRow, sh) {
       }
       r += ZONE.dark.every[0] + Math.floor(R() * (ZONE.dark.every[1] - ZONE.dark.every[0] + 1));
     }
-
+    lampBuild(F); g.lampLv = 0;   // v118 아래 구간의 등잔(darkfire.js)
   }
 }
 /* 림보의 판 짜기: 발판 대신 벽에서 나온 가시 턱과, 틈이 하나 난 가시 바닥. buildWave의 발판 고리 대신 부른다 */
@@ -66,11 +66,13 @@ function zoneTick(dt) {
       if (t.lit) { t.t += dt; continue; }
       if (!stompOn(t, 14, 26) && !(Math.abs(p.x - t.x) < 16 && Math.abs(p.y - (t.y - 22)) < 30 && p.onGround === false && p.vy > 0)) continue;
       t.lit = true; t.t = 0; p.vy = -T.stompV * .9; p.squash = -.22; refill(p); sfx.boom(); vibrate(30); g.shake = Math.max(g.shake, 7);
-      g.fx.push({ type: 'ring', x: t.x, y: t.y - 30, r: 120, col: 'rgba(255,190,100,.95)', t: 0, life: .45 }); sparks(t.x, t.y - 34, 14, '#ffb45a', 260, .5);
+      g.fx.push({ type: 'ring', x: t.x, y: t.y - 30, r: LAMP.on ? 78 : 120, col: 'rgba(255,190,100,.95)', t: 0, life: LAMP.on ? .3 : .45 }); sparks(t.x, t.y - 34, 14, '#ffb45a', 260, .5);
       cueText(t.x, t.y - 70, '길이 열렸다!', '#ffd28a', true);
+      lampLight(t);
       if (has('z_ember')) { healBy(p.maxHp * .05); g.hpFrom = p.hp; g.hudHp = p.hp; g.hpFlash = 1; }
       g.later.push({ t: .35, fn: () => { for (const c of t.gate) if (lvl.at(c, t.row)) breakTile(c, t.row); g.shake = Math.max(g.shake, 9); } });
     }
+    lampTick(dt);
   } else if (g.zone === 'water') {
     const Z = ZONE.water;
     if (!p.high) g.o2 = Math.max(0, g.o2 - Z.drain * 1.15 * (has('z_gill') ? .7 : 1) * dt);
@@ -86,12 +88,12 @@ function drawZoneObjs() {
   const g = game, s = view.s; if (!g.zone || g.room) return;
   if (g.zone === 'dark') for (const t of g.torches) {
     const x = wx(t.x), y = wy(t.y); if (y < -80 || y > view.H + 80) continue;
-    const im = IMG.z_torch, h = 40 * s; if (ok(im)) { const w = h * im.naturalWidth / im.naturalHeight; ctx.drawImage(im, x - w / 2, y - h, w, h); }
+    const im = IMG.z_torch, h = 40 * s, lk = LAMP.on ? LAMP.grow[t.lv || 0] : 1; if (ok(im)) { const w = h * im.naturalWidth / im.naturalHeight; ctx.drawImage(im, x - w / 2, y - h, w, h); }
     const by = y - h * .78;
     if (t.lit) {   // 타오르는 불(몸통 2겹 + 속불)
       const fl = Math.min(1, t.t * 4), q = g.t * 9 + t.x;
       const gl = ctx.createRadialGradient(x, by - 10 * s, 2 * s, x, by - 10 * s, 46 * s); gl.addColorStop(0, 'rgba(255,190,90,.55)'); gl.addColorStop(1, 'rgba(255,190,90,0)'); ctx.fillStyle = gl; ctx.fillRect(x - 46 * s, by - 56 * s, 92 * s, 92 * s);
-      if (inrOk()) { inr('coal', x - 12 * s, by - 6 * s, 24 * s, 8 * s); const pop = 1 + .22 * Math.max(0, 1 - Math.abs(t.t - .16) / .16); inrFlame(x, by + 5 * s, 27 * s * (.55 + .45 * fl) * pop, g.t + t.x, .82); } else {   // v91 그린 불꽃 6장
+      if (inrOk()) { inr('coal', x - 12 * s, by - 6 * s, 24 * s, 8 * s); const pop = 1 + .22 * Math.max(0, 1 - Math.abs(t.t - .16) / .16); inrFlame(x, by + 5 * s, 27 * s * lk * (.55 + .45 * fl) * pop, g.t + t.x, .82); } else {   // v91 그린 불꽃 6장
       flameTongue(x, by, (26 + Math.sin(q) * 4) * s * fl, 9 * s, Math.sin(q * .7) * 2 * s, .04, '#ff6a1a', '#ffb02e', 'rgba(255,220,120,0)');
       flameTongue(x - 3 * s, by, (17 + Math.sin(q * 1.3) * 3) * s * fl, 6 * s, Math.sin(q * .9) * 2 * s, -.06, '#ffd24a', '#fff2b0', 'rgba(255,255,255,0)'); }
     } else {   // 꺼진 횃불: 어둠 속에서도 보이게 불씨가 깜박인다
@@ -101,6 +103,7 @@ function drawZoneObjs() {
       else for (const c of t.gate) { ctx.fillStyle = `rgba(255,190,90,${.28 + .16 * Math.sin(g.t * 3 + c)})`; ctx.fillRect(wx(c * TILE) + 3 * s, y + 3 * s, (TILE - 6) * s, 5 * s); }
     }
   }
+  if (g.zone === 'dark') drawLamps();
   if (g.zone === 'spike') {   // 양쪽 벽의 가시 띠(화면에 보이는 만큼)
     const sp = bimg('o_spike'), top = Math.floor(g.cam / 14) * 14, n = Math.ceil(view.worldH / 14) + 2;
     if (inrOk()) {   // v91 벽 가시 = 그린 가시(끝이 밝은 분홍 — 바닥 가시 그림을 눕히면 어두워서 묻혔음)
@@ -142,13 +145,17 @@ function drawZoneScreen() {
   if (g.zone === 'dark') {
     const holes = [[wx(p.x), wy(p.y - 6), zoneSight() * s]];
     for (const t of g.torches) if (t.lit) { const y = wy(t.y - 30); if (y > -300 * s && y < H + 300 * s) holes.push([wx(t.x), y, ZONE.dark.torch * s * Math.min(1, .3 + t.t * 2)]); }
+    const HL = lampHoles(holes);   // v118 등잔 · 불씨 빛
     // v105 어둠 = '구멍 밖'만 겹쳐 자르고(clip evenodd를 구멍마다) 칠하기를 반지름을 늘려 가며 열 번 → 가장자리가 부드러운 원(예전 가로 띠 방식은 계단처럼 깨지고 세 겹 띠가 보였다). 빛 밖도 20%는 남겨 아래에서 올 것이 어렴풋이 보인다(예전 6%)
+    if (LAMP.on) drawDark(HL); else {
     const nq = fxLow() ? 4 : 10, aq = 1 - Math.pow(.2, 1 / nq); for (let q = 0; q < nq; q++) { const k = .56 + (q + 1) / nq * .44;
-      ctx.save(); for (const [x, y, r0] of holes) { ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.moveTo(x + r0 * k, y); ctx.arc(x, y, r0 * k, 0, 7); ctx.clip('evenodd'); }
+      ctx.save(); for (const [x, y, r0] of HL) { ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.moveTo(x + r0 * k, y); ctx.arc(x, y, r0 * k, 0, 7); ctx.clip('evenodd'); }
       ctx.fillStyle = `rgba(4,3,10,${aq})`; ctx.fillRect(0, 0, W, H); ctx.restore();
     }
+    }
     // 꺼진 횃불의 불씨는 어둠 위에도 보인다
-    for (const t of g.torches) if (!t.lit) { const x = wx(t.x), y = wy(t.y - 30); if (y < -20 || y > H + 20) continue; const a = .5 + .4 * Math.sin(g.t * 5 + t.x); if (inrOk()) { inrCoal(x, y - 1 * s, .5 + .5 * Math.sin(g.t * 5 + t.x)); continue; } ctx.fillStyle = `rgba(255,150,60,${a})`; ctx.beginPath(); ctx.arc(x, y, 3 * s, 0, 7); ctx.fill(); ctx.fillStyle = `rgba(255,170,80,${a * .25})`; ctx.beginPath(); ctx.arc(x, y, 12 * s, 0, 7); ctx.fill(); }
+    for (const t of g.torches) if (!t.lit) { const x = wx(t.x), y = wy(t.y - 30); if (y < -20 || y > H + 20) continue; const a = .5 + .4 * Math.sin(g.t * 5 + t.x); if (inrOk()) { const q = lampFlare(t); inrCoal(x, y - 1 * s, .5 + .5 * Math.sin(g.t * 5 + t.x)); if (q > 0) { ctx.globalAlpha = .95; inrFlame(x, y + 3 * s, 25 * s * q, g.t * 1.6, .9); ctx.globalAlpha = 1; } continue; } ctx.fillStyle = `rgba(255,150,60,${a})`; ctx.beginPath(); ctx.arc(x, y, 3 * s, 0, 7); ctx.fill(); ctx.fillStyle = `rgba(255,170,80,${a * .25})`; ctx.beginPath(); ctx.arc(x, y, 12 * s, 0, 7); ctx.fill(); }
+    drawLampTop();
   }
 }
 /* HUD: 구역 이름 표시 + 수중이면 산소 막대(경험치 막대 아래) */

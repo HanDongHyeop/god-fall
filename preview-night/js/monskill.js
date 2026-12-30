@@ -8,10 +8,11 @@ function decorateWave(R) {
   const g = game, tbl = MON_SKILL[g.biome.id] || {}, wi = (chapterOf(g.wave) === 1 ? CLIFF.wi2 : chapterOf(g.wave) === 2 ? CLIFF.wi3 : CLIFF.wiE && cliffE(g.wave) ? CLIFF.wiE : [0, 1, 1, 2, 2, 2, 2, 2, 2])[stageOf(g.wave) - 1],   // v63 챕터 2는 능력 · 강화 개체를 한 칸씩 늦게(절벽 → 계단). v70 챕터 3도
     easy = chapterOf(g.wave) === 0 ? 0 : 1;
   const rate = Math.min(.95, MON_SKILL_RATE[wi] * easy * (stageOf(g.wave) <= 2 ? chapterOf(g.wave) === 1 ? CLIFF.skill2 : chapterOf(g.wave) === 2 ? CLIFF.skill3 : 1 : 1) * (g.deep ? 1.25 : 1)), er = ELITE.rate[wi] * easy * (g.deep ? 1.8 : 1);
+  const N = introOf(g.wave);   // v118 능력도 순서표대로 하나씩
   for (const e of g.enemies) {
     if (g.deep && !e.still && R() < HARDM.rage) { e.rage = true; e.dmg = Math.round(e.dmg * HARDM.rageDmg); if (e.spd) e.spd *= HARDM.rageSpd; }   // v46 어려움: 분노 개체(붉은 불길, 더 빠르고 아프다)
-    const sk = tbl[e.kind]; if (!sk || e.still) continue;   // 가시 장벽(멈춘 성게)은 그대로 둔다
-    if (R() >= rate) continue;
+    const sk = tbl[e.kind]; if (!sk || e.still || N && N.sk && !N.sk.includes(e.kind)) continue;   // 가시 장벽(멈춘 성게)은 그대로 둔다
+    if (R() >= (N && easy && e.kind === N.neu ? Math.max(rate, INTRO.neuRate) : rate)) continue;
     e.sk = sk; monCharge(e.kind, ENEMY[e.kind].frames[0]); e.skT = 1.2 + R() * 1.8;
     if (R() * rate < er) makeElite(e);
   }

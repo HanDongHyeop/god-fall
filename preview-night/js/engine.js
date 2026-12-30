@@ -350,6 +350,7 @@ const SFX_FILE = {
   empty: ['empty', .6, null, 200], fizzle: ['fizzle', .6, null, 180], land: ['land', .6, null, 90],
   stomp: ['stomp', 1, c => 1 + Math.min(c || 0, 24) * .005], kill: ['kill', .9, c => 1 + Math.min(c || 0, 24) * .005, 45],
   hit: ['hit', .7, null, 60], ping: ['ping', .5, null, 90], brk: ['brk', .7, null, 70],
+  light: ['pop', .34, j => .86 + Math.min(j || 0, 5) * .04, 60],   // v118 등잔에 불이 붙음(이미 있는 소리를 낮고 작게, 하나씩 오름)
   highBeat1: ['drum', 1, () => .9], highBeat2: ['powerUp', 1], highUp: ['upgrade', .5, () => 1.08], highFlick: ['fizzle', .3, null, 120], highOff: ['powerOff', .8],
   gem: ['gem', .5, n => 1 + Math.min(n || 0, 100) * .0012, 45], hurt: ['hurt', .9], reward: ['reward', .8, null, 160], over: ['over', .9], card: ['card', .7],
   // v110 소리가 비어 있던 순간(이미 있는 녹음 소리를 작게): 괴물 기 모음 · 보스 예고 · 보스 숨 고르기 시작 / 끝 · 박쥐 · 그림자의 휙

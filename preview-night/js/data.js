@@ -343,6 +343,26 @@ const cliffStep = w => { const s = stageOf(w); return s <= 2 ? 0 : s <= 5 ? 1 : 
 const cliffDmg = w => { const c = chapterOf(w), i = cliffStep(w); const m = !!game.mode;   /* v97 새로 올린 몫(dmg1 · dmg2)은 도전 모드(봉인전 · 장어 · 끝없는 낙하)에 넣지 않는다 */ return c === 0 ? !m && CLIFF.dmg1[stageOf(w)] || 1 : c === 1 && !m && CLIFF.dmg2[stageOf(w)] ? CLIFF.dmg2[stageOf(w)] : c < 1 || c > 5 ? 1 : c === 2 ? CLIFF.dmg3[i] * (!m && CLIFF.dmg3x[stageOf(w)] || 1) : !m && CLIFF.dmgE[c + 1] && CLIFF.dmgE[c + 1][stageOf(w)] ? CLIFF.dmgE[c + 1][stageOf(w)] : i < 2 ? CLIFF.dmg[i] : 1; };
 const shadeRamp = w => chapterOf(w) === 1 ? CLIFF.shade2[cliffStep(w)] : chapterOf(w) === 2 ? CLIFF.shade3[cliffStep(w)] : cliffE(w) ? CLIFF.mixE[cliffStep(w)] : 1;
 const urchinRamp = w => chapterOf(w) === 0 ? CLIFF.urchin1[cliffStep(w)] : chapterOf(w) === 2 ? CLIFF.urchin3[cliffStep(w)] : cliffE(w) ? CLIFF.mixE[cliffStep(w)] : 1, wallRamp = w => chapterOf(w) === 0 ? CLIFF.wall1[cliffStep(w)] : chapterOf(w) === 2 ? CLIFF.wall3[cliffStep(w)] : cliffE(w) ? CLIFF.mixE[cliffStep(w)] : 1, spaceRamp = w => { const k = ['space1', 'space2', 'space3'][chapterOf(w)]; return k ? CLIFF[k][cliffStep(w)] : cliffE(w) ? CLIFF.spaceE[cliffStep(w)] : 1; };   // v93 챕터 1 · 2 막판(8판)은 괴물 간격 0.9배(약 11% 더) — 막판에 몰아치게
+/* v118(2026-12-30 밤, 36번 문서 카드 3 · 영상 '새 적은 혼자 → 짝 → 섞어서') 등장 순서표. 보통 챕터 1 · 2의 본 게임에만(도전 · 끝없는 낙하 · 어려움 · 샛길은 그대로).
+   판마다 air = 공중 괴물 무게, ground = 땅 괴물 무게, wall = 가시 장벽 확률 배수, sk = 능력을 쓸 수 있는 종(없으면 예전대로), neu = 이 판에서 처음 나오는 것, pal = 그 짝이 되는 아는 괴물.
+   neu가 있는 판은 마리 수를 줄이고(few = 간격 배수), 앞쪽 first 구간에는 neu와 pal만 나온다. 매번 같은 뼈대라 '판마다 성격 흔들기'와는 다르다. 없는 판(9판 등)은 예전 무게표 */
+const INTRO = { on: false, few: 1.15, first: .34, neuRate: .7,   // neuRate = 새 능력은 그 판에서 적어도 이만큼의 개체가 쓴다(열에 둘만 쓰면 배울 수가 없다)
+  0: {
+    1: { air: { eye: 4, bat: 3 }, ground: { mound: 1, tick: 0, spit: 0 }, wall: 0 },
+    2: { air: { eye: 4, bat: 3, sac: 3 }, ground: { mound: 1, tick: 0, spit: 0 }, wall: 0, neu: 'sac', pal: 'eye' },
+    4: { air: { eye: 4, bat: 3, sac: 3, urchin: 2 }, ground: { mound: 1, tick: 0, spit: 0 }, wall: 0, neu: 'urchin', pal: 'eye' },
+    5: { air: { eye: 4, bat: 3, sac: 3, urchin: 1, leech: 2 }, ground: { mound: 5, tick: 3, spit: 0 }, wall: 0, neu: 'leech', pal: 'bat' },
+    8: { air: { eye: 4, bat: 3, sac: 3, urchin: 1, leech: 2, shade: 1 }, ground: { mound: 5, tick: 2, spit: 2 } },
+  },
+  1: {
+    1: { air: { eye: 4, bat: 4, sac: 3, urchin: 1, shade: 2 }, wall: 0, sk: ['shade'], neu: 'shade', pal: 'eye' },
+    2: { air: { eye: 4, bat: 4, sac: 3, urchin: 1, shade: 1, leech: 3 }, wall: 0, sk: ['shade', 'leech'], neu: 'leech', pal: 'eye' },
+    4: { air: { eye: 4, bat: 4, sac: 3, urchin: 2, shade: 2, leech: 3 }, sk: ['shade', 'leech'] },
+    5: { air: { eye: 4, bat: 5, sac: 3, urchin: 2, shade: 2, leech: 3 }, sk: ['shade', 'leech', 'bat'], neu: 'bat', pal: 'eye' },
+    8: { air: { shade: 4, eye: 4, leech: 3, urchin: 2, bat: 4, sac: 3 } },
+  },
+};
+const introOf = w => { const g = game, c = chapterOf(w); return INTRO.on && c < 2 && !g.mode && !g.fall && INTRO[c][stageOf(w)] || null; };
 const MON_SKILL_RATE = [.3, .6, .9];          // 챕터 안 웨이브 1·2·3에서 능력을 가진 개체 비율. 챕터 1은 기본 행동만 익히는 챕터라 능력이 없다(MON_SKILL.b1은 심층 챕터 7에서 쓴다)
 const ELITE = { rate: [0, .08, .16], hp: 2.4, size: 1.3, gem: 3 };
 /* 재사용 대기(초)와 강화 개체일 때 바뀌는 값 */
