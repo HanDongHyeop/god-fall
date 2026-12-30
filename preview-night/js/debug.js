@@ -58,6 +58,7 @@
     if (UI.godView === id) UI.godView = s.god;
   };
 
+  const helpCh = () => inRun() ? chapterOf(game.wave) : UI.chapterView ?? Meta.s.chapter;   // v117 막힌 판 돕기에서 보여 줄 챕터
   const b = (act, text, cls = '', dis = false) => `<button data-a="${act}" class="${cls}" ${dis ? 'disabled' : ''}>${text}</button>`;
   function draw() {
     const s = Meta.s, g = game;
@@ -79,6 +80,7 @@
       <h5>신 숙련(묶음 3) · ${GOD_BY[s.god].name} 숙련 ${Meta.mastery(s.god).lv}${Meta.mastery(s.god).star ? ` · 별 ${Meta.mastery(s.god).star}` : ''} · ${Meta.godInfo(s.god).mp || 0}점</h5><div class="dr">${[1, 2, 5, 10, 15, 20].map(n => b('mlv:' + n, '숙련 ' + n, Meta.mastery(s.god).lv === n ? 'on' : '')).join('')}${b('mlv:+', '+1단계')}${b('mlv:star', '별 +1')}</div><div style="font-size:.82em;line-height:1.5;opacity:.85">지금 출전한 신의 숙련 점수를 그 단계 시작점으로 바꿉니다(저장이 바뀝니다). 신 탭 숙련 칸 · 결과 막대 · 카드 계열 강화가 그 단계대로 보입니다.</div>
       <h5>갈림 포탈 + 무피격 보너스(N10) · 지금: ${fork ? '켜짐' : '꺼짐(포탈 하나)'}</h5><div class="dr">${b('fork:', '끄기(지금 규칙)', fork ? '' : 'on')}${b('fork:on', '켜기', fork ? 'on' : '')}</div><div style="font-size:.82em;line-height:1.5;opacity:.85">켜면 챕터의 1 · 2 · 4번째 판 끝에 포탈이 둘 — 정예(단단한 적 · 끝에 좋은 카드) 또는 샛길 방 하나, 휴식 앞이면 룰렛 또는 샘. 중간 보스를 안 맞고 잡으면 카드 한 장 더. 다음 판부터 적용.</div>
       <h5>판 읽기 쉽게 비교(A/B) · 지금: ${READ_NAME[read]}</h5><div class="dr">${READ_MODES.map(m => b('read:' + m, READ_NAME[m], read === m ? 'on' : '')).join('')}</div><div style="font-size:.82em;line-height:1.5;opacity:.85">한 번에 한 가지씩 더해진다: 윤곽 = 모든 괴물 둘레에 흰 빛 → 가시 빨강 = 밟으면 다치는 괴물(가시 · 거머리 · 그림자 등)만 붉은 빛 → 배경 어둡게 = 뒤 배경만 한 단계 어둡게(괴물 · 발판은 그대로)</div>
+      <h5>막힌 판 돕기(${HELP.from}번 지면 그 판 피해 ×${HELP.dmg}) · 챕터 ${helpCh() + 1}${inRun() ? ` · 지금 판 도움 ${g.help ? '켜짐' : '꺼짐'}` : ''}</h5><div class="dr">${isHard(helpCh()) ? '<span>어려움에는 없음</span>' : Array.from({ length: STAGES }, (_, i) => { const w = 1 + helpCh() * STAGES + i, n = Meta.failN(w); return b('fail:' + w, `${i + 1}판 ${n}번`, n >= HELP.from ? 'on' : ''); }).join('')}</div><div class="dr">${b('failAll:3', '모두 3번')}${b('failAll:4', '모두 4번')}${b('failAll:0', '모두 0번', 'no')}</div><div style="font-size:.82em;line-height:1.5;opacity:.85">누르면 진 횟수 +1(다음에 그 판에 들어갈 때부터). 스스로 나간 판은 안 세고, 깨면 0번. 화면에는 안 알린다</div>
       <h5>도전 모드</h5><div class="dr"><span>뱀장어(심연의 장어) · ${eel ? '디버그로 열림(횟수 제한 없음)' : Meta.clearedN() >= MODES.eel.open ? '원래 조건으로 열려 있음' : `잠김(챕터 ${MODES.eel.open} 클리어 필요)`}</span>${eel ? b('eel:0', '뱀장어 모드 잠그기', 'no') : b('eel:1', '뱀장어 모드 열기', 'on')}</div>
       <div class="dr">${b('modewk', '도전 주간 점수 +200')}</div>
       <h5>재화</h5><div class="dr">${b('gold+', '골드 +10만')}${b('gem+', '보석 +1만')}${b('en', '에너지 채우기')}${b('sc+', '스크롤 전부 +100')}${b('cur0', '재화 전부 0', 'no')}</div>
@@ -113,6 +115,8 @@
     else if (k === 'mlv') { const g = s.gods[s.god], m = Meta.mastery(s.god); if (g) { g.mp = x === '+' ? Meta.masteryAt(Math.min(Meta.masteryMaxLv(), m.lv + 1)) + (m.max ? (m.star + 1) * MASTERY_STAR : 0) : x === 'star' ? Meta.masteryAt(Meta.masteryMaxLv()) + (m.max ? m.star + 1 : 1) * MASTERY_STAR : Meta.masteryAt(+x); Meta.save(); if (inRun()) runStats(); } say(`${GOD_BY[s.god].name} 숙련 ${Meta.mastery(s.god).lv}`); }
     else if (k === 'line') { setLine(x || ''); if (inRun()) runStats(); say('카드 계열 강화: ' + LINE_NAME[line]); }
     else if (k === 'eel') { setEel(x === '1'); say(eel ? '뱀장어 모드를 열었습니다: 전투 탭의 [도전]에서 시작' : '뱀장어 모드를 원래 조건으로 되돌렸습니다'); }
+    else if (k === 'fail') Meta.failSet(+x, Meta.failN(+x) + 1);
+    else if (k === 'failAll') { for (let i = 1; i <= STAGES; i++) Meta.failSet(helpCh() * STAGES + i, +x); }
     else if (k === 'modewk') { for (const id of ['seal', 'eel']) modeState(id).wk.pts += 200; say('두 도전 모드에 주간 점수 +200'); }
     else if (k === 'next') { if (game.isBossWave && game.boss) game.boss = null; game.room = null; game.saved = null; game.minis = null; document.getElementById('mPause').classList.remove('on'); resume = null; panel.classList.remove('on'); nextWave(); return; }
     else if (k === 'kill') { setGod(false); panel.classList.remove('on'); resume = null; game.state = 'play'; game.hitStop = 0; game.p.hp = 0; gameOver(); return; }

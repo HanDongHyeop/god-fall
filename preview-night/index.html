@@ -95,8 +95,8 @@ html:not(.t-logo) .logo { animation: none !important; opacity: 0; }
 </head>
 <body>
 <div id="measure"></div>
-<div id="stage" class="ui2">
-<script>{ const m = location.search.match(/[?&]ui=(old|b|c1|c2)(?:&|$)/); if (m) document.getElementById("stage").className = ({ b: "ui2 ui2b", c1: "ui2 ui3", c2: "ui2 ui3 ui3b" })[m[1]] || ""; }   // v101 단순한 UI가 기본. 예전 UI = ?ui=old, 비교 시안 = ?ui=b</script>
+<div id="stage" class="ui2 uis">
+<script>{ const m = location.search.match(/[?&]ui=(old|b|c1|c2|v116)(?:&|$)/); if (m) document.getElementById("stage").className = ({ v116: "ui2", b: "ui2 ui2b", c1: "ui2 ui3", c2: "ui2 ui3 ui3b" })[m[1]] || ""; }   // v101 단순한 UI가 기본. 예전 UI = ?ui=old, 비교 시안 = ?ui=b. v117 오너 확정: 로비 섬 배경 · 아래 탭 막대만 시안 2(uis), 색을 바꾸기 전 = ?ui=v116</script>
   <canvas id="c"></canvas>
   <button id="pause" aria-label="일시정지"><i></i><i></i></button>
 

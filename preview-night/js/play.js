@@ -233,6 +233,7 @@ function beginWave(rows) {
   // 이전 보스전의 카메라 고정을 판마다 푼다. 다음 판 넘어갈 때만 풀면, 보스전 중 새 판을 시작할 때(디버그 판 이동 등) 카메라만 옛 보스방 바닥에 남는다
   g.camLock = false; g.bossCam = undefined; g.boss = null;
   g.introRows = (window.__manual && !window.__intro) || window.__noIntro ? 0 : rows;
+  g.help = !g.mode && !g.fall && Meta.helpOn(g.wave);   // v117 막힌 판 돕기(data.js HELP): 이 판을 만드는 순간 정하고 판 도중에는 안 바뀐다
   buildWave();
   if (g.mode) modeBuild();   // v42 도전 모드: 판을 모드에 맞게 고친다
   if (g.introRows > 0) { g.state = 'descend'; g.landed = false; g.descT = DESCENT.settle; g.cine = 0; input.clearAll(); g.p.y = 30; $('pause').style.visibility = 'hidden'; if (g.banner) g.banner.life = Math.max(g.banner.life, g.introRows * TILE / T.maxFall + .5); }
@@ -578,6 +579,7 @@ function finishRun(gaveUp) {
   const g = game;
   if (g.mode) { modeFinish(gaveUp); return; }   // v42 도전 모드는 점수로 정산한다(modes.js)
   g.state = 'result';
+  if (!gaveUp && !g.clear && g.p && g.p.hp <= 0 && !isHard(chapterOf(g.wave))) Meta.failSet(g.wave, Meta.failN(g.wave) + 1);   // v117 쓰러진 판만 센다. 스스로 나간 판은 안 센다(일부러 나가서 쉽게 만드는 길을 막음)
   const r = { wave: g.wave, startWave: g.startWave, kills: g.kills, bosses: g.bosses, combo: g.maxCombo, high: g.highN || 0, chapter: g.chapter, shards: g.shardTotal, gaveUp, clear: !!g.clear,
     hurt: g.hurtN || 0, bossHurt: g.bossHurtN || 0, time: g.runT || 0 };   // v90 챕터 별
   const reward = Meta.settle(r);
@@ -1126,11 +1128,13 @@ function waveClear() {
   sfx.reward(); stageGift(false);   // v62 카드는 판 끝에서 고른다(다운웰 방식). v40~v61은 싸우는 중간 레벨업이었다
 }
 function chapterClear() {
-  const g = game; g.clear = true; g.wave++; input.clearAll(); sfx.reward();
+  const g = game; g.clear = true; stagePassed(); g.wave++; input.clearAll(); sfx.reward();
   finishRun(false);
 }
+/* v117 판을 깼다 → 그 판의 진 횟수를 지운다(앱을 꺼도 남게 바로 저장) */
+function stagePassed() { const g = game; if (!g.mode && !g.fall && !g.tut && Meta.failN(g.wave)) Meta.failSet(g.wave, 0); }
 function nextWave() {
-  const g = game; g.wave++; beginWave(DESCENT.next); if (!CUE_OLD && g.p) { g.whiteout = Math.max(g.whiteout, .3); g.fx.push({ type: 'ring', x: g.p.x, y: g.p.y - 8, r: 74, col: 'rgba(150,230,255,.95)', t: 0, life: .4 }); }   /* v103 M-50 나오는 쪽: 하늘빛 고리 + 짧은 밝음 */ input.blockUntil = performance.now() + 150; g.camLock = false; g.bossCam = undefined; g.timeScale = 1;
+  const g = game; stagePassed(); g.wave++; beginWave(DESCENT.next); if (!CUE_OLD && g.p) { g.whiteout = Math.max(g.whiteout, .3); g.fx.push({ type: 'ring', x: g.p.x, y: g.p.y - 8, r: 74, col: 'rgba(150,230,255,.95)', t: 0, life: .4 }); }   /* v103 M-50 나오는 쪽: 하늘빛 고리 + 짧은 밝음 */ input.blockUntil = performance.now() + 150; g.camLock = false; g.bossCam = undefined; g.timeScale = 1;
 }
 /* 방 비율(2026-11-06): 좌판이 너무 잦다는 의견으로 42% → 26%. 보물 동굴은 황금 수정 또는 루비 광맥 */
 function pickRoom(R) { const r = R(); return r < .26 ? 'shop' : r < .56 ? 'treasure' : r < .80 ? 'altar' : 'spring'; }

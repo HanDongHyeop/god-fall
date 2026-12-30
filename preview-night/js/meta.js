@@ -492,6 +492,10 @@ const Meta = {
     const abyss = hard ? Math.floor(progress * ABYSS.wave) + r.bosses * (ABYSS.boss + n) : 0;   // 심연석: 어려움에서만
     return { cleared, gold, nScroll, nGear, gem: r.bosses * R_.gemPerBoss * (hard ? HARDM.gem : 1), abyss };
   },
+  /* v117 막힌 판 돕기: 저장 s.fail = { '챕터-판': 진 횟수 }. 그 판을 깰 때까지 쌓이고(그 사이 앞 판에서 져도 안 지워짐) 깨면 지운다. 예전 저장에는 없다 = 0번 */
+  failN(w) { const f = this.s.fail; return (f && f[chapterOf(w) + '-' + stageOf(w)]) || 0; },
+  failSet(w, n) { const f = this.s.fail = this.s.fail || {}, k = chapterOf(w) + '-' + stageOf(w); if (n > 0) f[k] = Math.min(99, n); else delete f[k]; this.save(); },
+  helpOn(w) { return !isHard(chapterOf(w)) && this.failN(w) >= HELP.from; },
   settle(r) {
     const s = this.s, st = this.stats(), q = s.quest, t = s.total, R = this.runReward(r), done = R.cleared > 0 || r.bosses > 0;
     const first = r.bosses > 0 && !s.cleared[r.chapter];

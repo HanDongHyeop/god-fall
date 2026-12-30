@@ -501,9 +501,12 @@ const DIFF = {};
 for (const k in DIFF_L) DIFF[k] = w => DIFF_L[k](dlv(w));
 /* v101 판 끝 카드가 '막대를 채우면 한 장'이 되어(예전 채우면 두 장) 한 도전에 받는 카드가 9~10장 → 6장쯤으로 줄었다. 준 만큼 괴물 · 보스의 체력(hp)과 피해(dmg)를 뒤 판으로 갈수록 덜어 준다: 1판은 그대로, 6판부터 -CARD_EASE[챕터]. 도전 모드는 카드를 따로 받으므로 그대로 */
 /* v104 챕터 1 체력만 -.05(= 5% 단단하게): 밟기는 정해진 횟수라 그대로이고 쏘기만 조금 덜 쉬워진다 → 근접 45 · 원거리 47 · 기준 38%(60판씩, 전 45 · 65 · 45) */
+/* v117(2026-12-30 오너 '4번 이상 진 경우로 해주고 약간만 체감되도록') 막힌 판 돕기: 보통 챕터의 같은 판을 못 깨고 from번 이상 졌으면 그 판에 들어갈 때 괴물 · 보스 · 가시의 피해(dmg)와 체력(hp)에 곱한다.
+   한 단계뿐이라 더 져도 더 쉬워지지 않는다. 깨면 그 판의 횟수가 지워진다(meta.js failAdd · failClear). 화면에 알리지 않는다. 도전 모드 · 끝없는 낙하 · 어려움에는 없다. game.help는 판을 만들 때 한 번 정한다(play.js beginWave) */
+const HELP = { from: 4, dmg: .8, hp: 1 }, helpK = k => game.help ? HELP[k] : 1;
 const CARD_EASE = { hp: [-.05, .3, .46, .45, .52, .42], dmg: [.1, .14, .25, .34, .3, .22], hard: { hp: .35, dmg: .15 } }, cardEase = (w, k) => game.mode || game.fall ? 1 : 1 - (chapterOf(w) > 5 ? CARD_EASE.hard[k] : CARD_EASE[k][chapterOf(w)] || 0) * Math.min(1, (stageOf(w) - 1) / 5);   // 1판 0 → 6판부터 다
-for (const k of ['hp', 'bossHp']) { const f = DIFF[k]; DIFF[k] = w => f(w) * cardEase(w, 'hp'); }
-{ const d0 = DIFF.dmg; DIFF.dmg = w => d0(w) * cliffDmg(w) * cardEase(w, 'dmg'); }   // v63 챕터 안 계단: 보통 챕터 2~6의 앞쪽 판은 괴물 피해를 낮췄다가 6판(중간 보스)부터 원래대로
+for (const k of ['hp', 'bossHp']) { const f = DIFF[k]; DIFF[k] = w => f(w) * cardEase(w, 'hp') * helpK('hp'); }
+{ const d0 = DIFF.dmg; DIFF.dmg = w => d0(w) * cliffDmg(w) * cardEase(w, 'dmg') * helpK('dmg'); }   // v63 챕터 안 계단: 보통 챕터 2~6의 앞쪽 판은 괴물 피해를 낮췄다가 6판(중간 보스)부터 원래대로
 /* 판 보상은 '이번 판에 통과한 판·처치·보스'로만 계산한다. 시작 판 번호만으로는 아무것도 받지 못한다.
    깊은 판일수록 한 칸의 값이 크고, 높은 챕터일수록 스크롤이 많다(높은 챕터를 깨는 편이 이득). 값은 난이도 단계 L 기준 */
 const REWARD = {
