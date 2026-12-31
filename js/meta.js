@@ -351,8 +351,8 @@ const Meta = {
       case 'mainW': return lt({ w: T.v });
       case 'mainD': return L.dmg ? lt({ d: T.v }) : lt({ d: T.v });
       case 'title': return `칭호 '${(M.titles || [])[T.i] || ''}'`;
-      case 'sig': return '비기 카드(곧 열림)';
-      case 'sig2': return '비기 카드 전설 칸(곧 열림)';
+      case 'sig': return '비기 카드';
+      case 'sig2': return '비기 카드 전설 칸';
       case 'frame': return `초상 테두리(${MASTERY_FRAME[T.v]})`;
       case 'reroll': return `카드 다시 고르기 +${T.v}(판마다)`;
       case 'startCard': return `시작 카드: 첫 선물을 판 시작에 미리(${L.name} 계열 일반 · 희귀)`;
@@ -394,6 +394,7 @@ const Meta = {
   shardLeft(id) { return SHARD_SHOP.daily - (this.shardDay().n[id] || 0); },
   buyShards(id) { const s = this.s, G = GOD_BY[id]; if (!this.godLv(id) || this.godCost(id) === null || this.shardLeft(id) <= 0) return false; const pr = SHARD_SHOP.price[G.rank]; if (s.gem < pr) return false; s.gem -= pr; const d = this.shardDay(); d.n[id] = (d.n[id] || 0) + 1; this.addShard(id, SHARD_SHOP.n); this.save(); return true; },
   goldLeft() { return GOLD_SHOP.daily - (this.shardDay().gold || 0); },
+  hardN() { return this.s.cleared.slice(6).filter(Boolean).length; },   // v111 어려움에서 깬 수만(예전엔 보통 챕터까지 세어 챕터 1만 깨도 1/9로 찼다)
   buyGold() { const s = this.s, d = this.shardDay(); if (this.goldLeft() <= 0 || s.gem < GOLD_SHOP.gem) return 0; const n = GOLD_SHOP.gold(this.clearedN()); s.gem -= GOLD_SHOP.gem; s.gold += n; d.gold = (d.gold || 0) + 1; this.save(); return n; },
   ftueReward() { const s = this.s, R = FTUE.reward; s.gold += R.gold; s.gem += R.gem; for (const S of SLOTS) s.scrolls[S.id] += R.scroll; this.save(); },
   selectGod(id) { const s = this.s; if (!this.godInfo(id).own) return; s.weapons[s.god] = s.equip.weapon; s.weaponLv[s.god] = s.slotLv.weapon; s.god = id; s.equip.weapon = s.weapons[id] || null; s.slotLv.weapon = s.weaponLv[id] || 1; this.save(); },
@@ -417,8 +418,8 @@ const Meta = {
       { id: 'a_w3', name: '챕터 1 클리어', cur: this.clearedN(), need: 1, gem: 100, gold: 500 },
       { id: 'a_w6', name: '챕터 3 클리어', cur: this.clearedN(), need: 3, gem: 200, gold: 1000 },
       { id: 'a_w9', name: '챕터 6 클리어', cur: this.clearedN(), need: 6, gem: 300, gold: 2000 },
-      { id: 'a_w15', name: '어려움 3 클리어', cur: this.clearedN(), need: 9, gem: 600, gold: 4000 },
-      { id: 'a_w36', name: '어려움 6 클리어', cur: this.clearedN(), need: 12, gem: 1000, gold: 8000 },
+      { id: 'a_w15', name: '어려움 3 클리어', cur: this.hardN(), need: 3, gem: 600, gold: 4000 },
+      { id: 'a_w36', name: '어려움 6 클리어', cur: this.hardN(), need: 6, gem: 1000, gold: 8000 },
       { id: 'a_k1000', name: '누적 1000마리 처치', cur: t.kills, need: 1000, gem: 200, gold: 1500 },
       { id: 'a_h3', name: '도전 한 번에 신성 폭주 3번', cur: t.bestHigh || 0, need: 3, gem: 150, gold: 1000 },
       { id: 'a_h6', name: '도전 한 번에 신성 폭주 6번', cur: t.bestHigh || 0, need: 6, gem: 300, gold: 2500 },
@@ -491,6 +492,10 @@ const Meta = {
     const abyss = hard ? Math.floor(progress * ABYSS.wave) + r.bosses * (ABYSS.boss + n) : 0;   // 심연석: 어려움에서만
     return { cleared, gold, nScroll, nGear, gem: r.bosses * R_.gemPerBoss * (hard ? HARDM.gem : 1), abyss };
   },
+  /* v117 막힌 판 돕기: 저장 s.fail = { '챕터-판': 진 횟수 }. 그 판을 깰 때까지 쌓이고(그 사이 앞 판에서 져도 안 지워짐) 깨면 지운다. 예전 저장에는 없다 = 0번 */
+  failN(w) { const f = this.s.fail; return (f && f[chapterOf(w) + '-' + stageOf(w)]) || 0; },
+  failSet(w, n) { const f = this.s.fail = this.s.fail || {}, k = chapterOf(w) + '-' + stageOf(w); if (n > 0) f[k] = Math.min(99, n); else delete f[k]; this.save(); },
+  helpOn(w) { return !isHard(chapterOf(w)) && this.failN(w) >= HELP.from; },
   settle(r) {
     const s = this.s, st = this.stats(), q = s.quest, t = s.total, R = this.runReward(r), done = R.cleared > 0 || r.bosses > 0;
     const first = r.bosses > 0 && !s.cleared[r.chapter];

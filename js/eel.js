@@ -121,11 +121,11 @@ function eelNear(x, y) {
 function eelHit(dmg, crit, x, y, raw) {
   const g = game, E = g.eel; if (!E || E.dead || E.hp <= 0) return;
   const open = !raw && (E.big ? E.big.f < 6 : E.vis && E.vis.mouth < .4), d = Math.max(1, raw ? Math.round(dmg) : Math.round(dmg * (1 + (g.st.bossPct || 0) + ((E.markU || 0) > g.t ? g.st.mark || 0 : 0)) * (open ? EEL.openK : 1)));
-  E.hp -= d; E.flash = 1; E.hitN = (E.hitN || 0) + 1; dmgNum(x, y - 6, d, crit || raw);
+  E.hp -= d; E.flash = 1; E.hitN = (E.hitN || 0) + 1; dmgNum(x, y - 6, d, !!(crit || raw), E);
   g.fx.push({ type: 'hit', x, y, r: crit ? 18 : 12, t: 0, life: .1, rot: Math.random() * 3 }); if (E.hitN % 2 === 0) chunks(x, y, 2, EEL_COL, 180, 3.2);
   g.shake = Math.max(g.shake, crit ? 3 : 1.6); sfx.hit(); if (E.hitN % 3 === 0) sfx.bossHit();
   if (E.hp <= 0) eelDie();
-  else if (!E.rage && E.hp < E.maxHp * EEL.rageAt) { E.rage = 1; E.rageT = 0; sfx.roar(); g.shake = Math.max(g.shake, 10); vibrate(60); popup(WORLD_W / 2, g.cam + view.safeT / view.s + 92, '장어가 사나워졌다!', '#ffd24a', 2); /* 체력 막대 바로 아래(가운데는 예고 띠 · 주인공을 가림) */ }
+  else if (!E.rage && E.hp < E.maxHp * EEL.rageAt) { E.rage = 1; E.rageT = 0; sfx.roar(); g.shake = Math.max(g.shake, 10); vibrate(60); cueText(WORLD_W / 2, g.cam + view.safeT / view.s + 92, '장어가 사나워졌다!', '#ffd24a', 2); /* 체력 막대 바로 아래(가운데는 예고 띠 · 주인공을 가림) */ }
 }
 /* 내 탄: 지나온 길로 본다(빠른 탄이 건너뛰지 않게). 맞았으면 E를 돌려준다(updateBullets) */
 function eelBullet(b) {
@@ -264,8 +264,8 @@ function eelTick(dt) {
   for (const q of E.dust) { q.t += dt; if (q.t > 0) { q.x += q.vx * dt; q.y += q.vy * dt; } } E.dust = E.dust.filter(q => q.t < q.life);
   if (E.dead) { eelDeadTick(dt); eelCam(dt); return; }
   if (!E.ready) { eelCam(dt); E.intro += dt; if (E.intro > .35 && !E.picking) { E.picking = true; eelCardPick(); } return; }
-  if (E.ban) { if (g.banner) { eelCam(dt); return; } E.ban = false; E.buffT = .3; E.wait = 1.75; g.banner = { t: 0, life: 1.7, a: '심연의 장어 동안', b: '탄 길이 증가!', gold: true }; }   // 마지막 카드가 전설이면 '전설 능력' 띠가 끝난 뒤에
-  if (E.buffT > 0) { E.buffT -= dt; if (E.buffT <= 0) { g.fx.push({ type: 'pillar', x: p.x, y: p.y, w: 40, col: '#ffc23a', t: 0, life: .7 }, { type: 'ring', x: p.x, y: p.y - 8, r: 96, col: 'rgba(255,226,120,.95)', t: 0, life: .45 }); sfx.reward(); } }
+  if (E.ban) { if (g.banner) { eelCam(dt); return; } E.ban = false; E.buffT = .3; E.wait = 1.75; if (CUE_OLD) g.banner = { t: 0, life: 1.7, a: '심연의 장어 동안', b: '탄 길이 증가!', gold: true }; }   // 마지막 카드가 전설이면 '전설 능력' 띠가 끝난 뒤에
+  if (E.buffT > 0) { E.buffT -= dt; if (E.buffT <= 0) { g.fx.push({ type: 'pillar', x: p.x, y: p.y, w: 40, col: '#ffc23a', t: 0, life: .7 }, { type: 'ring', x: p.x, y: p.y - 8, r: 96, col: 'rgba(255,226,120,.95)', t: 0, life: .45 }); sfx.reward(); reachCue(); } }
   if (E.rage) E.rageT += dt;
   const et = dt * (has('kronos') ? .6 : 1) * (E.rage ? EEL.rageK : 1);   // 30% 미만 = 모든 동작 1.5배
   if (!E.A) {

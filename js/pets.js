@@ -19,6 +19,7 @@ const PET_FLY = { follow: 6.5, lag: 96, orbit: 9, size: 30, shotV: 330, shotR: 6
 const petList = () => { const g = game, out = []; if (has('owl')) out.push('owl'); for (const id of g.cardList) if (PETS[id] && !out.includes(id)) out.push(id); return out; };
 const petMul = () => 1 + (has('pet_up') ? .4 : 0) + (has('pet_rage') ? .5 : 0);
 const petHaste = () => has('pet_rage') ? .7 : 1;
+const petMany = () => !CUE_OLD && petList().length > 3;   // v108 동료가 넷이 넘으면 작게 · 주인공 뒤에(여섯 마리가 몸을 덮던 것)
 const hasPet = () => has('owl') || PET_IDS.some(has);
 /* 동료가 머물고 싶어 하는 자리(작게 맴돈다) */
 function petHome(i) { const g = game, p = g.p, s = PET_SLOT[i % PET_SLOT.length], t = g.t; return [p.x + (p.face || 1) * s[0] + Math.cos(t * 1.1 + i * 1.9) * PET_FLY.orbit, p.y + s[1] + Math.sin(t * 1.7 + i * 2.3) * PET_FLY.orbit * .8]; }
@@ -110,7 +111,7 @@ function drawPets() {
       if (wind > 0 && inrOk()) { ctx.globalAlpha = .8 * wind; inrAim(X, Y, (25 - 9 * wind) * s, P.col[0], wind * 1.5); ctx.globalAlpha = 1; }   // v91 그린 조준 고리
       else if (wind > 0) { ctx.strokeStyle = P.col[1]; ctx.globalAlpha = .7 * wind; ctx.lineWidth = 1.6 * s; ctx.beginPath(); ctx.arc(X, Y, (22 - 9 * wind) * s, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; } }   // 조여 드는 고리 = 곧 쏜다
     if (!ok(im)) continue;
-    const box = PET_FLY.size * s, k0 = Math.min(box / im.naturalWidth, box / im.naturalHeight), flap = Math.sin(g.t * 9 + i * 2.1), sc = 1 + .1 * wind + .28 * kc;
+    const box = PET_FLY.size * (petMany() ? .76 : 1) * s, k0 = Math.min(box / im.naturalWidth, box / im.naturalHeight), flap = Math.sin(g.t * 9 + i * 2.1), sc = 1 + .1 * wind + .28 * kc;
     const w = im.naturalWidth * k0 * sc * (1 + flap * .05), h = im.naturalHeight * k0 * sc * (1 - flap * .07), lean = q ? clamp(q.vx * .0016, -.3, .3) + Math.sin(g.t * 3.1 + i) * .07 : 0;
     ctx.save(); ctx.translate(X, Y); ctx.rotate(lean); if ((q ? q.face : (p.face || 1)) < 0) ctx.scale(-1, 1); ctx.drawImage(im, -w / 2, -h / 2, w, h);
     if (kc > .05) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = kc * .55; ctx.drawImage(im, -w / 2, -h / 2, w, h); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }

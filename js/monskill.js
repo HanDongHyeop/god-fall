@@ -8,11 +8,12 @@ function decorateWave(R) {
   const g = game, tbl = MON_SKILL[g.biome.id] || {}, wi = (chapterOf(g.wave) === 1 ? CLIFF.wi2 : chapterOf(g.wave) === 2 ? CLIFF.wi3 : CLIFF.wiE && cliffE(g.wave) ? CLIFF.wiE : [0, 1, 1, 2, 2, 2, 2, 2, 2])[stageOf(g.wave) - 1],   // v63 챕터 2는 능력 · 강화 개체를 한 칸씩 늦게(절벽 → 계단). v70 챕터 3도
     easy = chapterOf(g.wave) === 0 ? 0 : 1;
   const rate = Math.min(.95, MON_SKILL_RATE[wi] * easy * (stageOf(g.wave) <= 2 ? chapterOf(g.wave) === 1 ? CLIFF.skill2 : chapterOf(g.wave) === 2 ? CLIFF.skill3 : 1 : 1) * (g.deep ? 1.25 : 1)), er = ELITE.rate[wi] * easy * (g.deep ? 1.8 : 1);
+  const N = introOf(g.wave);   // v118 능력도 순서표대로 하나씩
   for (const e of g.enemies) {
     if (g.deep && !e.still && R() < HARDM.rage) { e.rage = true; e.dmg = Math.round(e.dmg * HARDM.rageDmg); if (e.spd) e.spd *= HARDM.rageSpd; }   // v46 어려움: 분노 개체(붉은 불길, 더 빠르고 아프다)
-    const sk = tbl[e.kind]; if (!sk || e.still) continue;   // 가시 장벽(멈춘 성게)은 그대로 둔다
-    if (R() >= rate) continue;
-    e.sk = sk; e.skT = 1.2 + R() * 1.8;
+    const sk = tbl[e.kind]; if (!sk || e.still || N && N.sk && !N.sk.includes(e.kind)) continue;   // 가시 장벽(멈춘 성게)은 그대로 둔다
+    if (R() >= (N && easy && e.kind === N.neu ? Math.max(rate, INTRO.neuRate) : rate)) continue;
+    e.sk = sk; monCharge(e.kind, ENEMY[e.kind].frames[0]); e.skT = 1.2 + R() * 1.8;
     if (R() * rate < er) makeElite(e);
   }
 }
@@ -45,7 +46,7 @@ function monSkillTick(e, dt) {
   if (sk === 'charge') { if (p.onGround && Math.abs(p.y + p.h / 2 - (e.y + e.r)) < 10 && d < 200) { e.tele = e.teleMax = .5; sfx.rumble && sfx.rumble(); } else e.skT = .25; return; }
   if (d > (sk === 'laser' ? 380 : 330)) { e.skT = .4; return; }
   if (sk === 'blink') { startBlink(e); return; }
-  e.tele = e.teleMax = sk === 'laser' ? .8 : .5;
+  e.tele = e.teleMax = sk === 'laser' ? .8 : .5; sfx.charge();
   if (sk === 'laser') { e.beamY = e.y; g.fx.push({ type: 'warn', x0: TILE, x1: WORLD_W - TILE, y0: e.y - 7, y1: e.y + 7, x: 0, y: 0, t: 0, life: e.tele }); }
 }
 function monFire(e) {
@@ -68,9 +69,9 @@ function monFire(e) {
 /* 그림자: 흐려지며 사라지고 → 내 아래쪽 앞에 보라 표식 → 그 자리에 나타난다(표식이 나오는 동안은 맞지 않는다) */
 function startBlink(e) {
   const g = game, p = g.p, side = Math.random() < .5 ? -1 : 1;
-  e.blinkT = e.elite ? .45 : .6; e.hidden = true;
+  e.blinkT = e.elite ? .45 : .6; e.hidden = true; sfx.dash();
   e.dest = { x: clamp(p.x + side * (70 + Math.random() * 40), TILE + 20, WORLD_W - TILE - 20), y: p.y + 60 + Math.random() * 50 };
-  g.fx.push({ type: 'mark', x: e.dest.x, y: e.dest.y, r: e.r + 10, col: skCol(e), t: 0, life: e.blinkT });
+  g.fx.push({ type: 'mark', x: e.dest.x, y: e.dest.y, r: e.r + 10, col: '#ff5068', t: 0, life: e.blinkT });
   puff(e.x, e.y, 3, 10, 6);
 }
 function endBlink(e) {
@@ -78,14 +79,16 @@ function endBlink(e) {
   inkBurst(e.x, e.y, e.r * .8, ENEMY[e.kind].col, false);
 }
 /* 박쥐 돌진: 깨어나면 붉은 선을 긋고 잠깐 멈췄다가 그 선을 따라 빠르게 날아간다 */
+let dashMax = 2;   // v113 붉은 돌진 선은 동시에 두 줄까지(떼가 같이 깨면 5~6줄이 겹쳐 피할 곳을 못 읽었다). 넘친 놈은 그냥 날아온다
 function batDashStart(e) {
+  if (game.fx.filter(f => f.type === 'warnRay' && f.t < f.life).length >= dashMax) return;
   const g = game, p = g.p, a = Math.atan2(p.y + 20 - e.y, p.x - e.x);
-  e.dashT = e.elite ? .4 : .55; e.dashA = a; e.vx = 0; e.vy = 0;
+  e.dashT = e.elite ? .4 : .55; sfx.charge(); e.dashA = a; e.vx = 0; e.vy = 0;
   g.fx.push({ type: 'warnRay', x: e.x, y: e.y, a, w: 14 * (e.sc || 1), len: 700, t: 0, life: e.dashT });
 }
 function batDashTick(e, dt, spd) {
   e.dashT -= dt; if (e.dashT > 0) return true;
-  const v = (170 + game.lvM * 9) * spd * (e.elite ? 2.1 : 1.8); e.vx = Math.cos(e.dashA) * v; e.vy = Math.sin(e.dashA) * v; e.dashT = 0; return false;
+  const v = (170 + game.lvM * 9) * spd * (e.elite ? 2.1 : 1.8); e.vx = Math.cos(e.dashA) * v; e.vy = Math.sin(e.dashA) * v; sfx.dash(); e.dashT = 0; return false;
 }
 /* 죽을 때 쓰는 능력. 보스가 쓰러지며 함께 죽는 몬스터는 쓰지 않는다 */
 function monDeath(e) {

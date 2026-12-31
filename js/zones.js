@@ -11,7 +11,7 @@ const ZONE_INFO = {
   spike: { title: '가시 림보', rule: '괴물을 밟으며 내려가세요', col: '#ff6c8a' },
 };
 const ZONE = {
-  dark: { sight: 118, torch: 170, every: [15, 19], gate: 2 },                                  // 시야 반지름 · 켠 횃불이 밝히는 반지름 · 봉인 바닥 간격(칸) · 열리는 틈(칸)
+  dark: { sight: 146, torch: 170, every: [15, 19], gate: 2 },                                  // 시야 반지름 · 켠 횃불이 밝히는 반지름 · 봉인 바닥 간격(칸) · 열리는 틈(칸)
   water: { grav: .6, maxFall: .6, run: .86, o2: 100, drain: 4.5, clam: 40, hurt: .06, every: 1, gap: 13, rows: .5, accel: .3, drag: 3, walk: .45, fish: [2.2, 3.4], cruise: 120, jelly: 16, shade: 1.15 },   // v62 walk = 바닥 괴물 배수(물속엔 헤엄치는 괴물이 주인), fish = 물고기(박쥐 자리) 돌진 간격 초, cruise = 헤엄 속도, jelly = 해파리(눈알 자리) 둥실 폭, shade = 그림자 속도 배수(물 저항을 안 받는다). accel = 좌우 가속 배수(물의 관성: 천천히 붙고 멈출 때 미끄러진다), drag = 솟아오를 때 물 저항(초당 감쇠). 산소 100이 약 22초. 0이면 1초마다 최대 체력의 6%. v61 rows = 판 길이 배수(천천히 떨어지고 조개를 찾느라 같은 길이에서 전투 판이 약 3배 걸려서)
   spike: { spacing: .55, net: [16, 20], gap: 3, wallDmg: 18 },                                  // 떠다니는 괴물 간격 배수 · 가시 바닥 간격(칸) · 틈(칸) · 벽 가시 피해(챕터 배수 전)
 };
@@ -39,7 +39,7 @@ function zoneBuild(R, F, lastRow, sh) {
       }
       r += ZONE.dark.every[0] + Math.floor(R() * (ZONE.dark.every[1] - ZONE.dark.every[0] + 1));
     }
-
+    lampBuild(F); g.lampLv = 0;   // v118 아래 구간의 등잔(darkfire.js)
   }
 }
 /* 림보의 판 짜기: 발판 대신 벽에서 나온 가시 턱과, 틈이 하나 난 가시 바닥. buildWave의 발판 고리 대신 부른다 */
@@ -66,15 +66,17 @@ function zoneTick(dt) {
       if (t.lit) { t.t += dt; continue; }
       if (!stompOn(t, 14, 26) && !(Math.abs(p.x - t.x) < 16 && Math.abs(p.y - (t.y - 22)) < 30 && p.onGround === false && p.vy > 0)) continue;
       t.lit = true; t.t = 0; p.vy = -T.stompV * .9; p.squash = -.22; refill(p); sfx.boom(); vibrate(30); g.shake = Math.max(g.shake, 7);
-      g.fx.push({ type: 'ring', x: t.x, y: t.y - 30, r: 120, col: 'rgba(255,190,100,.95)', t: 0, life: .45 }); sparks(t.x, t.y - 34, 14, '#ffb45a', 260, .5);
-      popup(t.x, t.y - 70, '길이 열렸다!', '#ffd28a', true);
+      g.fx.push({ type: 'ring', x: t.x, y: t.y - 30, r: LAMP.on ? 78 : 120, col: 'rgba(255,190,100,.95)', t: 0, life: LAMP.on ? .3 : .45 }); sparks(t.x, t.y - 34, 14, '#ffb45a', 260, .5);
+      cueText(t.x, t.y - 70, '길이 열렸다!', '#ffd28a', true);
+      lampLight(t);
       if (has('z_ember')) { healBy(p.maxHp * .05); g.hpFrom = p.hp; g.hudHp = p.hp; g.hpFlash = 1; }
       g.later.push({ t: .35, fn: () => { for (const c of t.gate) if (lvl.at(c, t.row)) breakTile(c, t.row); g.shake = Math.max(g.shake, 9); } });
     }
+    lampTick(dt);
   } else if (g.zone === 'water') {
     const Z = ZONE.water;
     if (!p.high) g.o2 = Math.max(0, g.o2 - Z.drain * 1.15 * (has('z_gill') ? .7 : 1) * dt);
-    if (g.o2 <= 0 && !g.god) { g.o2T += dt; if (g.o2T >= Z.every) { g.o2T = 0; const d = Math.max(1, Math.round(p.maxHp * Z.hurt)); p.hp -= d; p.hitFlash = .12; g.vign = 1; g.shake = Math.max(g.shake, 6); popup(p.x, p.y - 34, '숨이 막힌다 -' + d, '#8fd8ff', true); sfx.hurt(); if (p.hp <= 0) { p.hp = 0; gameOver(); return; } } } else g.o2T = 0;
+    if (g.o2 <= 0 && !g.god) { g.o2T += dt; if (g.o2T >= Z.every) { g.o2T = 0; g.killer = null; const d = Math.max(1, Math.round(p.maxHp * Z.hurt)); p.hp -= d; p.hitFlash = .12; g.vign = 1; g.shake = Math.max(g.shake, 6); popup(p.x, p.y - 34, '-' + d, '#8fd8ff', true); sfx.hurt(); if (p.hp <= 0) { p.hp = 0; gameOver(); return; } } } else g.o2T = 0;
     if (Math.random() < dt * 5) g.fx.push({ type: 'dot', x: p.x + (Math.random() - .5) * 14, y: p.y - 22, vx: (Math.random() - .5) * 14, vy: -50 - Math.random() * 40, t: 0, life: 1, r: 1.5 + Math.random() * 2, col: 'rgba(200,245,255,.7)', g: 0 });
   } else if (g.zone === 'spike') {
     // 벽 가시: 양쪽 벽에 몸이 닿으면 찔린다
@@ -86,12 +88,12 @@ function drawZoneObjs() {
   const g = game, s = view.s; if (!g.zone || g.room) return;
   if (g.zone === 'dark') for (const t of g.torches) {
     const x = wx(t.x), y = wy(t.y); if (y < -80 || y > view.H + 80) continue;
-    const im = IMG.z_torch, h = 40 * s; if (ok(im)) { const w = h * im.naturalWidth / im.naturalHeight; ctx.drawImage(im, x - w / 2, y - h, w, h); }
+    const im = IMG.z_torch, h = 40 * s, lk = LAMP.on ? LAMP.grow[t.lv || 0] : 1; if (ok(im)) { const w = h * im.naturalWidth / im.naturalHeight; ctx.drawImage(im, x - w / 2, y - h, w, h); }
     const by = y - h * .78;
     if (t.lit) {   // 타오르는 불(몸통 2겹 + 속불)
       const fl = Math.min(1, t.t * 4), q = g.t * 9 + t.x;
       const gl = ctx.createRadialGradient(x, by - 10 * s, 2 * s, x, by - 10 * s, 46 * s); gl.addColorStop(0, 'rgba(255,190,90,.55)'); gl.addColorStop(1, 'rgba(255,190,90,0)'); ctx.fillStyle = gl; ctx.fillRect(x - 46 * s, by - 56 * s, 92 * s, 92 * s);
-      if (inrOk()) { inr('coal', x - 12 * s, by - 6 * s, 24 * s, 8 * s); const pop = 1 + .22 * Math.max(0, 1 - Math.abs(t.t - .16) / .16); inrFlame(x, by + 5 * s, 27 * s * (.55 + .45 * fl) * pop, g.t + t.x, .82); } else {   // v91 그린 불꽃 6장
+      if (inrOk()) { inr('coal', x - 12 * s, by - 6 * s, 24 * s, 8 * s); const pop = 1 + .22 * Math.max(0, 1 - Math.abs(t.t - .16) / .16); inrFlame(x, by + 5 * s, 27 * s * lk * (.55 + .45 * fl) * pop, g.t + t.x, .82); } else {   // v91 그린 불꽃 6장
       flameTongue(x, by, (26 + Math.sin(q) * 4) * s * fl, 9 * s, Math.sin(q * .7) * 2 * s, .04, '#ff6a1a', '#ffb02e', 'rgba(255,220,120,0)');
       flameTongue(x - 3 * s, by, (17 + Math.sin(q * 1.3) * 3) * s * fl, 6 * s, Math.sin(q * .9) * 2 * s, -.06, '#ffd24a', '#fff2b0', 'rgba(255,255,255,0)'); }
     } else {   // 꺼진 횃불: 어둠 속에서도 보이게 불씨가 깜박인다
@@ -101,6 +103,7 @@ function drawZoneObjs() {
       else for (const c of t.gate) { ctx.fillStyle = `rgba(255,190,90,${.28 + .16 * Math.sin(g.t * 3 + c)})`; ctx.fillRect(wx(c * TILE) + 3 * s, y + 3 * s, (TILE - 6) * s, 5 * s); }
     }
   }
+  if (g.zone === 'dark') drawLamps();
   if (g.zone === 'spike') {   // 양쪽 벽의 가시 띠(화면에 보이는 만큼)
     const sp = bimg('o_spike'), top = Math.floor(g.cam / 14) * 14, n = Math.ceil(view.worldH / 14) + 2;
     if (inrOk()) {   // v91 벽 가시 = 그린 가시(끝이 밝은 분홍 — 바닥 가시 그림을 눕히면 어두워서 묻혔음)
@@ -117,11 +120,12 @@ function drawZoneObjs() {
   }
 }
 /* 화면 전체 효과: 어둠(구멍 뚫린 막) · 물빛. 오프스크린 캔버스를 쓰지 않는다(아이폰) */
+function drawWaterTint(k, pad = 0) { const W = view.W, H = view.H, wg = ctx.createLinearGradient(0, 0, 0, H); wg.addColorStop(0, `rgba(40,160,220,${.26 * k})`); wg.addColorStop(1, `rgba(8,50,135,${.46 * k})`); ctx.fillStyle = wg; ctx.fillRect(-pad, -pad, W + pad * 2, H + pad * 2); }
 function drawZoneScreen() {
   const g = game, s = view.s, W = view.W, H = view.H, p = g.p; if (!g.zone || g.room || !p) return;
   if (g.zone === 'water') {
     // v62(오너: 수중인지 티가 안 난다) 물빛을 진하게 + 위에서 내려오는 빛줄기 · 떠다니는 부유물 · 올라가는 거품 · 가장자리 푸른 그늘. 모두 그때그때 계산(배열 · 오프스크린 캔버스 없음)
-    const wg = ctx.createLinearGradient(0, 0, 0, H); wg.addColorStop(0, 'rgba(40,160,220,.26)'); wg.addColorStop(1, 'rgba(8,50,135,.46)'); ctx.fillStyle = wg; ctx.fillRect(0, 0, W, H);
+    drawWaterTint(.3);   // v105 물빛의 대부분은 괴물 · 주인공 뒤에(render.js), 앞에는 30%만 → 물속에서도 몸이 또렷하다
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     for (let i = 0; i < 4; i++) {   // 빛줄기: 위에서 비스듬히, 천천히 흔들린다
       const cx = W * (.12 + i * .27) + Math.sin(g.t * .35 + i * 1.7) * 26 * s, w0 = (18 + (i % 2) * 14) * s, w1 = w0 * 3.2, sk = 70 * s, a = .07 + .035 * Math.sin(g.t * .8 + i * 2.1);
@@ -130,9 +134,9 @@ function drawZoneScreen() {
     }
     ctx.restore();
     ctx.fillStyle = 'rgba(205,240,255,.32)';   // 부유물: 화면보다 느리게 흘러(시차) 깊이가 느껴진다
-    for (let i = 0; i < 34; i++) { const k = i * 7.31, x = ((i * 97.7 + Math.sin(g.t * .4 + k) * 14) * s) % W, y = (((i * 131.3) - g.cam * .45 - g.t * (6 + i % 5)) * s % H + H) % H; ctx.fillRect(x, y, (1 + i % 2) * s, (1 + i % 2) * s); }
+    for (let i = 0; i < 34; i++) { const k = i * 7.31, x = ((i * 97.7 + Math.sin(g.t * .4 + k) * 14) * s) % W, y = (((i * 131.3) - g.cam * .45 - g.t * (6 + i % 5)) * s % H + H) % H; if (bitOk()) drawBit(3, x, y, (4 + i % 3 * 2) * s, .34 + .22 * Math.sin(g.t * 1.7 + k)); else ctx.fillRect(x, y, (1 + i % 2) * s, (1 + i % 2) * s); }
     ctx.strokeStyle = 'rgba(215,248,255,.55)'; ctx.lineWidth = 1.1 * s;   // 올라가는 거품(양쪽 벽 가까이 세 줄기씩)
-    for (let i = 0; i < 18; i++) { const col = i % 6, side = col < 3 ? 0 : 1, bx = side ? W - (26 + (col - 3) * 22) * s : (26 + col * 22) * s, sp = 34 + (i * 13) % 30, y = H - ((g.t * sp + i * 157) * s % (H + 60 * s)), r = (1.6 + (i % 3) * .9) * s; ctx.beginPath(); ctx.arc(bx + Math.sin(g.t * 2.2 + i) * 5 * s, y, r, 0, 7); ctx.stroke(); }
+    for (let i = 0; i < 18; i++) { const col = i % 6, side = col < 3 ? 0 : 1, bx = side ? W - (26 + (col - 3) * 22) * s : (26 + col * 22) * s, sp = 34 + (i * 13) % 30, y = H - ((g.t * sp + i * 157) * s % (H + 60 * s)), r = (1.6 + (i % 3) * .9) * s; if (bitOk()) { drawBit(i % 7 === 3 ? 2 : i % 2, bx + Math.sin(g.t * 2.2 + i) * 5 * s, y, r * (i % 7 === 3 ? 6.5 : 4.2), .8); continue; } ctx.beginPath(); ctx.arc(bx + Math.sin(g.t * 2.2 + i) * 5 * s, y, r, 0, 7); ctx.stroke(); }
     const eg = ctx.createRadialGradient(W / 2, H * .5, H * .32, W / 2, H * .5, H * .78); eg.addColorStop(0, 'rgba(6,30,90,0)'); eg.addColorStop(1, 'rgba(6,30,90,.34)'); ctx.fillStyle = eg; ctx.fillRect(0, 0, W, H);
     ctx.strokeStyle = 'rgba(190,240,255,.14)'; ctx.lineWidth = 2 * s;   // 흔들리는 물결 빛
     for (let i = 0; i < 4; i++) { const yy = ((g.t * 14 + i * 230) % (H + 120)) - 60; ctx.beginPath(); for (let x = 0; x <= W; x += 24 * s) { const y2 = yy + Math.sin(x * .012 + g.t * 1.3 + i) * 10 * s; x ? ctx.lineTo(x, y2) : ctx.moveTo(x, y2); } ctx.stroke(); }
@@ -141,21 +145,17 @@ function drawZoneScreen() {
   if (g.zone === 'dark') {
     const holes = [[wx(p.x), wy(p.y - 6), zoneSight() * s]];
     for (const t of g.torches) if (t.lit) { const y = wy(t.y - 30); if (y > -300 * s && y < H + 300 * s) holes.push([wx(t.x), y, ZONE.dark.torch * s * Math.min(1, .3 + t.t * 2)]); }
-    // 어둠 = 가로 띠로 나눠 '구멍들의 합집합'을 뺀 곳만 칠한다(구멍이 겹쳐도 겹친 곳이 다시 어두워지지 않는다). 반지름을 줄여 가며 3번 겹쳐 가장자리를 부드럽게
-    const band = Math.max(3, Math.round(2.2 * s));
-    for (const [k, a] of [[.7, .38], [.86, .5], [1, .8]]) {
-      ctx.fillStyle = `rgba(4,3,10,${a})`;
-      for (let y0 = 0; y0 < H; y0 += band) {
-        const yc = y0 + band / 2, iv = [];
-        for (const [x, y, r0] of holes) { const r = r0 * k, dy = yc - y; if (Math.abs(dy) < r) { const hw = Math.sqrt(r * r - dy * dy); iv.push([x - hw, x + hw]); } }
-        if (!iv.length) { ctx.fillRect(0, y0, W, band); continue; }
-        iv.sort((p1, p2) => p1[0] - p2[0]); let cur = 0;
-        for (const [l, r] of iv) { if (l > cur) ctx.fillRect(cur, y0, l - cur, band); if (r > cur) cur = r; }
-        if (cur < W) ctx.fillRect(cur, y0, W - cur, band);
-      }
+    const HL = lampHoles(holes);   // v118 등잔 · 불씨 빛
+    // v105 어둠 = '구멍 밖'만 겹쳐 자르고(clip evenodd를 구멍마다) 칠하기를 반지름을 늘려 가며 열 번 → 가장자리가 부드러운 원(예전 가로 띠 방식은 계단처럼 깨지고 세 겹 띠가 보였다). 빛 밖도 20%는 남겨 아래에서 올 것이 어렴풋이 보인다(예전 6%)
+    if (LAMP.on) drawDark(HL); else {
+    const nq = fxLow() ? 4 : 10, aq = 1 - Math.pow(.2, 1 / nq); for (let q = 0; q < nq; q++) { const k = .56 + (q + 1) / nq * .44;
+      ctx.save(); for (const [x, y, r0] of HL) { ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.moveTo(x + r0 * k, y); ctx.arc(x, y, r0 * k, 0, 7); ctx.clip('evenodd'); }
+      ctx.fillStyle = `rgba(4,3,10,${aq})`; ctx.fillRect(0, 0, W, H); ctx.restore();
+    }
     }
     // 꺼진 횃불의 불씨는 어둠 위에도 보인다
-    for (const t of g.torches) if (!t.lit) { const x = wx(t.x), y = wy(t.y - 30); if (y < -20 || y > H + 20) continue; const a = .5 + .4 * Math.sin(g.t * 5 + t.x); if (inrOk()) { inrCoal(x, y - 1 * s, .5 + .5 * Math.sin(g.t * 5 + t.x)); continue; } ctx.fillStyle = `rgba(255,150,60,${a})`; ctx.beginPath(); ctx.arc(x, y, 3 * s, 0, 7); ctx.fill(); ctx.fillStyle = `rgba(255,170,80,${a * .25})`; ctx.beginPath(); ctx.arc(x, y, 12 * s, 0, 7); ctx.fill(); }
+    for (const t of g.torches) if (!t.lit) { const x = wx(t.x), y = wy(t.y - 30); if (y < -20 || y > H + 20) continue; const a = .5 + .4 * Math.sin(g.t * 5 + t.x); if (inrOk()) { const q = lampFlare(t); inrCoal(x, y - 1 * s, .5 + .5 * Math.sin(g.t * 5 + t.x)); if (q > 0) { ctx.globalAlpha = .95; inrFlame(x, y + 3 * s, 25 * s * q, g.t * 1.6, .9); ctx.globalAlpha = 1; } continue; } ctx.fillStyle = `rgba(255,150,60,${a})`; ctx.beginPath(); ctx.arc(x, y, 3 * s, 0, 7); ctx.fill(); ctx.fillStyle = `rgba(255,170,80,${a * .25})`; ctx.beginPath(); ctx.arc(x, y, 12 * s, 0, 7); ctx.fill(); }
+    drawLampTop();
   }
 }
 /* HUD: 구역 이름 표시 + 수중이면 산소 막대(경험치 막대 아래) */
@@ -169,8 +169,11 @@ function drawBreathGauge() {
 }
 /* 판 시작 알림: 구역 이름과 규칙 한 줄(2.6초) */
 function drawZoneBanner() {
-  const g = game, s = view.s, W = view.W, H = view.H; if (!g.zone || g.room || g.zoneT === undefined || g.zoneT > 2.6 || g.state === 'card') return;
-  const Z = ZONE_INFO[g.zone], a = clamp(g.zoneT / .25, 0, 1) * clamp((2.6 - g.zoneT) / .4, 0, 1), y = H * .355;   // 판 알림 띠 바로 아래
+  const g = game, s = view.s, W = view.W, H = view.H; if (!g.zone || g.room || g.zoneT === undefined || g.zoneT > (CUE_OLD ? 2.6 : 3.8) || g.state === 'card') return;
+  // v111 판 이름 띠와 두 장이 겹쳐 주인공 · 적을 2초쯤 가리던 것 → 한 챕터에서 처음 한 번만, 판 띠가 걷힌 뒤(1.35초) 주인공 아래(60%)에
+  if (!CUE_OLD && !g.fall) { const p = g.p; if (p.zoneSeen !== g.zone) { p.zoneSeen = g.zone; p.zoneW = g.wave; } if (p.zoneW !== g.wave || g.zoneT < 1.35) return; }
+  const zt = CUE_OLD || g.fall ? g.zoneT : g.zoneT - 1.35; if (zt > 2.6) return;
+  const Z = ZONE_INFO[g.zone], a = clamp(zt / .25, 0, 1) * clamp((2.6 - zt) / .4, 0, 1), y = H * (CUE_OLD || g.fall ? .355 : .6);   // 판 알림 띠 바로 아래
   ctx.globalAlpha = a; if (inrOk()) inrPlate('plate', W / 2, y, Math.min(W - 40 * s, 400 * s), 58 * s); else { ctx.fillStyle = 'rgba(8,6,16,.78)'; ctx.fillRect(0, y - 30 * s, W, 60 * s); ctx.fillStyle = Z.col; ctx.fillRect(0, y - 30 * s, W, 2 * s); ctx.fillRect(0, y + 28 * s, W, 2 * s); }
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `${22 * s}px ${FONT}`; inkText(Z.title, W / 2, y - (inrOk() ? 6 : 8) * s, INK.zone[g.zone] || INK.body, Z.col, 3.6); ctx.font = `${13 * s}px ${FONT}`; inkText(Z.rule, W / 2, y + (inrOk() ? 16 : 15) * s, INK.body, '#fff', 2.8);
   ctx.globalAlpha = 1;
@@ -227,7 +230,7 @@ function drawHardWarn() {
     ctx.restore();
   }
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const k = 1 + .05 * blink;
-  ctx.font = `${Math.round(34 * s * k)}px ${FONT}`; textOut('어려움', W / 2, cy - 8 * s, blink > .5 ? '#ff3b4a' : '#ffd24a', 4.2);
-  ctx.font = `${12.5 * s}px ${FONT}`; textOut('분노한 괴물 · 가시 함정 턱 · 하트 절반', W / 2, cy + 20 * s, '#fff', 2.8);
+  if (!CUE_OLD && warnSkulls(cy, k, t)) ; else { ctx.font = `${Math.round(34 * s * k)}px ${FONT}`; textOut('어려움', W / 2, cy - 8 * s, blink > .5 ? '#ff3b4a' : '#ffd24a', 4.2);
+  ctx.font = `${12.5 * s}px ${FONT}`; textOut('분노한 괴물 · 가시 함정 턱 · 하트 절반', W / 2, cy + 20 * s, '#fff', 2.8); }
   ctx.globalAlpha = 1;
 }

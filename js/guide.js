@@ -11,7 +11,7 @@ const Guide = (() => {
   const $id = id => document.getElementById(id), stage = $id('stage');
   const root = document.createElement('div'); root.id = 'guide';
   root.innerHTML = `<i class="g-hole"></i><i class="g-b g-bt"></i><i class="g-b g-bb"></i><i class="g-b g-bl"></i><i class="g-b g-br"></i><i class="g-catch"></i>
-    <i class="g-ring"></i><i class="g-hand"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M24 6c3.3 0 6 2.7 6 6v15.5l2.2-.4c2.3-.4 4.5.6 5.7 2.4 2-.9 4.5-.4 6 1.300 1 .2 2.900 1.100 4.100 2.600C50.400 35.900 52 38.800 52 42v4c0 8.800-7.200 16-16 16h-4c-5.300 0-10.200-2.600-13.200-7L9.700 41.600c-1.700-2.500-1.100-5.900 1.300-7.700 2.300-1.700 5.500-1.400 7.400.7l-.4.500V12c0-3.300 2.700-6 6-6z" fill="#fff" stroke="#1a1838" stroke-width="3" stroke-linejoin="round"/></svg></i>
+    <i class="g-ring"></i><i class="g-hand"><b></b></i>
     <div class="g-box"><img class="g-face" src="assets/god/hermes/big_bare.webp" alt=""><div class="g-tx"><b class="g-name oL">헤르메스</b><p class="g-p"></p><small class="g-more">화면을 누르면 계속</small></div></div>
     <div class="g-chip"><i></i><span class="oL"></span></div><button class="g-skip" type="button">건너뛰기</button>
     <i class="g-tring"></i><div class="g-tip"><p></p></div>`;
@@ -38,9 +38,9 @@ const Guide = (() => {
     set(B.t, 0, 0, W, r.y); set(B.b, 0, r.y + r.h, W, H - r.y - r.h); set(B.l, 0, r.y, r.x, r.h); set(B.r, r.x + r.w, r.y, W - r.x - r.w, r.h);
     /* v86(2026-12-21 오너 '손가락이 실제 누를 곳과 어긋난다'): 예전에는 밝힌 곳 아래 끝(여백 포함)을 가리켜 손가락 끝이 단추 밖(시작 단추 1px 아래 · 탭 위 끝 · 강화 단추 아래)에 있었다.
        이제 손가락 끝(그림 속 검지 끝 = 가로 37.5% · 세로 9.4%)이 단추 가운데(조금 아래)에 닿고, 손은 아래로 늘어진다. 아래에 손 둘 자리가 없으면 위에서 거꾸로(끝 = 26.5% · 90.6%) */
-    const hs = 11 * u, tx = r0 ? r0.x + r0.w / 2 : 0, ty = r0 ? r0.y + r0.h / 2 + Math.min(r0.h * .12, 1.5 * u) : 0, below = ty + hs * .92 < H - 1 * u;
+    const hs = 24 * u, ox = r0 ? Math.min(r0.w * (cur.round ? .1 : .22), 8 * u) : 0, below = r0 ? r0.y + r0.h * .72 + hs * .8 < H - 1 * u : true, right = r0 ? r0.x + r0.w / 2 + ox + hs * .9 < W : true, tx = r0 ? r0.x + r0.w / 2 + (right ? ox : -ox) : 0, ty = r0 ? r0.y + r0.h * (cur.round ? .6 : below ? .72 : .28) : 0;   /* v103 채점 '손이 아이콘과 글자를 가린다' → 손가락 끝을 단추 안 오른쪽 아래 모서리 쪽에(오른쪽에 자리가 없으면 좌우로 뒤집음) */   // v103 그린 손(assets/ui/tut/hand.webp): 손가락 끝 = 가로 10.7% · 세로 8.5%. 아래에 자리가 없으면 위아래로 뒤집어 위에서 가리킨다
     hand.style.display = r0 && cur.hand !== false ? '' : 'none'; hand.style.width = hand.style.height = hs + 'px';
-    hand.style.left = (tx - hs * (below ? .375 : .265)) + 'px'; hand.style.top = (ty - hs * (below ? .094 : .906)) + 'px'; hand.classList.toggle('flip', !below);
+    hand.style.left = (tx - hs * (right ? .107 : .893)) + 'px'; hand.style.top = (ty - hs * (below ? .085 : .915)) + 'px'; hand.classList.toggle('flip', !below); hand.classList.toggle('mir', !right);
     // 말풍선: 밝은 곳이 화면 아래쪽이면 위에, 아니면 아래에
     box.style.display = cur.text ? '' : 'none';
     if (cur.text) {
@@ -94,9 +94,10 @@ const Guide = (() => {
       const t0 = performance.now(), limit = st.limit || 4000;
       const poll = () => {
         if (seq !== S) return;
+        if (st.skipIf && st.skipIf()) { next(); return; }
         const ready = (!st.wait || st.wait()) && (!st.sel || rectOf(st));
         if (ready) {
-          if (st.sel) { const el = document.querySelector(st.sel); if (el && el.scrollIntoView && st.scroll !== false) try { el.scrollIntoView({ block: 'center' }); } catch (e) {} }
+          if (st.sel) { const el = document.querySelector(st.sel); if (el && el.scrollIntoView && st.scroll !== false) try { el.scrollIntoView({ block: 'center' }); for (let q = el.parentElement; q && q !== document.body; q = q.parentElement) if (q.scrollTop && getComputedStyle(q).overflowY !== 'auto' && getComputedStyle(q).overflowY !== 'scroll') q.scrollTop = q.scrollLeft = 0; } catch (e) {} }   // v102 넘침을 숨긴 판(#stage · 상자 화면)까지 밀려 올라가 단추가 엇나가고, 첫 상자가 안 닫힌 채 안내가 끝나던 것
           setTimeout(() => { if (seq !== S) return; if (st.call) { st.call(next); return; } open(Object.assign({}, st, { onDone: () => { if (st.after) st.after(); setTimeout(next, st.gap || 260); } }), st.mode || 'force'); watch(S, st); }, st.sel ? 120 : 0);
         } else if (performance.now() - t0 > limit) next();   // 대상이 끝내 없으면 건너뛴다
         else setTimeout(poll, 100);

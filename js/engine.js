@@ -178,7 +178,7 @@ const FONT = '"Jua","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-
 const sfx = {
   ctx: null, master: null, muted: false, last: {}, bgmVol: .34, sfxVol: .5,
   init() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    if (this.ctx) { if (this.ctx.state !== 'running') this.ctx.resume(); return; }
     try {
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
       this.ctx = new AC(); this.master = this.ctx.createGain(); this.master.gain.value = this.sfxVol;   /* v68 효과음 음량 = master(기본 .5 = 예전과 같음) */ const lim = this.ctx.createDynamicsCompressor(); lim.threshold.value = -9; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = .003; lim.release.value = .12; const soft = this.ctx.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.value = 7000; soft.Q.value = .5; this.master.connect(soft); soft.connect(lim); lim.connect(this.ctx.destination); this.loadPack();
@@ -299,6 +299,7 @@ const sfx = {
   hurt() { this.tone('sawtooth', 300, 60, .24, .34); this.noise(.16, .3, 1200); },
   reward() { [0, .07, .14].forEach((d, i) => this.tone('square', 620 * (1 + i * .25), 660 * (1 + i * .25), .09, .14, d)); },
   over() { this.tone('sawtooth', 300, 40, .7, .3); },
+  charge() {}, warn() {}, tired() {}, wake() {}, dash() {},   // v110 아래 SFX_FILE의 녹음 소리로만(파일이 없으면 조용히)
   card() { this.tone('square', 660, 990, .1, .16); },
 };
 
@@ -324,7 +325,8 @@ Object.assign(sfx, {
   play(k, vol = 1, rate = 1, delay = 0) {
     const b = this.buf[k]; if (!b) return false;
     if (!this.ctx || this.muted || !this.sfxVol) return true;
-    if (this.voices >= 10) return true;
+    if (this.voices >= (SFX_MAIN.has(k) ? 14 : 10)) return true;
+    if (this.ctx.state !== 'running' && (document.hidden || this.voices >= 2)) return true;   // v110 소리 장치가 멈춘 동안 쌓였다가 돌아올 때 한꺼번에 터지던 것
     const c = this.ctx, s = c.createBufferSource(), g = c.createGain(), t = c.currentTime + delay;
     s.buffer = b; s.playbackRate.value = rate * (.97 + Math.random() * .06); g.gain.value = vol;
     s.connect(g); g.connect(this.master); s.start(t); this.voices++; s.onended = () => { this.voices--; };
@@ -332,23 +334,29 @@ Object.assign(sfx, {
   },
 });
 // 이름: [파일, 크기, 재생 속도(인자 → 값), 같은 소리 최소 간격 ms]. 콤보 · 연쇄로 아주 조금씩만 높아진다(최대 +12% — '튀고 오락실 같다' 피드백).
+/* v110 아이폰: 전화 · 알림 뒤 소리 장치가 'interrupted'로 멈추면 아무 곳이나 처음 누를 때 되살린다(예전엔 몇몇 단추만) */
+addEventListener('pointerdown', () => { const c = sfx.ctx; if (c && c.state !== 'running' && c.state !== 'closed') { const r = c.resume(); if (r && r.catch) r.catch(() => {}); } }, true);
 /* v57: 창이 떠 있는지 0.2초마다 보고 배경음을 낮춘다/되돌린다(창을 여닫는 길이 여러 갈래라 한곳에서 본다) */
 setInterval(() => { try { sfx.duck(!!document.querySelector('#mCard.on, #mResult.on, #mPause.on')); } catch (e) {} }, 200);
 const SFX_FILE = {
   shot: ['shot_letter', .8],
   boom: ['boom', .9, null, 50], pop: ['pop', .45, r => .94 + Math.min(Math.max((90 - (r || 60)) / 60, -.5), .5) * .12, 80],   // v38.1 pop = 탄 · 밟기 충격파가 터지는 소리(작게, 반지름이 클수록 조금 낮게)
-  bigBoom: ['bigBoom', 1], bossHit: ['bossHit', .8, null, 60], roar: ['roar', 1], rumble: ['rumble', .9],
+  bigBoom: ['bigBoom', 1], bossHit: ['bossHit', .8, null, 60], roar: ['roar', .8, null, 200], rumble: ['rumble', .7, null, 250],
   spit: ['spit', .7, null, 70], zap: ['zap', .7, null, 50], door: ['door', .8],
   buy: ['buy', .8], tap: ['tap', .7, null, 40], equip: ['equip', .8], upgrade: ['upgrade', .8], start: ['start', .9],
-  cardOpen: ['cardOpen', .8], cardTick: ['cardTick', .5, null, 70], cardLock: ['cardLock', .8, t => 1 + (t || 0) * .05], cardOpen2: ['cardOpen', .45, () => .9],
-  drum: ['drum', .9, i => 1 + Math.min(i || 0, 8) * .015], cardUp: ['cardUp', .8, s => 1 + (s || 0) * .04],
+  cardOpen: ['cardOpen', .8], cardTick: ['cardTick', .5, null, 70], cardLock: ['cardLock', .8, t => 1 + (t || 0) * .05, 45], cardOpen2: ['cardOpen', .45, () => .9, 45],
+  drum: ['drum', .9, i => 1 + Math.min(i || 0, 8) * .015], cardUp: ['cardUp', .8, s => 1 + (s || 0) * .04, 45],
   flap: ['flap', .6], paper: ['shot_letter', .35, null, 40], jump: ['jump', .7, n => 1 + Math.min(n || 0, 3) * .05],
   empty: ['empty', .6, null, 200], fizzle: ['fizzle', .6, null, 180], land: ['land', .6, null, 90],
   stomp: ['stomp', 1, c => 1 + Math.min(c || 0, 24) * .005], kill: ['kill', .9, c => 1 + Math.min(c || 0, 24) * .005, 45],
   hit: ['hit', .7, null, 60], ping: ['ping', .5, null, 90], brk: ['brk', .7, null, 70],
+  light: ['pop', .34, j => .86 + Math.min(j || 0, 5) * .04, 60],   // v118 등잔에 불이 붙음(이미 있는 소리를 낮고 작게, 하나씩 오름)
   highBeat1: ['drum', 1, () => .9], highBeat2: ['powerUp', 1], highUp: ['upgrade', .5, () => 1.08], highFlick: ['fizzle', .3, null, 120], highOff: ['powerOff', .8],
-  gem: ['gem', .5, n => 1 + Math.min(n || 0, 100) * .0012, 45], hurt: ['hurt', .9], reward: ['reward', .8], over: ['over', .9], card: ['card', .7],
+  gem: ['gem', .5, n => 1 + Math.min(n || 0, 100) * .0012, 45], hurt: ['hurt', .9], reward: ['reward', .8, null, 160], over: ['over', .9], card: ['card', .7],
+  // v110 소리가 비어 있던 순간(이미 있는 녹음 소리를 작게): 괴물 기 모음 · 보스 예고 · 보스 숨 고르기 시작 / 끝 · 박쥐 · 그림자의 휙
+  charge: ['fizzle', .4, () => .85, 320], warn: ['rumble', .38, () => 1.15, 300], tired: ['powerOff', .6, () => .95, 200], wake: ['flap', .75, () => .85, 200], dash: ['flap', .55, () => .8, 130],
 };
+const SFX_MAIN = new Set(['roar', 'stomp', 'hurt', 'over', 'reward', 'bigBoom', 'bossHit', 'powerUp']);   // v110 소리가 10개 겹쳐 꽉 차도 이것들은 14개까지 낸다(예전엔 보스 포효도 잘렸다)
 for (const [name, [file, vol, rf, gap]] of Object.entries(SFX_FILE)) {
   const old = sfx[name];
   sfx[name] = function (...a) {

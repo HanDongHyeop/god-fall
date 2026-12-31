@@ -9,6 +9,7 @@ const REST_TITLE = { wheel: '행운의 룰렛', nymph: '님프의 샘', gold: '�
 /* buildWave에서 부른다. 바닥(F)에 휴식 물건을 놓는다 */
 function setupRest(kind, F) {
   const g = game, y = F * TILE;
+  for (const im of [IMG.fx2_wheel, IMG.fx2_rprops, ...REST.wheel.concat(REST.nymph).map(S => IMG[S.icon])]) if (im && imageLoads.get(im)) imageLoads.get(im).start();   // v101 늦게 받는 그림을 이 판에 들어서며 먼저 받는다(느린 폰에서 칸이 비지 않게)
   g.rest = { kind, x: WORLD_W / 2, y, t: 0, done: kind === 'gold', ang: 0, spin: null, pick: -1, showT: 0 };
   if (kind === 'nymph') g.rest.springs = REST.nymph.map((n, i) => ({ ...n, x: WORLD_W / 2 + (i ? 82 : -82), y, used: false }));
   if (kind === 'gold') g.portal = { x: WORLD_W / 2, y: y - 34, r: 34 };
@@ -29,17 +30,20 @@ function useRest(target) {
     let to = target_; while (to < r.ang + Math.PI * 2 * 5) to += Math.PI * 2;
     r.spin = { from: r.ang, to, t: 0, dur: 2.8, pick: i, lastSeg: -1 }; sfx.cardOpen(); vibrate(20);
   } else if (r.kind === 'nymph') {
-    target.used = true; r.done = true; r.pick = r.springs.indexOf(target);
-    target.apply(g.p); restReward(target.name, target.col, target.x);
+    target.used = true; r.goneT = r.t; r.done = true; r.pick = r.springs.indexOf(target);
+    const late = target.id === 'heal' && !CUE_OLD; if (!late) target.apply(g.p); restReward(target.name, target.col, target.x, target.icon, late && target.apply);
     for (const s of r.springs) if (s !== target) s.gone = true;
   }
 }
-function restReward(name, col, x) {
+function restReward(name, col, x, icon, fn) {   // v103 fn = 회복: 그림이 몸에 닿는 순간 체력이 차고, 하트 넷이 체력 막대로 날아가 닿을 때 막대가 오른다
   const g = game, p = g.p;
-  popup(x, g.rest.y - 120, name + '!', '#ffe27a', true); sfx.reward(); vibrate(40);
+  if (!cueText(x, g.rest.y - 120, name + '!', '#ffe27a', true) && icon) iconCue(icon, x, g.rest.y - 120, { h: 54 });
+  /* v103 순서: 받은 것의 그림이 먼저 솟아 몸으로 들어가고, 닿는 순간 빛기둥 · 고리 · 소리(예전엔 빛기둥이 먼저 터지고 그림은 나중에 들어와 무엇을 받았는지 묻혔다) */
+  const land = () => { sfx.reward(); vibrate(40); if (fn) { const h0 = p.hp; fn(p); if (p.hp > h0) { const n = p.hp - h0; healCue(p.x, p.y - 20, 4); g.hpFrom = h0; g.hudHp = p.hp; g.hpFlash = 1; popup(p.x, p.y - 44, '+' + n, '#7dffa8', true, null, 44); } }
   g.fx.push({ type: 'pillar', x: p.x, y: p.y, w: 40, col, t: 0, life: .6 });
   g.fx.push({ type: 'ring', x: p.x, y: p.y - 10, r: 90, col: '#fff', t: 0, life: .45 });
-  chunks(p.x, p.y - 10, 18, [col, '#ffffff', '#ffe27a'], 320, 3.4); g.whiteout = Math.max(g.whiteout, .2);
+  chunks(p.x, p.y - 10, 18, [col, '#ffffff', '#ffe27a'], 320, 3.4); g.whiteout = Math.max(g.whiteout, .2); };
+  if (CUE_OLD || !icon) land(); else { sfx.gem ? sfx.gem(2) : sfx.tap(); later(CUE.icon - .03, land); }
   // 끝나면 바닥 가운데에 포탈이 열린다
   // 주인공이 서 있는 자리를 피해 열어, 보상을 본 뒤 걸어 들어가게 한다
   later(1.1, () => { if (g.rest) { const px = g.p.x, x = Math.abs(px - WORLD_W / 2) < 70 ? WORLD_W / 2 + (px < WORLD_W / 2 ? 100 : -100) : WORLD_W / 2; g.portal = { x, y: g.rest.y - 34, r: 34, k: 0 }; sfx.door(); } });
@@ -55,7 +59,7 @@ function restTick(dt) {
     // 칸 경계를 지날 때마다 딸깍
     const seg = Math.floor(((r.ang % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) / (Math.PI * 2 / REST.wheel.length));
     if (seg !== sp.lastSeg) { sp.lastSeg = seg; sfx.cardTick(); r.tick = 1; }
-    if (k >= 1) { const S = REST.wheel[sp.pick]; r.spin = null; r.done = true; r.pick = sp.pick; r.ang = sp.to; r.wob = .3;   /* v89 멈춘 뒤 까딱 */ S.apply && S.apply(g.p); r.showT = 2.2; g.shake = Math.max(g.shake, 6); if (S.id === 'card') { later(.7, () => openCards(true, { title: '행운의 룰렛', sub: '신의 선물을 고르세요', after: () => { g.state = 'play'; } })); later(.75, () => restReward(S.name, S.col, r.x)); } else restReward(S.name, S.col, r.x); }
+    if (k >= 1) { const S = REST.wheel[sp.pick]; r.spin = null; r.done = true; r.pick = sp.pick; r.ang = sp.to; r.wob = .3;   /* v89 멈춘 뒤 까딱 */ const late = S.id === 'heal' && !CUE_OLD; if (!late) S.apply && S.apply(g.p); r.showT = 2.2; g.shake = Math.max(g.shake, 6); if (S.id === 'card') { later(.7, () => openCards(true, { title: '행운의 룰렛', sub: '신의 선물을 고르세요', after: () => { g.state = 'play'; } })); later(.75, () => restReward(S.name, S.col, r.x, S.icon)); } else restReward(S.name, S.col, r.x, S.icon, late && S.apply); }
   }
   r.wob = Math.max(0, (r.wob || 0) - dt); r.tick = Math.max(0, (r.tick || 0) - dt * 6); r.showT = Math.max(0, r.showT - dt);
 }
@@ -84,13 +88,14 @@ function drawRest() {
       }
       ctx.restore(); ctx.save(); ctx.rotate(r.ang + wa);
       REST.wheel.forEach((S, i) => {
+        const won = r.done && !CUE_OLD && r.pick >= 0; if (won && i === r.pick) return; ctx.globalAlpha = won ? al * .35 : al;
         const im = IMG[S.icon], am = -Math.PI / 2 + (i + .5) * seg, ix = Math.cos(am) * RW * .47, iy = Math.sin(am) * RW * .47, sz = 23 * s;
         if (ok(im)) { const w = im.naturalWidth >= im.naturalHeight ? sz : sz * im.naturalWidth / im.naturalHeight, h = im.naturalWidth >= im.naturalHeight ? sz * im.naturalHeight / im.naturalWidth : sz; ctx.save(); ctx.translate(ix, iy); ctx.rotate(am + Math.PI / 2); ctx.drawImage(im, -w / 2, -h / 2, w, h); ctx.restore(); }
       });
       ctx.restore();
       const tk = (r.tick || 0) * .35; ctx.save(); ctx.translate(0, -RW - 10 * s); ctx.rotate(-tk); restProp(1, 0, 26 * s, 30 * s); ctx.restore();   // 바늘(딸깍할 때 튄다)
       ctx.restore(); ctx.save(); ctx.globalAlpha = 1;
-      if (r.done && r.pick >= 0 && r.showT > 0) { ctx.font = `${16 * s}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; textOut(REST.wheel[r.pick].name, X, cy - RW - 30 * s, '#ffe27a', 3); }
+      if (CUE_OLD && r.done && r.pick >= 0 && r.showT > 0) { ctx.font = `${16 * s}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; textOut(REST.wheel[r.pick].name, X, cy - RW - 30 * s, '#ffe27a', 3); }
       ctx.restore(); return;
     }
     // 받침과 빛(그림을 못 받았을 때만)
@@ -116,11 +121,11 @@ function drawRest() {
   } else if (r.kind === 'nymph') {
     for (const sp of r.springs) {
       if (sp.gone && r.t > (r.goneT || (r.goneT = r.t)) + .5) continue;
-      const x = wx(sp.x), al = sp.gone ? clamp(1 - (r.t - r.goneT) / .5, 0, 1) : 1; ctx.globalAlpha = al;
+      const x = wx(sp.x), al = sp.gone ? clamp(1 - (r.t - r.goneT) / .5, 0, 1) : 1; ctx.globalAlpha = al; const took = sp.used && !CUE_OLD ? clamp(1 - (r.t - r.goneT) / .12, 0, 1) : 1;   // v103 마신 샘: 이름 · 그림은 몸으로 들어가고 샘만 남는다
       if (ok(IMG.fx2_rprops)) {
         const bob = Math.sin(g.t * 2.4 + sp.x) * 3 * s, im = IMG[sp.icon]; restProp(sp.id === 'heal' ? 2 : 3, x, Y, 50 * s);
-        if (ok(im)) { const h = 26 * s, w = h * im.naturalWidth / im.naturalHeight; ctx.drawImage(im, x - w / 2, Y - 84 * s + bob, w, h); }
-        ctx.font = `${11 * s}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; textOut(sp.name, x, Y - 94 * s + bob, '#fff', 2.6); ctx.font = `${9.5 * s}px ${FONT}`; textOut(sp.sub, x, Y - 108 * s + bob, '#ffe9b0', 2.4);
+        if (ok(im)) { const h = 26 * s * took, w = h * im.naturalWidth / im.naturalHeight; ctx.drawImage(im, x - w / 2, Y - 84 * s + bob, w, h); }
+        ctx.globalAlpha = al * took; ctx.font = `${11 * s}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; textOut(sp.name, x, Y - 94 * s + bob, '#fff', 2.6); ctx.font = `${9.5 * s}px ${FONT}`; textOut(sp.sub, x, Y - 108 * s + bob, '#ffe9b0', 2.4);
         ctx.globalAlpha = 1; continue;
       }
       const bob = Math.sin(g.t * 2.4 + sp.x) * 3 * s, gl = ctx.createRadialGradient(x, Y - 46 * s, 4 * s, x, Y - 46 * s, 54 * s); gl.addColorStop(0, sp.glow); gl.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(x, Y - 46 * s, 54 * s, 0, 7); ctx.fill();

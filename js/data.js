@@ -51,7 +51,7 @@ const GEAR = {
   ring_c: { slot: 'ring', name: '아레스의 핏빛 반지', icon: 'ring_c', desc: '전쟁의 신이 끼던 무거운 반지.',
     skills: [[2, '공격력 +5%', 'atkPct', .05], [3, '치명타 피해 +25%', 'critDmg', .25], [4, '보스 피해 +15%', 'bossPct', .15], [5, '적을 처치하면 체력 1 회복', 'leech', 1]] },
   helm_a: { slot: 'helm', name: '찌그러진 청동 투구', icon: 'helm_a', desc: '여러 번 맞았지만 아직 쓸 만하다.',
-    skills: [[2, '최대 체력 +6%', 'hpPct', .06], [3, '맞은 뒤 무적 +20%', 'invPct', .2], [4, '웨이브 시작 시 체력 10% 회복', 'waveHeal', .1], [5, '최대 체력 +12%', 'hpPct', .12]] },
+    skills: [[2, '최대 체력 +6%', 'hpPct', .06], [3, '맞은 뒤 무적 +20%', 'invPct', .2], [4, '판 시작 시 체력 10% 회복', 'waveHeal', .1], [5, '최대 체력 +12%', 'hpPct', .12]] },
   helm_b: { slot: 'helm', name: '올림포스 깃털 투구', icon: 'helm_b', desc: '근위대장이 버리고 간 투구.',
     skills: [[2, '최대 체력 +6%', 'hpPct', .06], [3, '받는 피해 -8%', 'dmgCut', .08], [4, '치명적 피해를 1회 버팀', 'lastStand', 1], [5, '받는 피해 -10%', 'dmgCut', .1]] },
   helm_c: { slot: 'helm', name: '하데스의 투명 투구', icon: 'helm_c', desc: '쓰면 그림자처럼 흐려진다.',
@@ -59,10 +59,10 @@ const GEAR = {
   armor_a: { slot: 'armor', name: '청동 흉갑', icon: 'armor_a', desc: '무겁지만 믿음직하다.',
     skills: [[2, '받는 피해 -5%', 'dmgCut', .05], [3, '최대 체력 +8%', 'hpPct', .08], [4, '맞으면 주변 적에게 반격', 'thorns', 1], [5, '최대 체력 +12%', 'hpPct', .12]] },
   armor_b: { slot: 'armor', name: '신성 대리석 갑옷', icon: 'armor_b', desc: '신전 기둥을 깎아 만들었다.',
-    skills: [[2, '최대 체력 +8%', 'hpPct', .08], [3, '회복 효과 +30%', 'healPct', .3], [4, '받는 피해 -12%', 'dmgCut', .12], [5, '웨이브 시작 시 체력 10% 회복', 'waveHeal', .1]] },
+    skills: [[2, '최대 체력 +8%', 'hpPct', .08], [3, '회복 효과 +30%', 'healPct', .3], [4, '받는 피해 -12%', 'dmgCut', .12], [5, '판 시작 시 체력 10% 회복', 'waveHeal', .1]] },
   armor_c: { slot: 'armor', name: '네메아 사자 가죽', icon: 'armor_c', desc: '화살도 칼도 뚫지 못한 사자의 가죽.',
     skills: [[2, '받는 피해 -6%', 'dmgCut', .06], [3, '최대 체력 +10%', 'hpPct', .1], [4, '맞으면 주변 적에게 반격', 'thorns', 1], [5, '받는 피해 -12%', 'dmgCut', .12]] },
-  boots_a: { slot: 'boots', name: '낡은 가죽 샌들', icon: 'boots_a', desc: '끈이 몇 번 끊어졌던 샌들.',
+  boots_a: { slot: 'boots', name: '낡은 가죽 장화', icon: 'boots_a', desc: '끈이 몇 번 끊어졌던 장화.',
     skills: [[2, '이동 속도 +5%', 'runPct', .05], [3, '최대 체력 +6%', 'hpPct', .06], [4, '점프 높이 +8%', 'jumpPct', .08], [5, '이동 속도 +10%', 'runPct', .1]] },
   boots_b: { slot: 'boots', name: '황금 날개 샌들', icon: 'boots_b', desc: '헤르메스의 여벌 신발이다. 말없이 빌렸다.',
     skills: [[2, '점프 높이 +5%', 'jumpPct', .05], [3, '이동 속도 +8%', 'runPct', .08], [4, '점프할 때 충격파', 'jumpWave', 1], [5, '점프 높이 +10%', 'jumpPct', .1]] },
@@ -108,14 +108,14 @@ const RANK_STAT = { '희귀': 1, '영웅': 1.08, '전설': 1.16 };   // v37 등�
 const GOD_LV = {
   hermes: [['점프 높이 +6%', { jumpPct: .06 }], ['판 보상 골드 +20%', { goldPct: .2 }], ['탄창 +2', { ammo: 2 }]],
   artemis: [['치명타 피해 +30%', { critDmg: .3 }], ['발사 간격 -12%', { firePct: -.12 }], ['화살 관통 +1', { pierce: 1 }]],
-  dionysus: [['회피 확률 +10%', { dodge: .1 }], ['폭발 범위 +16', { splash: 16 }], ['웨이브 시작 시 체력 5% 회복', { waveHeal: .05 }]],
+  dionysus: [['회피 확률 +10%', { dodge: .1 }], ['폭발 범위 +16', { splash: 16 }], ['판 시작 시 체력 5% 회복', { waveHeal: .05 }]],
   hephaestus: [['탄창 +1', { ammo: 1 }], ['공격력 +10%', { atkPct: .1 }], ['폭발 범위 +20', { splash: 20 }]],
   hades: [['체력 +10%', { hpPct: .1 }], ['처치 회복 +1', { leech: 1 }], ['판마다 한 번, 쓰러질 때 체력 1로 버틴다', { lastStand: 1 }]],
   zeus: [['보스 피해 +15%', { bossPct: .15 }], ['번개 전이 +1', { chain: 1 }], ['치명타 확률 +10%', { crit: .1 }]],
   heracles: [['체력 +10%', { hpPct: .1 }], ['충격파 관통 +1', { pierce: 1 }], ['밟을 때 주변에 충격파', { stompWave: 1 }]],
   apollo: [['발사 간격 -10%', { firePct: -.1 }], ['치명타 확률 +10%', { crit: .1 }], ['태양 음표 피해 +100%', { sun5: 1 }]],
   hera: [['공격력 +8%', { atkPct: .08 }], ['표식 피해 +15%', { mark: .15 }], ['보스 피해 +20%', { bossPct: .2 }]],
-  aphrodite: [['회피 +8%', { dodge: .08 }], ['매혹 시간 +1초', { charm: 1 }], ['웨이브 시작 시 체력 8% 회복', { waveHeal: .08 }]],
+  aphrodite: [['회피 +8%', { dodge: .08 }], ['매혹 시간 +1초', { charm: 1 }], ['판 시작 시 체력 8% 회복', { waveHeal: .08 }]],
   poseidon: [['보스 피해 +15%', { bossPct: .15 }], ['물보라 범위 +40%', { wave: .4 }], ['탄창 +2', { ammo: 2 }]],
   athena: [['체력 +10%', { hpPct: .1 }], ['돌이 되는 시간 +0.5초', { petrify: .5 }], ['돌이 된 적이 받는 피해 +30%', { stoneDmg: .3 }]],
 };
@@ -123,7 +123,7 @@ const GOD_LV = {
 const WEAPON_S = {
   hermes: { name: '황금 봉인 편지', s: ['탄창 +2 · 파편 획득 +20%', { ammo: 2, shardPct: .2 }], ss: ['공격력 +15% · 이동 속도 +10%', { atkPct: .15, runPct: .1 }] },
   artemis: { name: '보름달 활', s: ['화살 관통 +1 · 치명타 확률 +8%', { pierce: 1, crit: .08 }], ss: ['치명타 피해 +50%', { critDmg: .5 }] },
-  dionysus: { name: '황금 암포라', s: ['폭발 범위 +16 · 회피 +8%', { splash: 16, dodge: .08 }], ss: ['공격력 +15% · 웨이브 시작 시 체력 8% 회복', { atkPct: .15, waveHeal: .08 }] },
+  dionysus: { name: '황금 암포라', s: ['폭발 범위 +16 · 회피 +8%', { splash: 16, dodge: .08 }], ss: ['공격력 +15% · 판 시작 시 체력 8% 회복', { atkPct: .15, waveHeal: .08 }] },
   hephaestus: { name: '용암 심장 망치', s: ['폭발 범위 +20 · 탄창 +1', { splash: 20, ammo: 1 }], ss: ['공격력 +20%', { atkPct: .2 }] },
   hades: { name: '케르베로스 등불', s: ['처치 회복 +1 · 체력 +10%', { leech: 1, hpPct: .1 }], ss: ['판마다 한 번 체력 1로 버팀 · 공격력 +12%', { lastStand: 1, atkPct: .12 }] },
   zeus: { name: '독수리 번개창', s: ['번개 전이 +1 · 보스 피해 +15%', { chain: 1, bossPct: .15 }], ss: ['치명타 확률 +10% · 공격력 +12%', { crit: .1, atkPct: .12 }] },
@@ -277,7 +277,7 @@ const TALENTS = [
   { id: 'shard', name: '수집가', desc: '파편 획득 +3%', icon: 'cur_shard', cost: l => 200 + l * 140, max: 15, effect: l => ({ shardPct: l * .03 }) },
   { id: 'gold', name: '전리품', desc: '판 보상 골드 +5%', icon: 'cur_gold', cost: l => 200 + l * 140, max: 15, effect: l => ({ goldPct: l * .05 }) },
   { id: 'crit', name: '날카로운 눈', desc: '치명타 확률 +1%', icon: 'ring_b', cost: l => 300 + l * 180, max: 15, effect: l => ({ crit: l * .01 }) },
-  { id: 'heal', name: '암브로시아', desc: '웨이브 시작 시 체력 +1% 회복', icon: 'amulet_a', cost: l => 300 + l * 180, max: 10, effect: l => ({ waveHeal: l * .01 }) },
+  { id: 'heal', name: '암브로시아', desc: '판 시작 시 체력 +1% 회복', icon: 'amulet_a', cost: l => 300 + l * 180, max: 10, effect: l => ({ waveHeal: l * .01 }) },
 ];
 
 /* ───── 상자. rate = { 등급 번호: 확률 } (v36: 0 일반 · 1 고급 · 2 희귀 · 3 에픽). 전설 이상은 합성으로만 ─────
@@ -334,15 +334,35 @@ const CLIFF = { shade2: [.3, .6, 1], shadeTaste: 1, wi2: [0, 0, 0, 1, 1, 1, 1, 2
   // v93(2026-12-23 밤) 챕터 1: 가시 성게(못 밟는 괴물)가 모든 방식에서 피해 1위(21~29%)라 밟기로 놀 수가 없었다 → [판 1 · 2, 판 4 · 5, 그 뒤] 성게 비율 · 가시 장벽 확률 배수. 준 자리는 밟을 수 있는 괴물이 채운다
   urchin1: [1, .5, .5], wall1: [1, .4, .4],   /* v98 8판도 절반: '서둘러 내려감'이 받는 피해의 50%가 못 밟는 성게였고(다른 방식 35%) 지는 판도 8 · 9판에 몰렸다 */ space1: [1, 1, .9], space2: [1, 1, .9],
   // v97 챕터 1이 목표(40~60%)보다 쉬워져(67%) 4판 · 8판 괴물 피해만 조금 올림. 괴물을 더 촘촘히 놓는 것은 밟을 것이 늘어 오히려 쉬워진다(재 봄)
-  dmg1: { 4: 1.3, 8: 1.3 },   /* v98 성게를 줄인 만큼 · 너무 쉽던 4판 */ dmg2: { 8: 1.2, 9: 1.3 },
+  dmg1: { 2: 1.4, 4: 1.75, 5: 1.2, 6: 1.4, 8: 1.55 },   /* v103 보스가 숨을 고르며 밟을 틈을 주게 되어(BREATHE) 보스 앞 판의 괴물을 올려 맞춤. 목표보다 쉽던 2 · 4 · 6 · 8판부터 */   /* v98 성게를 줄인 만큼 · 너무 쉽던 4판 */ dmg2: { 4: .9, 5: .95, 8: 1.12, 9: 1.12 } /* v115 챕터 2가 v100보다 어려워져(기준 봇 57 → 46%, 보스에서 지는 비율 13 → 31%) 챕터 3보다도 어려웠음 → 막판 · 보스를 낮춤 */, dmg3x: { 8: 1.12 },
   // v97-night(2026-12-25 밤, 오너 카드 1) 보통 챕터 4~6 앞쪽 판. 챕터 3을 막 깬 성장으로 챕터 4에 들어가면 360판 중 359판이 첫 판에서 졌다 → 판마다 피해 배수(없는 판 = 예전 dmg), wiE = 판별 능력 · 강화 단계, spaceE = 괴물 간격 배수, mixE = 그림자 · 가시 성게 · 가시 장벽 배수, gapE = 챕터 4 가시 바닥 틈에 더할 칸([판 1 · 2, 판 4 · 5, 그 뒤]). 도전 모드(장어가 1판 번호를 쓴다) · 어려움에는 안 들어간다
-  dmgE: { 4: { 1: .3, 2: .34, 4: .64, 5: .79 }, 5: { 1: .37, 2: .38, 4: .6, 5: .64 }, 6: { 1: .45, 2: .46, 4: .66, 5: .79 } },
+  dmgE: { 4: { 1: .3, 2: .34, 4: .64, 5: .79 }, 5: { 1: .22, 2: .235, 4: .35, 5: .43 }, 6: { 1: .15, 2: .18, 4: .33, 5: .48, 8: 1.1, 9: 1.2 } /* v104 v102에서 챕터 6을 너무 낮췄음: 봇 한 도전의 시간 한도(8분)에 걸려 '40번 못 깸'으로 보였는데, 한도를 풀면 첫 도전에 깸 → 다시 올려 3 · 8 · 27번 */ },
   wiE: [0, 0, 0, 1, 2, 2, 2, 2, 2], spaceE: [1.4, 1.2, 1], mixE: [.4, .55, 1], gapE: [1, 0, 0] };   // v97 챕터 2 8판 · 보스 피해(보스에서 지는 비율 10 → 19%, 목표 15~28%)   // dmg = 보통 챕터 2~6에서 판 1 · 2 / 4 · 5의 괴물 피해 배수(그 뒤 1)
 const cliffE = w => { const c = chapterOf(w); return c > 2 && c < 6 && !game.mode; };   // v98 앞쪽 판 계단이 걸리는 보통 챕터 4~6
 const cliffStep = w => { const s = stageOf(w); return s <= 2 ? 0 : s <= 5 ? 1 : 2; };
-const cliffDmg = w => { const c = chapterOf(w), i = cliffStep(w); const m = !!game.mode;   /* v97 새로 올린 몫(dmg1 · dmg2)은 도전 모드(봉인전 · 장어 · 끝없는 낙하)에 넣지 않는다 */ return c === 0 ? !m && CLIFF.dmg1[stageOf(w)] || 1 : c === 1 && !m && CLIFF.dmg2[stageOf(w)] ? CLIFF.dmg2[stageOf(w)] : c < 1 || c > 5 ? 1 : c === 2 ? CLIFF.dmg3[i] : !m && CLIFF.dmgE[c + 1] && CLIFF.dmgE[c + 1][stageOf(w)] ? CLIFF.dmgE[c + 1][stageOf(w)] : i < 2 ? CLIFF.dmg[i] : 1; };
+const cliffDmg = w => { const c = chapterOf(w), i = cliffStep(w); const m = !!game.mode;   /* v97 새로 올린 몫(dmg1 · dmg2)은 도전 모드(봉인전 · 장어 · 끝없는 낙하)에 넣지 않는다 */ return c === 0 ? !m && CLIFF.dmg1[stageOf(w)] || 1 : c === 1 && !m && CLIFF.dmg2[stageOf(w)] ? CLIFF.dmg2[stageOf(w)] : c < 1 || c > 5 ? 1 : c === 2 ? CLIFF.dmg3[i] * (!m && CLIFF.dmg3x[stageOf(w)] || 1) : !m && CLIFF.dmgE[c + 1] && CLIFF.dmgE[c + 1][stageOf(w)] ? CLIFF.dmgE[c + 1][stageOf(w)] : i < 2 ? CLIFF.dmg[i] : 1; };
 const shadeRamp = w => chapterOf(w) === 1 ? CLIFF.shade2[cliffStep(w)] : chapterOf(w) === 2 ? CLIFF.shade3[cliffStep(w)] : cliffE(w) ? CLIFF.mixE[cliffStep(w)] : 1;
 const urchinRamp = w => chapterOf(w) === 0 ? CLIFF.urchin1[cliffStep(w)] : chapterOf(w) === 2 ? CLIFF.urchin3[cliffStep(w)] : cliffE(w) ? CLIFF.mixE[cliffStep(w)] : 1, wallRamp = w => chapterOf(w) === 0 ? CLIFF.wall1[cliffStep(w)] : chapterOf(w) === 2 ? CLIFF.wall3[cliffStep(w)] : cliffE(w) ? CLIFF.mixE[cliffStep(w)] : 1, spaceRamp = w => { const k = ['space1', 'space2', 'space3'][chapterOf(w)]; return k ? CLIFF[k][cliffStep(w)] : cliffE(w) ? CLIFF.spaceE[cliffStep(w)] : 1; };   // v93 챕터 1 · 2 막판(8판)은 괴물 간격 0.9배(약 11% 더) — 막판에 몰아치게
+/* v118(2026-12-30 밤, 36번 문서 카드 3 · 영상 '새 적은 혼자 → 짝 → 섞어서') 등장 순서표. 보통 챕터 1 · 2의 본 게임에만(도전 · 끝없는 낙하 · 어려움 · 샛길은 그대로).
+   판마다 air = 공중 괴물 무게, ground = 땅 괴물 무게, wall = 가시 장벽 확률 배수, sk = 능력을 쓸 수 있는 종(없으면 예전대로), neu = 이 판에서 처음 나오는 것, pal = 그 짝이 되는 아는 괴물.
+   neu가 있는 판은 마리 수를 줄이고(few = 간격 배수), 앞쪽 first 구간에는 neu와 pal만 나온다. 매번 같은 뼈대라 '판마다 성격 흔들기'와는 다르다. 없는 판(9판 등)은 예전 무게표 */
+const INTRO = { on: false, few: 1.15, first: .34, neuRate: .7,   // neuRate = 새 능력은 그 판에서 적어도 이만큼의 개체가 쓴다(열에 둘만 쓰면 배울 수가 없다)
+  0: {
+    1: { air: { eye: 4, bat: 3 }, ground: { mound: 1, tick: 0, spit: 0 }, wall: 0 },
+    2: { air: { eye: 4, bat: 3, sac: 3 }, ground: { mound: 1, tick: 0, spit: 0 }, wall: 0, neu: 'sac', pal: 'eye' },
+    4: { air: { eye: 4, bat: 3, sac: 3, urchin: 2 }, ground: { mound: 1, tick: 0, spit: 0 }, wall: 0, neu: 'urchin', pal: 'eye' },
+    5: { air: { eye: 4, bat: 3, sac: 3, urchin: 1, leech: 2 }, ground: { mound: 5, tick: 3, spit: 0 }, wall: 0, neu: 'leech', pal: 'bat' },
+    8: { air: { eye: 4, bat: 3, sac: 3, urchin: 1, leech: 2, shade: 1 }, ground: { mound: 5, tick: 2, spit: 2 } },
+  },
+  1: {
+    1: { air: { eye: 4, bat: 4, sac: 3, urchin: 1, shade: 2 }, wall: 0, sk: ['shade'], neu: 'shade', pal: 'eye' },
+    2: { air: { eye: 4, bat: 4, sac: 3, urchin: 1, shade: 1, leech: 3 }, wall: 0, sk: ['shade', 'leech'], neu: 'leech', pal: 'eye' },
+    4: { air: { eye: 4, bat: 4, sac: 3, urchin: 2, shade: 2, leech: 3 }, sk: ['shade', 'leech'] },
+    5: { air: { eye: 4, bat: 5, sac: 3, urchin: 2, shade: 2, leech: 3 }, sk: ['shade', 'leech', 'bat'], neu: 'bat', pal: 'eye' },
+    8: { air: { shade: 4, eye: 4, leech: 3, urchin: 2, bat: 4, sac: 3 } },
+  },
+};
+const introOf = w => { const g = game, c = chapterOf(w); return INTRO.on && c < 2 && !g.mode && !g.fall && INTRO[c][stageOf(w)] || null; };
 const MON_SKILL_RATE = [.3, .6, .9];          // 챕터 안 웨이브 1·2·3에서 능력을 가진 개체 비율. 챕터 1은 기본 행동만 익히는 챕터라 능력이 없다(MON_SKILL.b1은 심층 챕터 7에서 쓴다)
 const ELITE = { rate: [0, .08, .16], hp: 2.4, size: 1.3, gem: 3 };
 /* 재사용 대기(초)와 강화 개체일 때 바뀌는 값 */
@@ -430,7 +450,7 @@ const REST = {
     { id: 'atk', name: '공격력 +8%', icon: 'c_heavy', col: '#d8572a', w: 2, apply: p => { p.atk = Math.round(p.atk * 1.08); } },
     { id: 'hp', name: '최대 체력 +20', icon: 'c_giant', col: '#b8306e', w: 2, apply: p => { p.maxHp += 20; p.hp += 20; } },
     { id: 'ammo', name: '탄창 +2', icon: 'c_mag', col: '#2f6fd8', w: 1.5, apply: p => { p.maxAmmo += 2; p.ammo = p.maxAmmo; } },
-    { id: 'card', name: '신의 선물', icon: 'c_olympus', col: '#9038d8', w: 1 },
+    { id: 'card', name: '신의 선물', icon: 'fall_card', col: '#9038d8', w: 1 }   /* v101 예전 'c_olympus'는 v30에서 뺀 카드라 그림이 없어 보라 칸이 늘 비어 있었다 */,
   ],
   nymph: [
     { id: 'heal', name: '회복의 샘', sub: '체력 60% 회복', icon: 'c_ambrosia', col: '#37b24d', glow: 'rgba(120,255,160,.45)', apply: p => healBy(p.maxHp * .6) },
@@ -499,7 +519,14 @@ const DIFF_L = {
 };
 const DIFF = {};
 for (const k in DIFF_L) DIFF[k] = w => DIFF_L[k](dlv(w));
-{ const d0 = DIFF.dmg; DIFF.dmg = w => d0(w) * cliffDmg(w); }   // v63 챕터 안 계단: 보통 챕터 2~6의 앞쪽 판은 괴물 피해를 낮췄다가 6판(중간 보스)부터 원래대로
+/* v101 판 끝 카드가 '막대를 채우면 한 장'이 되어(예전 채우면 두 장) 한 도전에 받는 카드가 9~10장 → 6장쯤으로 줄었다. 준 만큼 괴물 · 보스의 체력(hp)과 피해(dmg)를 뒤 판으로 갈수록 덜어 준다: 1판은 그대로, 6판부터 -CARD_EASE[챕터]. 도전 모드는 카드를 따로 받으므로 그대로 */
+/* v104 챕터 1 체력만 -.05(= 5% 단단하게): 밟기는 정해진 횟수라 그대로이고 쏘기만 조금 덜 쉬워진다 → 근접 45 · 원거리 47 · 기준 38%(60판씩, 전 45 · 65 · 45) */
+/* v117(2026-12-30 오너 '4번 이상 진 경우로 해주고 약간만 체감되도록') 막힌 판 돕기: 보통 챕터의 같은 판을 못 깨고 from번 이상 졌으면 그 판에 들어갈 때 괴물 · 보스 · 가시의 피해(dmg)와 체력(hp)에 곱한다.
+   한 단계뿐이라 더 져도 더 쉬워지지 않는다. 깨면 그 판의 횟수가 지워진다(meta.js failAdd · failClear). 화면에 알리지 않는다. 도전 모드 · 끝없는 낙하 · 어려움에는 없다. game.help는 판을 만들 때 한 번 정한다(play.js beginWave) */
+const HELP = { from: 4, dmg: .8, hp: 1 }, helpK = k => game.help ? HELP[k] : 1;
+const CARD_EASE = { hp: [-.05, .3, .46, .45, .52, .42], dmg: [.1, .14, .25, .34, .3, .22], hard: { hp: .35, dmg: .15 } }, cardEase = (w, k) => game.mode || game.fall ? 1 : 1 - (chapterOf(w) > 5 ? CARD_EASE.hard[k] : CARD_EASE[k][chapterOf(w)] || 0) * Math.min(1, (stageOf(w) - 1) / 5);   // 1판 0 → 6판부터 다
+for (const k of ['hp', 'bossHp']) { const f = DIFF[k]; DIFF[k] = w => f(w) * cardEase(w, 'hp') * helpK('hp'); }
+{ const d0 = DIFF.dmg; DIFF.dmg = w => d0(w) * cliffDmg(w) * cardEase(w, 'dmg') * helpK('dmg'); }   // v63 챕터 안 계단: 보통 챕터 2~6의 앞쪽 판은 괴물 피해를 낮췄다가 6판(중간 보스)부터 원래대로
 /* 판 보상은 '이번 판에 통과한 판·처치·보스'로만 계산한다. 시작 판 번호만으로는 아무것도 받지 못한다.
    깊은 판일수록 한 칸의 값이 크고, 높은 챕터일수록 스크롤이 많다(높은 챕터를 깨는 편이 이득). 값은 난이도 단계 L 기준 */
 const REWARD = {
@@ -528,13 +555,16 @@ const TIER = {
 /* v32(2026-11-13) 밟기는 '몇 번 밟으면 죽는지'로 정한다(공격력·카드·챕터와 상관없이 같은 횟수).
    작은 몬스터(박쥐, 분열한 새끼) 1번 · 보통 3번 · 큰 강화 개체 5번 · 중간 보스 무리 전체 18번(마리 수로 나눔) · 보스 45번.
    피해 = 최대 체력 ÷ 횟수(올림). 탄으로 깎아 둔 만큼 덜 밟아도 된다. 들이받기도 같은 값(황소 전설은 ×1.5) */
-const STOMP = { small: 1, normal: 3, elite: 5, mini: 18, boss: 45 };
+/* v103 채점 '첫 보스에서 언제 밟나가 안 읽힌다' → 땅에 있는 챕터 보스는 큰 공격을 마칠 때마다 납작하게 헐떡이며 쉰다(지친 얼굴 · 별 고리 · 꺾쇠, 닿아도 안 다침). 쉰 만큼 다음 공격까지의 뜸(cool)을 줄여 전체 박자는 거의 그대로. ?breathe=old = 예전 */
+const BREATHE = { on: !/[?&]breathe=old/.test(typeof location === 'undefined' ? '' : location.search), sec: .95, after: .3 };
+const STOMP = { small: 1, normal: 3, elite: 5, mini: 18, boss: 45, c1: { mini: 14, boss: 34 } };   // v103 c1 = 챕터 1만: 밟기로 노는 사람이 쏘기보다 30%p 덜 깼다(32 대 62) → 보스를 밟는 보람을 올림(62 대 70)
+const bossStomps = b => { const c = !game.mode && !game.fall && chapterOf(game.wave) === 0 ? STOMP.c1 : STOMP; return b.mini ? Math.max(1, Math.round(c.mini / ((game.minis && game.minis.length) || 1))) : c.boss; };
 const stompN = e => e.child || e.kind === 'bat' ? STOMP.small : e.elite ? STOMP.elite : STOMP.normal;
 const stompDmg = e => Math.ceil((e.maxHp || e.hp) / stompN(e));
 /* v93(2026-12-23 밤) 밟은 직후 되맞기 고침: 제대로 밟았는데 아직 몸이 겹친 다음 1프레임에 같은 괴물에게 다치던 것(밟기의 14~28%, tools/sim/stomp_repro.py).
    safe = 방금 밟은 괴물은 튀어 오르는 동안 이만큼(초) 닿아도 안 다침, near = 밟은 직후 이만큼은 옆 괴물도 발이 위에 있으면 안 다침. 같은 순간에 두 마리 위로 떨어지면 둘 다 밟는다. 예전 판정 = 주소 끝 ?stomp=old */
-const STOMP_FIX = { on: !/[?&]stomp=old/.test(typeof location === 'undefined' ? '' : location.search), safe: .25, near: .12, side: [.7] };
-const sideK = () => STOMP_FIX.on ? STOMP_FIX.side[chapterOf(game.wave)] || 1 : 1;   // 챕터 1(배우는 곳)만: 밟을 수 있는 괴물에 옆으로 부딪히면 30% 덜 아프다(가시 괴물 · 탄 · 보스는 그대로)
+const STOMP_FIX = { on: !/[?&]stomp=old/.test(typeof location === 'undefined' ? '' : location.search), safe: .25, near: .12, side: [.42] };
+const sideK = () => STOMP_FIX.on ? STOMP_FIX.side[chapterOf(game.wave)] || 1 : 1;   // 챕터 1(배우는 곳)만: 밟을 수 있는 괴물에 옆으로 부딪히면 절반만 아프다(v103 30% → 50%)(가시 괴물 · 탄 · 보스는 그대로)
 /* v48(2026-11-23 사용자: "전설이 너무 자주 나온다 · 너무 빨리 강해진다"): 카드 1장이 전설일 확률 4.2% → 1.5%(보스 · 함정 전리품 18.6% → 5.9%). 카드 창(3장)에 전설이 끼는 비율 12% → 4.5%(전리품 46% → 17%)
    FIRST_SHOW = 첫 판 첫 카드 창에 확정으로 나오는 '바로 눈에 보이는' 영웅 카드 */
 const FIRST_SHOW = ['triple', 'orbit2', 'chain', 'strike', 'pet_laser', 'hawk'];
@@ -545,7 +575,9 @@ const CARD_UP = { base: [.55, .30, 0], boost: [.75, .45, .10] };   // v67a: 판 
    XP: 잡은 괴물 경험치(박쥐 · 새끼 1, 보통 2, 강화 5). v62부터 판 안에서 레벨업하지 않는다. '이번 판 괴물 경험치 합 × k'를 채우면 그 판 끝 카드 창이 '빛나는 선물'(좋은 카드가 잘 나옴)이 된다 */
 const SHARD = { k: .8, small: 3, auto: .45 };
 const HEART = { chance: .05, small: .02, elite: .22, heal: .08, life: 14, r: 11 };
-const XP = { k: .55, min: 8, cap: 12 };   // v62 k = 빛나는 선물까지 잡아야 하는 몫(예전 .34 = 레벨업 한 번). cap은 옛 저장 · 시험 호환용으로만 남긴다
+/* v101(오너 2026-12-28) 판 끝 카드 창은 한 번. full = 막대를 채웠을 때 장수(예전 2), miss = 못 채웠을 때 장수(0 = 카드 없이 바로 다음 판) */
+const GIFT = { full: 1, miss: 0 };
+const XP = { k: .28, min: 8, cap: 12 };   // v62 k = 빛나는 선물까지 잡아야 하는 몫(예전 .34 = 레벨업 한 번). cap은 옛 저장 · 시험 호환용으로만 남긴다
 const xpOf = e => e.child || e.kind === 'bat' ? 1 : e.elite ? 5 : 2;
 /* 카드 창을 묶음으로 내기(궁수의 전설 2: 화염 · 번개 · 폭탄 요정 3장처럼 같은 계열이 한꺼번에 나올 때가 있다). chance 확률로 한 묶음에서만 3장, 두 번 연속은 없다 */
 const CARD_THEME = { chance: .2 };

@@ -56,7 +56,7 @@ function enterRoom(d) {
     // 제단은 희귀부터 시작해 같은 등급 사다리로 오른다
     const pool = cardPool().filter(c => c.tier !== '일반'), pick = [];
     while (pick.length < 3 && pool.length) { const c = takeOfTier(pool, rollTier(true, 1)); if (!c) break; pick.push(c); }
-    pick.forEach((c, i) => room.items.push({ id: 'c_' + c.id, name: c.name, sub: c.desc, note: c.note, icon: c.id, cost: 0, tier: c.tier, card: c, once: true, buy: () => applyCard(c), hpCost: i === 2 ? .2 : 0 }));
+    pick.forEach((c, i) => room.items.push({ id: 'c_' + c.id, name: c.name, sub: c.desc, note: c.note, icon: c.id, cost: 0, tier: c.tier, card: c, once: true, buy: () => { applyCard(c); statCue(); }, hpCost: i === 2 ? .2 : 0 }));
     room.items.forEach((it, i) => { it.x = spots[i]; it.y = floorY; });
   } else if (kind === 'spring') {
     room.items.push({ id: 'spring', name: '샘물', sub: '체력 50% 회복, 탄창 +1', icon: 'ambrosia', cost: 0, once: true, buy: () => { healBy(p.maxHp * .5); p.maxAmmo++; p.ammo = p.maxAmmo; }, x: WORLD_W / 2, y: floorY });
@@ -177,9 +177,9 @@ function floatWatch(b, dt) { floatZone(b, dt); b.upT = foeTop(b) < game.p.y + ga
 function floatRest(b, dt) {
   if (!(b.rest > 0)) return false;
   b.rest -= dt; b.t = 0; b.vx = 0; b.open = 1; b.y = approachSnap(b.y, b.floorY, 9, dt);
-  if (!b.landed && b.y > b.floorY - 6) { b.landed = true; b.sy = .8; b.sx = 1.18; game.shake = Math.max(game.shake, 6); puff(b.x, b.floorY - 3, 4, 16, 8); sfx.land(); }
+  if (!b.landed && b.y > b.floorY - 6) { b.landed = true; b.sy = .8; b.sx = 1.18; game.shake = Math.max(game.shake, 6); puff(b.x, b.floorY - 3, 4, 16, 8); sfx.land(); sfx.tired(); }
   if (b.rest < .14 && b.rest > 0) { b.sy = .84; b.sx = 1.12; }   // 다시 뜨기 직전 움츠림
-  if (b.rest <= 0) { b.open = 0; b.upT = 0; b.sy = 1.26; b.sx = .82; }
+  if (b.rest <= 0) { sfx.wake(); b.open = 0; b.upT = 0; b.sy = 1.26; b.sx = .82; }
   return true;
 }
 /* 공격 사이에도 진짜 보스 빠르기로 돌아다닌다. 공격 횟수는 그대로이고, 몸에 부딪혀도 피해는 약하다 */
@@ -248,7 +248,7 @@ function miniTick(dt, r) {
     if (t > MINI_T.warn && !r.warned) { r.warned = true; g.shake = 7; sfx.roar(); sfx.bgmFor && sfx.bgmFor('boss'); vibrate(40); }
     if (r.warned && !r.revealed) { const q = Math.floor((t - MINI_T.warn) / .36); if (q !== r.warnQ) { r.warnQ = q; g.shake = Math.max(g.shake, 5); if (q > 0) sfx.drum && sfx.drum(); } }
     if (t > RV && !r.revealed) {
-      r.revealed = true; r.title = ['함정이다!', '쓰러뜨려야 나갈 수 있습니다']; g.whiteout = .45; g.shake = 14; sfx.roar(); sfx.boom(); vibrate(60); popup(WORLD_W / 2, r.floorY - 150, '중간 보스', '#ff8a8a', true);
+      r.revealed = true; r.title = ['함정이다!', '쓰러뜨려야 나갈 수 있습니다']; g.whiteout = .45; g.shake = 14; sfx.roar(); sfx.boom(); vibrate(60); cueText(WORLD_W / 2, r.floorY - 150, '중간 보스', '#ff8a8a', true);
       r.bg2 = 'trap'; r.bgK = 0;
       for (const it of r.bait || []) { puff(it.x, it.y - 26, 5, 16, 8); chunks(it.x, it.y - 20, 7, ['#ff6c7b', '#2a0f12', '#ffffff'], 260, 4); }
       if (r.baitCrystal) { puff(r.baitCrystal.x, r.baitCrystal.y, 7, 22, 10); chunks(r.baitCrystal.x, r.baitCrystal.y, 10, ['#ff6c7b', '#2a0f12', '#ffffff'], 300, 5); }
@@ -277,8 +277,8 @@ function miniTick(dt, r) {
 function miniFight() { const g = game; g.state = 'play'; g.p.inv = .8; input.blockUntil = performance.now() + 60; }
 /* 체력 100% 회복. 함정 방에서만 쓴다. 몸의 빛기둥·문구와 체력 막대의 초록빛으로 알린다 */
 function fullHeal() {
-  const g = game, p = g.p; g.hpFrom = p.hp; p.hp = p.maxHp; g.hudHp = p.hp; g.hpFlash = 1;
-  popup(p.x, p.y - 62, '체력 100% 회복!', '#8dffb0', true);
+  const g = game, p = g.p, up = p.maxHp - p.hp; g.hpFrom = p.hp; p.hp = p.maxHp; g.hudHp = p.hp; g.hpFlash = 1;
+  if (!cueText(p.x, p.y - 62, '체력 100% 회복!', '#8dffb0', true) && up > 0) { popup(p.x, p.y - 62, '+' + up, '#8dffb0', true); healCue(p.x, p.y - 20, 5); }
   g.fx.push({ type: 'pillar', x: p.x, y: p.y, w: 44, col: '#59e88c', t: 0, life: .7 });
   g.fx.push({ type: 'ring', x: p.x, y: p.y - 10, r: 78, col: '#8dffb0', t: 0, life: .45 });
   sparks(p.x, p.y - 10, 18, '#8dffb0', 220, .5); sfx.reward(); vibrate(40);
@@ -295,20 +295,22 @@ function drawMinis() {
 }
 function miniDie(b) {
   const g = game, p = g.p, hh = b.drawH || b.h; b.alive = false; b.hp = 0;
-  inkBurst(b.x, b.y - hh * .5, 34, [b.def.col[0], b.def.col[1]], true); sfx.boom(); g.shake = Math.max(g.shake, 12); g.hitStop = Math.max(g.hitStop, 4 / 60); g.whiteout = Math.max(g.whiteout, .3);
-  for (let i = 0; i < 8; i++) spawnShards(b.x + (Math.random() - .5) * b.w, b.y - Math.random() * hh, 8);
+  /* v103 M-04 중간 보스 처치: 예전엔 그 프레임에 펑 하고 없어졌다 → 지친 얼굴로 0.75초 부르르 떨며 부풀다(작은 터짐 셋) 펑. 보이는 것만 늦고 셈 · 문 · 포탈 규칙은 그대로 */
+  const T_ = b.corpse = miniCorpse(b, hh) ? CUE.corpse : 0, boomNow = () => { if (g.cues) g.cues = g.cues.filter(c => c.type !== 'corpse' || c.x !== b.x); inkBurst(b.x, b.y - hh * .5, 34, [b.def.col[0], b.def.col[1]], true); sfx.boom(); g.shake = Math.max(g.shake, 12); g.whiteout = Math.max(g.whiteout, .3); };
+  g.hitStop = Math.max(g.hitStop, 4 / 60); if (T_) later(T_, boomNow); else boomNow();
+  const drop = () => { const n0 = g.shards.length; for (let i = 0; i < 8; i++) spawnShards(b.x + (Math.random() - .5) * b.w, b.y - Math.random() * hh, 8, 0, T_ ? i * .035 : 0); if (T_ && g.bossDone) { const L = g.bossLoot || (g.bossLoot = { n: 0, v: 0 }); for (let i = n0; i < g.shards.length; i++) g.shards[i].bl = 1; L.n += g.shards.length - n0; } }; if (T_) later(T_, drop); else drop();   // v103 챕터 보스와 같이 마지막 파편이 닿으면 '+받은 양'
   if (g.minis.some(m => m.alive)) { g.boss = g.minis.find(m => m.alive); return; }
-  miniWin();
+  miniWin(T_);
 }
-function miniWin() {
-  const g = game, r = g.room, p = g.p; g.whiteout = .6; g.shake = 18; sfx.bigBoom(); sfx.reward(); vibrate(80);
+function miniWin(wait = 0) {
+  const g = game, r = g.room, p = g.p, bang = () => { g.whiteout = .6; g.shake = 18; sfx.bigBoom(); sfx.reward(); vibrate(80); }; if (wait) later(wait, bang); else bang();
   g.boss = null; g.minis = null; g.ebul = []; g.fx = g.fx.filter(f => !f.wave && !f.back); for (const e of g.enemies) if (e.alive) killEnemy(e, false);
   // 섬광이 걷힌 뒤 회복한다. 회복 전에는 문이 잠겨 있어 놓칠 일이 없다
   if (g.midStage) {
-    g.bossDone = true; g.portal = { x: WORLD_W / 2, y: g.floorRow * TILE - 34, r: 34, k: 1 };
+    g.bossDone = true; g.portal = { x: WORLD_W / 2, y: g.floorRow * TILE - 34, r: 34, k: wait ? 0 : 1 }; if (wait) g.portal.openT = wait + .85;
     g.state = 'play'; g.midStage = null; p.inv = 1.5; waveBgm(); return;
   }
-  r.winT = .35; p.inv = 1.5; r.title = ['함정을 부쉈다!', '체력이 모두 회복되었습니다'];
+  r.winT = .35 + (wait ? wait + .15 : 0); p.inv = 1.5;   /* v106 파편이 나온 뒤에 문이 열리게 */ r.title = ['함정을 부쉈다!', '체력이 모두 회복되었습니다'];
   waveBgm();
 }
 function tickFade(dt) { const g = game; g.fade = clamp(g.fade + g.fadeOut * dt * 3.4, 0, 1); if (g.fade === 0 || g.fade === 1) g.fadeOut = 0; }
@@ -343,11 +345,11 @@ function drawDoorPrompt() {
 function roomItemNear() { const g = game, p = g.p, r = g.room; if (!r) return null; for (const it of r.items) if (!it.sold && Math.abs(p.x - it.x) < 24 && Math.abs(p.y - it.y) < 60 && p.onGround) return it; return null; }
 function roomBuy(it) {
   const g = game, p = g.p;
-  if (it.cost && p.shards < it.cost) { popup(it.x, it.y - 70, '파편이 모자랍니다', '#ff8a8a', true); sfx.empty(); return; }
-  if (it.hpCost) { const c = Math.round(p.maxHp * it.hpCost); if (p.hp <= c) { popup(it.x, it.y - 70, '체력이 모자랍니다', '#ff8a8a', true); sfx.empty(); return; } p.hp -= c; popup(p.x, p.y - 30, '-' + c, '#ff5068', true); }
+  if (it.cost && p.shards < it.cost) { cueText(it.x, it.y - 70, '파편이 모자랍니다', '#ff8a8a', true); nopeCue(it); return; }
+  if (it.hpCost) { const c = Math.round(p.maxHp * it.hpCost); if (p.hp <= c) { cueText(it.x, it.y - 70, '체력이 모자랍니다', '#ff8a8a', true); nopeCue(it); return; } p.hp -= c; popup(p.x, p.y - 30, '-' + c, '#ff5068', true); }
   p.shards -= it.cost; it.sold = true; it.buy(); sfx.buy();
   g.fx.push({ type: 'ring', x: it.x, y: it.y - 40, r: 44, col: 'rgba(255,230,140,.95)', t: 0, life: .35 }); sparks(it.x, it.y - 40, 12, '#ffe27a', 220, .4);
-  popup(it.x, it.y - 74, it.name + '!', '#ffe27a', true);
+  if (!cueText(it.x, it.y - 74, it.name + '!', '#ffe27a', true) && it.icon) iconCue('c_' + it.icon, it.x, it.y - 50, { h: 40 });
   if (it.once) for (const o of g.room.items) o.sold = true;
 }
 function crystalHit(b) {
@@ -403,8 +405,8 @@ function drawTrapWarn() {
     ctx.restore();
   }
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const k = 1 + .05 * blink;
-  ctx.font = `${Math.round(32 * s * k)}px ${FONT}`; textOut('WARNING', W / 2, cy - 7 * s, blink > .5 ? '#ff3b4a' : '#ffd24a', 4.2);
-  ctx.font = `${13 * s}px ${FONT}`; textOut('함정이다! 무언가 올라온다', W / 2, cy + 19 * s, '#fff', 2.8);
+  if (!CUE_OLD && warnSkulls(cy, k, t)) ; else { ctx.font = `${Math.round(32 * s * k)}px ${FONT}`; textOut('WARNING', W / 2, cy - 7 * s, blink > .5 ? '#ff3b4a' : '#ffd24a', 4.2);
+  ctx.font = `${13 * s}px ${FONT}`; textOut('함정이다! 무언가 올라온다', W / 2, cy + 19 * s, '#fff', 2.8); }
   ctx.globalAlpha = 1;
 }
 function drawRoomFront() {
@@ -415,8 +417,8 @@ function drawRoomFront() {
   const near = roomItemNear();
   for (const it of r.items) {
     if (it.sold) continue;
-    const x = clamp(wx(it.x), 44 * s, view.W - 44 * s), y = wy(it.y) - 62 * s;
-    if (it.cost) { const afford = p.shards >= it.cost, im = IMG.o_rose; ctx.font = `${13 * s}px ${FONT}`; textOut(String(it.cost), x + 5 * s, y, afford ? '#fff' : '#ff8a8a', 2.8); if (ok(im)) { const h = 12 * s, w = h * im.naturalWidth / im.naturalHeight, tw = ctx.measureText(String(it.cost)).width; ctx.drawImage(im, x + 5 * s - tw / 2 - w - 2 * s, y - h / 2, w, h); } }
+    const x = clamp(wx(it.x), 44 * s, view.W - 44 * s) + nopeX(it) * s, y = wy(it.y) - 62 * s;
+    if (it.cost) { const afford = p.shards >= it.cost, im = IMG.o_rose; ctx.font = `${(13 + 5 * Math.max(0, it.nope || 0) / .42) * s}px ${FONT}`; textOut(String(it.cost), x + 5 * s, y, it.nope > 0 ? '#ff3b4a' : afford ? '#fff' : '#ff8a8a', 2.8); if (ok(im)) { const h = 12 * s, w = h * im.naturalWidth / im.naturalHeight, tw = ctx.measureText(String(it.cost)).width; ctx.drawImage(im, x + 5 * s - tw / 2 - w - 2 * s, y - h / 2, w, h); } }
     else if (it.hpCost) { ctx.font = `${11.5 * s}px ${FONT}`; textOut(`체력 -${Math.round(it.hpCost * 100)}%`, x, y, '#ff8a8a', 2.6); }
   }
   if (near) {
@@ -427,7 +429,7 @@ function drawRoomFront() {
     ctx.textAlign = 'center'; ctx.font = `${13.5 * s}px ${FONT}`; ctx.fillStyle = inkCol(near.tier ? INK.tier[near.tier] : INK.body, '#ffe9b0'); ctx.fillText(near.name, x + bw / 2, y + 13 * s);
     ctx.font = `${10.5 * s}px ${FONT}`; ctx.fillStyle = inkCol(INK.body, '#fff');
     const lines = wrapText(near.sub, bw - 14 * s).slice(0, 3); lines.forEach((l, i) => ctx.fillText(l, x + bw / 2, y + 28 * s + i * 12 * s));
-    ctx.font = `${10 * s}px ${FONT}`; ctx.fillStyle = inkCol(INK.sub, '#ffd24a'); ctx.fillText(lines.length > 1 ? '' : '버튼을 눌러 가져가기', x + bw / 2, y + 46 * s);
+    ctx.font = `${10 * s}px ${FONT}`; ctx.fillStyle = inkCol(INK.sub, '#ffd24a'); const poor = near.cost && g.p.shards < near.cost; if (poor) ctx.fillStyle = inkCol(INK.red, '#ff7a7a'); ctx.fillText(lines.length > 1 && !poor ? '' : poor ? '파편이 모자라요' : near.cost ? '버튼을 눌러 사기' : '버튼을 눌러 가져가기', x + bw / 2, y + 46 * s);
     if (noteL.length) { ctx.font = `${10.5 * s}px ${FONT}`; ctx.fillStyle = inkCol(INK.red, '#ff7a7a'); noteL.forEach((l, i) => ctx.fillText(l, x + bw / 2, y + 58 * s + i * 12 * s)); }
   }
 }

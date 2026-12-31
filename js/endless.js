@@ -4,13 +4,15 @@
    다른 파일에 넣은 고리: modes.js(modeBuild · modeTick · modeFinish · drawModeHud · startMode) · play.js(그림 고르기 artB · 처치 · 착지 · 파편) · skills.js(밟기) · render.js(하늘 · 지형 · 장식) · data.js(dlv) · ui.js(도전 창 · 일시정지)
    설계 · 측정 = _기획/GOD FALL/33_끝없는낙하_설계.md */
 'use strict';
-MODES.fall = { name: '끝없는 낙하', sub: '끝없이 내려가며 점수 쌓기. 땅에 안 닿고 이어 잡을수록 점수가 커져요!', open: 2, tries: Infinity };
+MODES.fall = { name: '끝없는 낙하', sub: '안 닿고 이어 잡을수록 큰 점수', open: 2, tries: Infinity };
 const FALL = {
   rows: [370, 350, 310, 330, 320, 360],   // 구역 길이(칸), 맵 6종 순서. 봇으로 재서 한 구역 약 2분
   lv: [1, 2.6, 5, 7.8, 10.8, 14, 17.5], lvStep: 4.5,   // 구역 시작 난이도 단계(data.js DIFF_L). 구역 안에서 다음 값까지 이어서 오른다(경계에 계단 없음). 7구역부터 한 구역에 lvStep씩
 dmg: [.75, .9, 1.05, 1.25, 1.5, 1.85], dmgDeep: 1.4,   // 구역마다 괴물이 주는 피해 배수(처음 둘은 순하게). 7구역부터는 구역마다 dmgDeep배씩 더 → 아주 많이 키워도 언젠가는 쓰러진다
   calm: 14, lead: 11, blend: 26, ahead: 64,  // 구역 끝의 쉬는 칸 · 새 구역 첫머리의 빈 칸 · 지형이 섞이는 칸 · 몇 칸 앞에서 다음 구역을 짓나
-  hunt: .6, stompXp: 1, heal: .2,           // v96 선물 막대를 채우는 데 드는 몫(그 구역 괴물의 0.6. 봇: 잡으며 노는 방식은 거의 다 채우고, 서두르면 30%쯤, 피해 가면 0%) · 밟기 한 번이 채우는 양 · 구역을 넘을 때 회복
+  hunt: .5, stompXp: 1, heal: .2,           // v96 선물 막대를 채우는 데 드는 몫(그 구역 괴물 경험치의 몫. v102 .6 → .5: 못 채우면 봉인 바닥에 멈추므로 잡으며 노는 사람이 멈추는 일이 드물게) · 밟기 한 번이 채우는 양 · 막대를 채운 사람만 받는 회복
+  // v102 봉인 바닥(흐름서 M-48, 오너 확정 2026-12-28): 구역 끝의 단단한 바닥. 막대가 찼으면 닿기 직전에 깨지며 그대로 지나가고, 못 채웠으면 내려앉아 몰려오는 괴물을 잡아 채워야 열린다
+  seal: { up: 2, near: 74, cap: 4, capMax: 8, first: .5, every: 1.35, everyMin: .7, speedUp: .03, hold: .28, rage: { from: 30, per: .025, max: 3, add: 20 } },   /* v104 rage = 안 잡고 버티는 것을 막음(봇이 25분 멈춰 있었음): 30초 뒤부터 1초마다 피해 +2.5%(최대 3배), 20초마다 한 번에 나오는 수 +1(최대 +4) */   // up = 구역 끝에서 몇 칸 위 · near = 이만큼 가까우면 깨짐(px) · 한 번에 살아 있는 수(구역마다 +1) · 첫 괴물까지 · 무리 사이 초(오래 있을수록 speedUp씩 빨라짐) · 다 채운 뒤 깨지기까지
   gift: { boost: true },                    // v96 막대를 채웠을 때만 구역 끝에 카드 한 장(좋은 카드 사다리). 못 채우면 없음(오너 2026-12-24: 안 잡고 내려가기만 하면 불리하게)
   bandH: .46,                               // 경계 그림 높이(화면 폭 비율)
   // 점수
@@ -29,7 +31,8 @@ const FALL_MAP = [
   { ledge: .10, brk: .12, one: .36, blk: .24, gap: [4, 2], ow: [2, 1], bw: [1, 2], lw: [1, 2], spike: .8, walk: .7, bat: .05 },   // 에레보스: 발판이 드문 허공
 ];
 const FALL_BAND = BIOMES.map(b => loadImg('fall_' + b.id, `assets/map/fall/${b.id}.webp`, true));
-const FALL_CARD = loadImg('fall_card', 'assets/card/olympus.webp', true);   // v98 막대가 찼을 때 막대 끝에 켜 두는 능력 카드 그림
+loadImg('hud_gift', 'assets/ui/fx2/gift.webp', true);   // v105 HUD 선물 막대 끝 그림
+const FALL_CARD = loadImg('fall_card', 'assets/ui/ico_card.webp', true);   // v101 카드로 바로 읽히는 그림(예전 구름 위 신전 그림은 '카드'로 안 읽힘, 채점). v98 막대가 찼을 때 막대 끝에 켜 두는 능력 카드 그림
 const FALL_NO = new Set(['member', 'interest', 'purse']);   // v96 이 모드에는 좌판 · 샛길 · 판 넘김이 없어 효과가 없는 카드 → 카드 창에서 뺀다(카드가 귀해졌으니)
 const fallLv = q => { const A = FALL.lv, z = Math.max(0, Math.floor(q)), t = q - z, at = i => i < A.length ? A[i] : A[A.length - 1] + (i - A.length + 1) * FALL.lvStep; return at(z) + (at(z + 1) - at(z)) * t; };
 /* 구역 순서: 첫 바퀴는 올림포스 → 스틱스(순한 둘) 다음 네 곳을 섞고, 둘째 바퀴부터는 여섯 곳을 모두 섞는다(바로 앞과 같은 맵은 안 나옴) */
@@ -61,10 +64,10 @@ function fallBuild() {
 function fallGrow(rows) { const n = lvl.rows + rows, gr = new Uint8Array(n * COLS), hp = new Float32Array(n * COLS); gr.set(lvl.grid); hp.set(lvl.hp); lvl.grid = gr; lvl.hp = hp; for (let r = lvl.rows; r < n; r++) gr[r * COLS] = gr[r * COLS + COLS - 1] = HARD; lvl.rows = n; }
 function fallAddZone() {
   const F = game.fall, z = F.zones.length, b = fallOrder(F.seed, z), r0 = lvl.rows, len = FALL.rows[b], Z = { z, b, B: BIOMES[b], r0, r1: r0 + len, len, deep: z >= 6, xp: 0, carded: false };
-  F.zones.push(Z); fallGrow(len); fallRows(Z, r0, r0 + len, rng(F.seed + z * 7919 + 17), true);
+  F.zones.push(Z); fallGrow(len); fallRows(Z, r0, r0 + len, rng(F.seed + z * 7919 + 17), true); sealPut(Z, true);
 }
 /* 다음 구역 그림을 아직 못 받았으면(아주 느린 연결) 지금 구역을 60칸 더 잇는다 → 빈 그림이 보이는 일이 없다 */
-function fallMore() { const F = game.fall, Z = F.zones[F.zones.length - 1], a = Z.r1; Z.r1 += 60; fallGrow(60); fallRows(Z, a - FALL.calm, Z.r1, rng(F.seed + a), false); }
+function fallMore() { const F = game.fall, Z = F.zones[F.zones.length - 1], a = Z.r1; sealPut(Z, false); Z.r1 += 60; fallGrow(60); fallRows(Z, a - FALL.calm, Z.r1, rng(F.seed + a), false); sealPut(Z, true); }
 /* 구역 안의 박자(t = 0~1): 순하게 → 보통 → 숨 고르기 → 몰아치기 → 쉼. 괴물 사이 간격 배수(클수록 성기다) */
 const fallPace = t => t < .08 ? 1.4 : t < .42 ? 1 : t < .5 ? 1.45 : t < .9 ? .82 : 1.1;
 function fallRows(Z, ra, rb, R, head) {
@@ -143,8 +146,9 @@ function fallTick(dt) {
   if (g.deep && g.deepK < 1) g.deepK = Math.min(1, g.deepK + dt / 1.2); else if (!g.deep) g.deepK = 0;
   const end = F.zones[F.zones.length - 1];
   if (end === Z && row > Z.r1 - FALL.ahead) { if (fallReady(fallOrder(F.seed, Z.z + 1))) fallAddZone(); else fallMore(); }
-  // 쉬는 칸에 들어서면 선물: 막대를 채웠을 때만 카드 한 장. 못 채우면 창 없이 막대가 붉게 알린다(흐름서 M-36)
-  if (!Z.carded && row >= Z.r1 - FALL.calm + 1) { Z.carded = true; if (g.huntFull) { g.runLv++; g.hudXp = 1; if (F.fullT !== undefined) F.fullT = Math.min(F.fullT, g.t - .76);   /* v99 채우자마자 창이 뜨면 막대가 초록 · 덜 찬 채로 얼어 있던 것 */ modeCard('구역의 선물', `${Z.z + 1}구역 끝! 능력을 고르고 더 깊이 내려가세요`, FALL.gift.boost); return; } F.missT = g.t; popup(p.x, p.y - 58, '막대를 못 채워 선물이 없어요', '#ffb3a6', true, null, 58); sfx.empty(); }
+  // 쉬는 칸에 들어서면 선물: 막대를 채웠을 때만 카드 한 장 + 회복. 못 채웠으면 봉인 바닥에서 채운 뒤에(흐름서 M-48)
+  sealTick(dt, Z, row);
+  if (!Z.carded && g.huntFull && row >= Z.r1 - FALL.calm + 1 && !(Z.wait > 0)) { Z.carded = true; { g.runLv++; g.hudXp = 1; if (F.fullT !== undefined) F.fullT = Math.min(F.fullT, g.t - .76);   /* v99 채우자마자 창이 뜨면 막대가 초록 · 덜 찬 채로 얼어 있던 것 */ modeCard('구역의 선물', `${Z.z + 1}구역 끝! 능력을 고르고 더 깊이 내려가세요`, FALL.gift.boost); fallHeal(); return; } }
   if (row >= Z.r1) fallEnter(F.zones[Z.z + 1]);
   // 지나온 것 치우기
   const top = g.cam - 700; if ((F.sweep = (F.sweep || 0) + dt) > 1) { F.sweep = 0; for (const k of ['enemies', 'jars', 'decor']) g[k] = g[k].filter(o => o.y > top); g.decals = g.decals.filter(d => d.blobs[0][1] > top); }
@@ -154,16 +158,64 @@ function fallEnter(Z) {
   const g = game, p = g.p, F = g.fall, old = F.cur; let pass = '떨어질수록 점수가 쌓여요'; F.cur = Z; g.biome = Z.B; g.deep = Z.deep; if (Z.deep && !(g.deepK > 0)) g.deepK = .01;
   F.missT = F.fullT = undefined; g.xp = 0; g.huntFull = false; g.xpNeed = Math.max(XP.min, Math.round(Z.xp * FALL.hunt)); g.hudXp = 0;
   loadBiomeArt(BIOMES[fallOrder(F.seed, Z.z + 1)]).forEach(im => imageLoads.get(im).start());
-  FALL_BAND.concat(FALL_CARD).forEach(im => imageLoads.get(im).start());
+  FALL_BAND.concat(FALL_CARD, SEAL_ART).forEach(im => imageLoads.get(im).start());
   waveBgm();
   if (old) {
     const clean = (g.hurtN || 0) === F.hurt0, n = FALL.pass * (old.z + 1) * (clean ? 2 : 1); fallScore(n); F.log.push({ z: old.z, t: Math.round(F.zt), clean });
     pass = `${old.z + 1}구역 통과 +${fallNum(n)}${clean ? ' (안 맞아서 2배!)' : ''}`; F.passT = g.t; sfx.reward(); vibrate(25);
-    const h0 = p.hp; healBy(p.maxHp * (FALL.heal + (g.st.waveHeal || 0))); if (p.hp > h0) { g.hpFrom = h0; g.hudHp = p.hp; g.hpFlash = 1; } p.olive = has('olive');
+    const h0 = p.hp; healBy(p.maxHp * (g.st.waveHeal || 0)); if (p.hp > h0) { g.hpFrom = h0; g.hudHp = p.hp; g.hpFlash = 1; } p.olive = has('olive');
   }
   F.zt = 0; F.hurt0 = g.hurtN || 0;
   g.banner = { t: 0, life: 1.9, hard: Z.deep, a: pass, b: `${Z.z + 1}구역 · ${Z.deep ? '더 깊은 ' : ''}${Z.B.name}` };   // 통과 점수도 띠 안에(따로 띄우면 띠 · 점수와 겹쳤음)
 }
+/* ───── v102 봉인 바닥 ───── */
+const SEAL_ART = ['seal', 'seal_burst'].map(n => loadImg('fall_' + n, `assets/map/fall/${n}.webp`, true));
+const fallSealed = r => { for (const Z of game.fall.zones) if (Z.seal && r === sealRow(Z)) return ok(IMG.fall_seal); return false; };
+const sealRow = Z => Z.r1 - FALL.seal.up;
+function sealPut(Z, on) { for (let c = 1; c < COLS - 1; c++) lvl.set(c, sealRow(Z), on ? HARD : EMPTY); Z.seal = on; }
+/* 막대를 채운 사람의 회복(오너 2026-12-28: 막대 채운 사람만). 하트가 막대로 날아가 초록으로 찬다 */
+function fallHeal() { const g = game, p = g.p, h0 = p.hp; healBy(p.maxHp * FALL.heal); if (p.hp <= h0) return; g.hpFrom = h0; g.hudHp = h0; later(.45, () => { g.hpFrom = h0; g.hudHp = p.hp; g.hpFlash = 1; }); healCue(p.x, p.y - 20, 4); popup(p.x, p.y - 44, '+' + (p.hp - h0), '#7dffa8', true, null, 44); }
+/* 바닥이 깨진다: 흰 금빛 번쩍 → 큰 조각이 아래로 → 먼지. 떨어지던 속도 그대로 지나간다(연속도 안 끊김) */
+function sealBreak(Z) {
+  const g = game, p = g.p, y = sealRow(Z) * TILE; sealPut(Z, false); if (Z.siege) g.fall.brokeT = g.t; g.fx.push({ type: 'seal', x: WORLD_W / 2, y, t: 0, life: .7 });
+  g.shake = Math.max(g.shake, 14); g.whiteout = Math.max(g.whiteout, .22); g.slowT = Math.max(g.slowT || 0, .1); sfx.boom(); sfx.bigBoom && sfx.bigBoom(); vibrate(45);
+  chunks(WORLD_W / 2, y, 14, ['#3a3052', '#6a5a8a', '#ffd76a'], 320, 5); for (let i = 0; i < 5; i++) puff(TILE + (i + .5) * (WORLD_W - TILE * 2) / 5, y + 6, 1, 10, 10);
+  if (p.onGround) { p.onGround = false; p.vy = 120; }
+}
+function sealTick(dt, Z, row) {
+  const g = game, p = g.p, F = g.fall, S = FALL.seal; if (Z.wait > 0) Z.wait -= dt; if (!Z.seal) return;
+  const y = sealRow(Z) * TILE, gap = y - (p.y + p.h / 2);
+  if (Z.carded) { if (gap < S.near + Math.max(0, p.vy) * .05) sealBreak(Z); return; }   // 카드를 고르고 나면 닿기 직전에 깨진다
+  if (gap > 4 || !p.onGround) { if (!Z.siege) return; } else if (!Z.siege) { Z.siege = true; Z.sealT = 0; Z.next = S.first; F.missT = g.t; sfx.empty(); sfx.rumble(); g.shake = Math.max(g.shake, 7); for (const d of [-1, 1]) for (let i = 0; i < 4; i++) puff(p.x + d * (14 + i * 20), y - 4, 1, 14 - i * 2, 16 - i * 2); }
+  // 못 채우고 내려앉음: 몰려오는 괴물을 잡아 막대를 채운다
+  Z.sealT += dt; if (F.missT !== undefined && g.t - F.missT > .9) F.missT = undefined; F.sealT = (F.sealT || 0) + dt;
+  if (g.huntFull) { if (!Z.fullAt) { Z.fullAt = g.t; Z.wait = S.hold; for (const e of g.enemies) if (e.alive && e.siege) { e.alive = false; puff(e.x, e.y, 2, 8, 8); } } return; }
+  const A = g.enemies.filter(e => e.alive && e.siege), xt = Math.max(0, Z.sealT - S.rage.from), cap = Math.min(S.capMax, S.cap + Z.z) + Math.min(4, Math.floor(xt / S.rage.add));
+  if ((Z.next -= dt) > 0 || A.length >= cap) return;
+  Z.next = Math.max(S.everyMin, S.every - Z.z * .12 - Z.sealT * S.speedUp); sealSpawn(Z, y);
+}
+const sealCam = () => { const Z = game.fall.cur; return Z && Z.siege && Z.seal ? sealRow(Z) * TILE - view.worldH * .64 : null; };
+/* 한 무리: 자리에 표식 0.45초 → 나타남. 밟을 수 있는 괴물만, 주인공 바로 위에는 안 나온다 */
+function sealSpawn(Z, y) {
+  const g = game, p = g.p, q = Math.random(), side = p.x < WORLD_W / 2 ? 1 : -1, X = () => clamp(p.x + side * (80 + Math.random() * 100) * (Math.random() < .6 ? 1 : -1), TILE + 36, WORLD_W - TILE - 36);
+  const L = q < .38 ? [['eye', X(), y - 70 - Math.random() * 70]] : q < .62 ? [['sac', X(), y - 80 - Math.random() * 60]] : q < .82 ? [['mound', X(), y - ENEMY.mound.r]] : [0, 1, 2].map(i => ['bat', X() + i * 18, y - 130 - i * 22]);
+  for (const [k, x, yy] of L) {
+    g.fx.push({ type: 'mark', x, y: yy, r: k === 'bat' ? 14 : 20, col: '#ffb45a', t: 0, life: .45 });
+    later(.45, () => { if (!g.fall || g.fall.cur !== Z || Z.fullAt || !Z.seal) return; const o = k === 'mound' ? { dir: x < p.x ? 1 : -1, spd: 46, shootT: 9 } : k === 'bat' ? { sleep: true, ph: Math.random() * 6 } : { baseX: x, baseY: yy, ph: Math.random() * 6 }; const e = mkEnemy(k, clamp(x, TILE + 16, WORLD_W - TILE - 16), yy, o); e.B = Z.B; e.siege = true; e.dmg = Math.round(e.dmg * fallDmg(Z.z) * Math.min(FALL.seal.rage.max, 1 + Math.max(0, Z.sealT - FALL.seal.rage.from) * FALL.seal.rage.per)); g.enemies.push(e); puff(x, yy, 2, 8, 8); sfx.flap && sfx.flap(); });
+  }
+}
+/* 바닥 그림: 잠김 · 반쯤 빛남 · 곧 깨짐 석 장을 막대가 찬 만큼 겹친다. 막대가 이미 찼으면 처음부터 환하다 */
+function drawSeal() {
+  const g = game, s = view.s; if (!g.fall) return; const im = IMG.fall_seal, bu = IMG.fall_seal_burst;
+  for (const Z of g.fall.zones) {
+    if (!Z.seal) continue; const y = sealRow(Z) * TILE, Y = wy(y); if (Y < -80 * s || Y > view.H + 80 * s || !ok(im)) continue;
+    const k = g.huntFull && g.fall.cur === Z || Z.carded ? 1 : g.fall.cur === Z && Z.siege ? clamp(g.xp / g.xpNeed, 0, 1) : 0, fh = im.naturalHeight / 3, W = (WORLD_W - TILE * 2 + 16) * s, H = W * fh / im.naturalWidth, sh = k > .7 ? Math.sin(g.t * 60) * 1.4 * (k - .7) / .3 * s : 0, x = wx(TILE - 8) + sh, y0 = Y - H * .27;
+    ctx.drawImage(im, 0, 0, im.naturalWidth, fh, x, y0, W, H); const a1 = clamp(k * 2, 0, 1), a2 = clamp(k * 2 - 1, 0, 1), pu = .82 + .18 * Math.sin(g.t * 7);
+    if (a1 > 0) { ctx.globalAlpha = a1; ctx.drawImage(im, 0, fh, im.naturalWidth, fh, x, y0, W, H); } if (a2 > 0) { ctx.globalAlpha = a2 * pu; ctx.drawImage(im, 0, fh * 2, im.naturalWidth, fh, x, y0, W, H); } ctx.globalAlpha = 1;
+  }
+}
+function drawSealBurst(f, k, x, y, s) { const im = IMG.fall_seal_burst; if (!ok(im)) return; const n = 6, cw = im.naturalWidth / n, i = Math.min(n - 1, Math.floor(k * n)), W = (WORLD_W - TILE * 2 + 16) * s * 1.1, H = W * im.naturalHeight / cw; ctx.globalAlpha = k > .85 ? (1 - k) / .15 : 1; ctx.drawImage(im, i * cw, 0, cw, im.naturalHeight, x - W / 2, y - H * .36 + k * k * 70 * s, W, H); ctx.globalAlpha = 1; }
+
 /* ───── 점수 ───── */
 function fallScore(n) { const F = game.fall; n = Math.round(n); F.score += n; if (n >= 20) F.bump = 1; return n; }
 function fallChain() { const F = game.fall, m0 = fallMul(); F.chain++; F.bestChain = Math.max(F.bestChain, F.chain); const m = fallMul(); if (m > m0) { F.mulT = game.t; sfx.ping(); } return m; }
@@ -201,7 +253,7 @@ UI.showFallResult = function (o) {
 /* 도전 창의 칸(ui.js openModes에서 부른다) */
 function fallCardHTML() {
   const M = MODES.fall, open = modeOpen('fall'), m = modeState('fall'), left = Math.max(0, FALL.payN - m.n);
-  return `<div class="md ${open ? '' : 'lock'}"><div class="md-t">${M.name}</div><div class="md-s">${M.sub}</div><div class="md-i">${open ? `최고 점수 <b>${fallNum(m.best || 0)}</b> · 골드 보상 <b>${left}/${FALL.payN}</b>번 남음` : `챕터 ${M.open}을 깨면 열립니다`}</div><button class="btn gold" data-mode="fall" ${open ? '' : 'disabled'}>${open ? '뛰어들기' : '잠김'}</button></div>`;
+  return `<div class="md ${open ? '' : 'lock'}"><div class="md-t">${M.name}</div><div class="md-s">${M.sub}</div><div class="md-i">${open ? `최고 <b>${fallNum(m.best || 0)}</b> · 골드 <b>${left}/${FALL.payN}</b>` : `챕터 ${M.open}을 깨면 열립니다`}</div><button class="btn gold" data-mode="fall" ${open ? '' : 'disabled'}>${open ? '뛰어들기' : '잠김'}</button></div>`;
 }
 
 /* ───── 그리기 ───── */
@@ -247,7 +299,10 @@ function drawFallHud() {
   ctx.font = `${13 * s}px ${FONT}`; textOut(`${Z.z + 1}구역`, x, top + 6 * s, '#ffe9b0', 2.8);
   hudBar(x - pw / 2, top + 15 * s, pw, 6 * s, clamp((F.row - Z.r0) / (Z.r1 - Z.r0), 0, 1), 'gold');
   const ps = F.passT === undefined ? 0 : clamp(1 - (g.t - F.passT) / .7, 0, 1), b = 1 + F.bump * .1 + .5 * Math.sin(Math.PI * Math.min(1, ps * 1.15)); F.shown = F.shown === undefined || F.score < F.shown ? F.score : Math.abs(F.score - F.shown) < 2 ? F.score : F.shown + (F.score - F.shown) * .25;
-  ctx.font = `${Math.round(27 * s * b)}px ${FONT}`; textOut(fallNum(F.shown), W / 2, top + 50 * s, ps > .3 ? '#ffffff' : '#ffe27a', 4);
+  ctx.font = `${Math.round(27 * s * b)}px ${FONT}`; textOut(fallNum(F.shown), W / 2, top + 50 * s, ps > .3 ? '#ffffff' : F.over ? '#ffb13a' : '#ffe27a', 4);
+  if (F.best0 === undefined) F.best0 = modeState('fall').best || 0;   // v109 넘을 기록을 점수 밑에. 넘는 순간 점수가 크게 튀고 흰빛 → 그 뒤로 주황 점수
+  if (!CUE_OLD && F.best0 && !F.over && F.score > F.best0) { F.over = true; F.passT = g.t; sfx.reward(); vibrate(30); sparks(g.p.x, g.p.y - 20, 14, '#ffe27a', 240, .5, 3, true); }
+  if (!CUE_OLD && F.best0 && !F.over && F.chain < 2) { ctx.font = `${12 * s}px ${FONT}`; textOut(`최고 ${fallNum(F.best0)}`, W / 2, top + 72 * s, '#d8c8a8', 2.6); }
   if (F.chain >= 2) {
     const m = fallMul(), pop = F.mulT !== undefined ? clamp(1 - (g.t - F.mulT) / .25, 0, 1) : 0, hot = clamp((m - 1) / 3, 0, 1), col = `rgb(255,${Math.round(255 - hot * 110)},${Math.round(255 - hot * 195)})`, y = top + 73 * s;
     ctx.font = `${Math.round((15 + pop * 7) * s)}px ${FONT}`; textOut(m > 1 ? `${F.chain} 연속 ×${m % 1 ? m.toFixed(1) : m}` : `${F.chain} 연속`, W / 2, y, col, 3.2);

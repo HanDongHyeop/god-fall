@@ -9,6 +9,7 @@ const mframe = (t, kx = .06, ky = .10, cls = '') => { const w = MFRAME_WIN[t]; i
 /* v87-night 검토 반영: 작은 테두리 그림만 두면 빈 체크칸처럼 읽힘 → 그 신의 얼굴을 넣은 작은 초상(로비 프로필과 같은 얼굴 자르기) */
 const mframeMini = (id, t) => `<span class="mfmini"><span class="avc"><img src="assets/god/${id}/big_bare.webp" alt=""></span>${mframe(t, .04, .04)}</span>`;
 const GODS_PLANNED = 12;   // 캐릭터 칸 수(지금 6 + 앞으로 만들 6). 새 신을 넣으면 '준비 중' 칸이 하나씩 줄어든다
+const CX_OLD = /[?&]open=old(?:&|$)/.test(location.search);   // 상자 · 판 밖 연출 예전 모습(?open=old). chest.js도 씀
 const RANK_BG = { '희귀': ['#4a7fe0', '#213a86'], '영웅': ['#9150d6', '#45207a'], '전설': ['#d9962e', '#713f10'] };   // 카드 바탕(위·아래)
 /* 터지는 빛: 고리 하나와 불꽃 n개. 무대 좌표로 맨 위에 그리고 저절로 사라진다 */
 function sparkBurst(el, col, n = 14, size = 1) {
@@ -18,9 +19,13 @@ function sparkBurst(el, col, n = 14, size = 1) {
   for (let i = 0; i < n; i++) { const a = i / n * 6.283 + Math.random() * .4, d = (14 + Math.random() * 16) * size; h += `<b class="spk" style="--x:${(Math.cos(a) * d).toFixed(1)};--y:${(Math.sin(a) * d).toFixed(1)};animation-delay:${Math.round(Math.random() * 70)}ms"></b>`; }
   w.innerHTML = h; $('stage').append(w); setTimeout(() => w.remove(), 900);
 }
+/* v103 숫자 굴리기: from → to를 ms 동안(끝은 늘 정확한 값) */
+function rollNum(el, from, to, ms, f) { const t0 = performance.now(), tick = () => { if (!el.isConnected && performance.now() - t0 > 50) return; const k = Math.min(1, (performance.now() - t0) / ms), e = 1 - Math.pow(1 - k, 3); el.textContent = f(Math.round(from + (to - from) * e)); if (k < 1) requestAnimationFrame(tick); }; el.textContent = f(from); requestAnimationFrame(tick); setTimeout(() => { el.textContent = f(to); }, ms + 60); }
 function powerPill(p0, p1) {
   if (p1 === p0) return; const old = document.querySelector('.powpill'); if (old) old.remove();
   const el = document.createElement('div'), up = p1 > p0; el.className = 'powpill oL'; el.innerHTML = `<img src="${uiIcon('cur_power')}" alt=""><span>${p1}</span><em class="${up ? '' : 'dn'}">${up ? '▲' : '▼'}${Math.abs(p1 - p0)}</em>`;
+  const pw = !CX_OLD && document.querySelector('#topbar .pw'), pr = pw && pw.getBoundingClientRect();
+  if (pr && pr.width) { const S = $('stage').getBoundingClientRect(), n = el.children[1]; el.classList.add('at'); el.style.left = pr.left - S.left + 'px'; el.style.top = pr.top - S.top + 'px'; el.style.height = pr.height + 'px'; rollNum(n, p0, p1, 420, v => String(v)); $('stage').append(el); setTimeout(() => el.remove(), 1400); return; }   /* v103 흐름서 M-53: 바뀐 숫자가 제자리에서 구른다 */
   $('stage').append(el); setTimeout(() => el.remove(), 1300);
 }
 const fmt = n => n >= 999950 ? (n / 1e6).toFixed(1) + 'M' :   // v77 999,999가 '1000.0K'로 보이던 것(검토 지적) → 1.0M
@@ -38,11 +43,14 @@ function itemTile(it, extra = '', tag = 'button') {
 /* 탭 전환 렉(2026-11-12 v30): 탭을 누를 때마다 화면 전체를 innerHTML로 다시 만들어 그림이 새로 풀리는 동안 비어 보였다.
    같은 내용이면 손대지 않고(그림·스크롤 그대로), 장비 탭의 캐릭터·장비 두 화면은 따로 들고 있다가 갈아 끼운다 */
 let warmExisting = null;
-const setHTML = (el, h) => {
+/* v101(오너 2026-12-28): 신을 누르거나 임무를 받거나 재능을 올리면 화면을 새로 만들어 목록이 맨 위로 튀었다 → 같은 화면(view 이름이 같음)이면 보던 자리를 돌려놓는다. 탭 · 정렬을 바꾸면 view가 달라져 맨 위부터 */
+const setHTML = (el, h, view = '') => {
   if (el._h === h) return false;
-  el._h = h;
+  const at = el._view === view ? [...el.querySelectorAll('.scroll')].map(x => x.scrollTop) : [];
+  el._h = h; el._view = view;
   if (!warmExisting) {
     el.innerHTML = h;
+    if (at.some(Boolean)) el.querySelectorAll('.scroll').forEach((x, i) => { if (at[i]) x.scrollTop = at[i]; });
     return true;
   }
   // 이미 받아 둔 그림은 숨은 탭을 미리 그릴 때 다시 요청하지 않는다.
@@ -140,7 +148,7 @@ const UI = {
     this.nextHint(key);   // v78 F04 흐름서 M-06: 떨림 뒤 얻는 곳 탭이 숨 쉼
   },
   /* v78 F04: 꺼진 강화 단추의 이유(M-21 data-why · data-next) */
-  upWhy(slot, god) { const c = Meta.upgradeCost(slot, god), s = Meta.s; if (!Meta.equipped(slot, god)) return ''; if (Meta.levelOf(slot, god) >= Meta.lvCap(slot)) return 'data-why="최대 강화입니다"'; if (s.gold < c.gold) return `data-why="골드가 모자랍니다. 전투와 상점 골드 주머니에서 얻습니다" data-next="gold"`; if (s.scrolls[slot] < c.scroll) return `data-why="주문서가 모자랍니다. 상점 상자에서 얻습니다" data-next="scroll"`; return ''; },
+  upWhy(slot, god) { const c = Meta.upgradeCost(slot, god), s = Meta.s; if (!Meta.equipped(slot, god)) return ''; if (Meta.levelOf(slot, god) >= Meta.lvCap(slot)) return 'data-why="최대 강화입니다"'; if (s.gold < c.gold) return `data-why="골드가 모자랍니다. 전투와 상점 골드 주머니에서 얻습니다" data-next="gold"`; if (s.scrolls[slot] < c.scroll) return `data-why="두루마리가 모자랍니다. 상점 상자에서 얻습니다" data-next="scroll"`; return ''; },
   /* v78 F04(흐름서 M-06 모자람 뒤 다음 할 일): 0.35초 뒤 얻는 곳 아래 탭 아이콘이 두 번 숨 쉼(1.0 → 1.18배 × 2, 1.0초). 보석 = 임무, 에너지 · 골드 · 주문서 = 상점. 지금 탭 · 잠긴 탭이면 안 함 */
   /* v78b: 아래 탭 아이콘 숨 쉼(n번, 지연 ms) — nextHint(F04) · 상자 확인 뒤 장비 탭(F07) 공통. 지금 탭 · 잠긴 탭이면 안 함 */
   tabPing(tab, n = 1, delay = 0) { if (!tab || tab === this.tab) return; const b = document.querySelector(`#nav .nb[data-tab="${tab}"]`); if (!b || b.classList.contains('lock')) return; const im = b.querySelector('img'); if (!im || !im.animate) return; const up = { scale: '1.28', translate: '0 -5px', filter: 'brightness(1.45)' }, dn = { scale: '1', translate: '0 0', filter: 'brightness(1)' }, kf = [dn]; for (let i = 0; i < n; i++) kf.push(up, dn); try { im.animate(kf, { duration: 550 * n, delay, easing: 'ease-in-out' }); } catch (_) {} },
@@ -154,7 +162,7 @@ const UI = {
     this._tipT = setTimeout(() => { if (d.animate) d.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' }).onfinish = () => d.remove(); else d.remove(); if (this._tip === d) this._tip = null; }, 1800);
   },
   tipOff() { document.querySelectorAll('.rw-tip').forEach(d => d.remove()); this._tip = null; },
-  toast(t, ms = 1500) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(this._tt); this._tt = setTimeout(() => el.classList.remove('on'), ms); },
+  toast(t, ms = 1500) { const el = $('toast'); el.textContent = t; el.style.top = this.tab === 'gear' && $('lobby').classList.contains('on') && !$('pop').classList.contains('on') ? '42%' : '';   /* v111 장비 탭에서는 주인공 얼굴 대신 목록 위 */ el.classList.add('on'); clearTimeout(this._tt); this._tt = setTimeout(() => el.classList.remove('on'), ms); },
   /* v78 M-21 단추 누름(흐름서 09 M-21, 2026-12-13 밤): 판 밖 모든 단추 · 칸 · 카드가 같은 눌림.
      누르는 순간 0.05초 작아짐(작은 것일수록 더: 지름 50px 이하 0.90 · 90 이하 0.93 · 140 이하 0.95 · 그 위 0.97) → 떼면 0.16초 1.04배 넘쳤다 1.0(동작은 지금처럼 뗄 때 바로) / 밖으로 빠지거나 스크롤 = 0.1초 조용히 돌아옴.
      꺼진 단추(disabled)는 눌리지 않고 ±3px 0.22초 떨림 + empty(모자람 ±6px보다 작게), data-why가 있으면 이유를 알림 글로.
@@ -236,7 +244,7 @@ const UI = {
     this._warm = [...images.values()];   // 풀린 그림을 다시 쓸 수 있도록 붙잡아 둔다.
     return Promise.all(this._warm.map(im => im.decode ? im.decode().catch(() => {}) : null));
   },
-  go(tab) { if (tab !== this.tab) this._qAllDone = null; this.tab = tab; [...$('nav').children].forEach(b => b.classList.toggle('on', b.dataset.tab === tab)); for (const s of $('screens').children) s.classList.toggle('on', s.id === 's_' + tab); this.render(); },
+  go(tab) { if (tab !== this.tab) { this._qAllDone = null; this._qo = null; this._qBar = null; } this.tab = tab; [...$('nav').children].forEach(b => b.classList.toggle('on', b.dataset.tab === tab)); for (const s of $('screens').children) s.classList.toggle('on', s.id === 's_' + tab); this.render(); },
   render() { $('lobby').classList.toggle('early', Meta.early()); this['r_' + this.tab](); this.refreshTop(); },   /* v86 N25 챕터 1 전 새 계정: 잠긴 기능 자리 숨김(style.css #lobby.early) */
   refreshTop() {
     const s = Meta.s, st = Meta.stats();
@@ -244,10 +252,10 @@ const UI = {
     setHTML($('topbar'), `${mf ? `<button class="ava mf ${mfNew ? 'mfpop' : ''}" data-go="gods"><span class="avc"><img src="assets/god/${s.god}/big_bare.webp" alt=""></span>${mframe(mf, .05, .09)}</button>` : `<button class="ava" data-go="gods"><img src="assets/god/${s.god}/big_bare.webp" alt=""></button>`}<div class="tb-r"><div class="tb-1"><div class="cur oL"><img src="${uiIcon('cur_energy')}" alt="">${s.energy}/30</div><div class="cur oL"><img src="${uiIcon('cur_gold')}" alt="">${fmt(s.gold)}</div><div class="cur oL"><img src="${uiIcon('cur_gem')}" alt="">${fmt(s.gem)}</div></div><div class="tb-2"><span class="oL">${s.name}</span><span class="pw oL"><img src="${uiIcon('cur_power')}" alt="">${st.power}</span><button class="set" data-go="set">⚙</button></div></div>`);
     $('topbar').onclick = e => { const b = e.target.closest('[data-go]'); if (!b) return; sfx.tap(); if (b.dataset.go === 'gods') { this.sub = 'gods'; this.go('gear'); } else this.settings(); };
     const qb = document.querySelector('.nb[data-tab=quest]'), gb = document.querySelector('.nb[data-tab=gear]');
-    const setB = (el, on) => { if (!el) return; let d = el.querySelector('.badge'); if (on && !d) { d = document.createElement('i'); d.className = 'badge'; d.textContent = '!'; el.appendChild(d); d.style.right = '12%'; d.style.top = '6%'; } else if (!on && d) d.remove(); };
-    setB(qb, Meta.questBadge()); setB(gb, Meta.anyUpgrade() || Meta.godReady() || s.inv.some(i => i.isNew));
+    const setB = (el, on, up) => { if (!el) return; let d = el.querySelector('.badge'); if (on && !d) { d = document.createElement('i'); d.className = 'badge'; d.textContent = '!'; el.appendChild(d); d.style.right = '12%'; d.style.top = '6%'; } else if (!on && d) d.remove(); if (on && d) d.classList.toggle('up', !!up); };   // v102 빨간 점 = 받을 것 · 새 것, 초록 화살표(up) = 올릴 수 있음(장비 칸의 화살표와 같은 뜻). 전부 빨간 점이라 무엇이 급한지 안 보이던 것
+    setB(qb, Meta.questBadge()); { const fresh = s.inv.some(i => i.isNew); setB(gb, Meta.anyUpgrade() || Meta.godReady() || fresh, !fresh); }
     // v59 알림 점 통일(Y08): 받을 것 · 할 것이 있는 탭에는 같은 빨간 점
-    setB(document.querySelector('.nb[data-tab=shop]'), Meta.freeChestReady()); setB(document.querySelector('.nb[data-tab=talent]'), Meta.talentReady() && Meta.featOpen('talent'));
+    setB(document.querySelector('.nb[data-tab=shop]'), Meta.freeChestReady()); setB(document.querySelector('.nb[data-tab=talent]'), Meta.talentReady() && Meta.featOpen('talent'), true);
     this.navLocks(); this.topFx(s);
   },
   /* v69 N13 잠긴 탭: 그림을 어둡게 + 자물쇠 + '챕터 n'. 누르면 떨리고 열리는 조건을 알려 준다 */
@@ -281,26 +289,28 @@ const UI = {
     const tab = k => `.nb[data-tab="${k}"]`, god = id === 'god' ? GOD_BY[Meta.s.unl.gods[0]] : null, view0 = this.chapterView; let seen = false;
     const done = () => { if (!seen) { seen = true; Meta.featSeen(id); } }, brk = sel => () => { done(); const el = document.querySelector(sel); if (el) this.breakLock(el, () => this.refreshTop()); };
     const steps = id === 'talent' ? [
-      { sel: tab('talent'), pre: brk(tab('talent')), text: '<b>재능</b>이 열렸어!<br>어느 신으로 싸워도 계속 남는 힘이야.' },
-      { sel: '#s_talent .tc', mode: 'card', limit: 2500, text: '골드로 <b>공격력 · 체력</b>을 영원히 올려.<br>판이 어렵게 느껴지면 먼저 들러 봐!' },
+      { sel: tab('talent'), pre: brk(tab('talent')), text: '<b>재능</b>이 열렸어!' },
+      { sel: '#s_talent .tc', mode: 'card', limit: 2500, text: '골드로 <b>영원히</b> 강해져!' },
     ] : id === 'god' ? [   // v70 새 신 합류(챕터 첫 클리어 보상): 얼굴을 눌러 신 목록으로 → 그 신 카드가 빛난다
-      { mode: 'card', text: `새 신 <b>${god.name}</b> 합류!<br>이제 함께 싸울 수 있어.`, pre: () => { done(); sfx.cardUp(2); } },
-      { sel: '#topbar .ava', text: '얼굴을 누르면 <b>신을 바꿀 수</b> 있어.' },
-      { sel: `.gc[data-god="${god.id}"]`, mode: 'card', limit: 2500, text: `<b>${god.name}</b> · ${god.rank}<br>골라서 <b>출전</b>을 누르면 다음 판부터 함께해!`, wait: () => { const el = document.querySelector(`.gc[data-god="${god.id}"]`); if (el && !el.classList.contains('joined')) { el.classList.add('joined'); sparkBurst(el, god.rankCol, 18, 1.1); } return !!el; } },
+      { mode: 'card', text: `새 신 <b>${god.name}</b> 합류!`, pre: () => { done(); sfx.cardUp(2); } },
+      { sel: '#topbar .ava', text: '여기서 <b>신을 바꿔</b>!' },
+      { sel: `.gc[data-god="${god.id}"]`, mode: 'card', limit: 2500, text: `<b>${god.name}</b>, 고르고 출전!`, wait: () => { const el = document.querySelector(`.gc[data-god="${god.id}"]`); if (el && !el.classList.contains('joined')) { el.classList.add('joined'); sparkBurst(el, god.rankCol, 18, 1.1); } return !!el; } },
     ] : id === 'hard' ? [   // v70 어려움 첫 열림: 자물쇠가 깨지고 한 번 눌러 보게 한 뒤 보던 보통 섬으로 되돌린다
-      { sel: tab('battle'), skipIf: () => this.tab === 'battle', text: '<b>어려움</b>이 열렸어! 전투 탭으로 가 보자.' },
-      { pre: brk('#s_battle .dt.hd'), sel: '#s_battle .dt.hd', text: '<b>어려움</b>이 열렸어!<br>같은 섬을 더 사납게, 보상은 세 배로.' },
-      { sel: '#s_battle .ch-hard', mode: 'card', limit: 2500, text: '괴물이 <b>분노</b>하고 하트가 절반이야.<br>충분히 강해졌을 때 도전해 봐!', after: () => { if (isHard(this.chapterView)) { this.chapterView = view0; this.r_battle(); } } },
+      { sel: tab('battle'), skipIf: () => this.tab === 'battle', text: '<b>어려움</b>이 열렸어!' },
+      { pre: brk('#s_battle .dt.hd'), sel: '#s_battle .dt.hd', text: '<b>어려움</b>, 보상은 세 배!' },
+      { sel: '#s_battle .ch-hard', mode: 'card', limit: 2500, text: '괴물이 <b>분노</b>해. 조심!', hand: false, after: () => { if (isHard(this.chapterView)) { this.chapterView = view0; this.r_battle(); } } },
     ] : id === 'modes' ? [
-      { sel: tab('battle'), skipIf: () => this.tab === 'battle', text: '<b>도전</b>이 열렸어! 전투 탭으로 가 보자.' },
-      { pre: brk('#bModes'), sel: '#bModes', text: '<b>도전</b>이 열렸어!<br>에너지 없이 하루 두 번, 보스와 겨뤄 보상을 받아.' },
-      { sel: '#pop .md', mode: 'card', limit: 2500, text: '<b>보스 봉인전</b>: 2분 동안 보스에게 준 피해가 점수야.<br>챕터 3을 깨면 <b>심연의 장어</b>도 열려.' },
+      { sel: tab('battle'), skipIf: () => this.tab === 'battle', text: '<b>도전</b>이 열렸어!' },
+      { pre: brk('#bModes'), sel: '#bModes', text: '하루 두 번 <b>도전</b>!' },
+      { sel: '#pop .md', mode: 'card', limit: 2500, text: '2분 동안 <b>준 피해</b>가 점수!', hand: false },
     ] : [
-      { sel: tab('gear'), skipIf: () => this.tab === 'gear', text: '<b>대장간</b>이 열렸어! 장비 탭으로 가 보자.' },
-      { pre: () => { if (this.sub !== 'gear') { this.sub = 'gear'; this.r_gear(); } brk('#bForge')(); }, sel: '#bForge', text: '<b>대장간</b>이 열렸어!<br>같은 장비를 모아 <b>한 등급 위</b>로 합성하는 곳이야.' },
-      { sel: '#fgAll', mode: 'card', limit: 2500, text: '재료를 골라 합성하거나,<br><b>일괄 합성</b>으로 한 번에 합칠 수 있어.' },
+      { sel: tab('gear'), skipIf: () => this.tab === 'gear', text: '<b>대장간</b>이 열렸어!' },
+      { pre: () => { if (this.sub !== 'gear') { this.sub = 'gear'; this.r_gear(); } brk('#bForge')(); }, sel: '#bForge', text: '모아서 <b>한 등급 위</b>로!' },
+      { sel: '#fgAll', mode: 'card', limit: 2500, text: '<b>한 번에</b> 합성!' },
     ];
-    this.unlN = (this.unlN || 0) + 1; Guide.run(steps, () => { done(); this.refreshTop(); if (Meta.featNew()) setTimeout(() => this.unlockFlow(), 500); });
+    this.unlN = (this.unlN || 0) + 1; const run = L => Guide.run(L, () => { done(); this.refreshTop(); if (Meta.featNew()) setTimeout(() => this.unlockFlow(), 500); });
+    // v102 새 신은 말로 알리기 전에 합류 장면부터(chest.js godRise). 장면이 끝나면 '얼굴을 누르면 신을 바꿀 수 있어'로 이어진다
+    if (id === 'god' && this.godRise && this.godRise(god.id, true, 0)) { done(); const w = setInterval(() => { if ($('stage').querySelector('.grise')) return; clearInterval(w); if ($('lobby').classList.contains('on')) run(steps.slice(1)); }, 120); } else run(steps);
   },
   /* v52 재화 연출(Y02): 위쪽 칸의 에너지 · 골드 · 보석이 바뀌면 —
      늘었을 때: 방금 누른 자리에서 재화 그림이 칸으로 날아와 꽂히고(0.5초) 숫자가 올라가며 칸이 한 번 튄다.
@@ -343,6 +353,7 @@ const UI = {
 
   /* ───── 전투 ───── */
   r_battle() {
+    if (this._leapG !== Meta.s.god) { this._leapG = Meta.s.god; setTimeout(() => { this._leapI = ['land', 'jump', 'fall_a'].map(k => { const im = new Image(); im.src = `assets/god/${Meta.s.god}/${k}.png`; return im; }); }, 1500); }   // v103 출발 도약 그림을 미리
     const v = this.chapterView, CI = chapterInfo(v), open = Meta.chapterOpen(v), s = Meta.s, el = $('s_battle'), best = s.cleared[v] ? STAGES : s.best[v] || 0;
     // v43 [보통 | 어려움] 탭: 같은 섬 6개를 두 난이도로 본다. 화살표는 고른 난이도 안에서만 움직인다. 어려움 탭은 어려움 1이 열릴 때(보통 3 클리어) 풀린다
     const N = BIOMES.length, hard = CI.deep, n = v % N, hardOn = Meta.chapterOpen(N), hardNew = hardOn && !s.cleared[N] && !s.hardSeen;
@@ -356,20 +367,22 @@ const UI = {
     const rec = typeof REC_POWER !== 'undefined' ? REC_POWER[v] : 0;   // v38 권장 전투력(성장 시뮬레이션에서 뽑은 값)
     const pips = STAGE_PLAN.map((k, i) => `<i class="sp ${k} ${i < best ? 'done' : i === best && !s.cleared[v] ? 'now' : ''}"></i>`).join('');   // v88 다음에 할 판 = now(금 고리 — .cur는 재화 칸 이름이라 피함)
     // v45 섬 슬라이드: 같은 난이도의 섬 6개를 옆으로 늘어놓는다(가운데 = 보는 챕터, 좌우 2개까지만 보인다). 손가락으로 끌거나 화살표로 넘긴다
-    const base = hard ? N : 0, isles = BIOMES.map((B, i) => { const o = i - n; return `<div class="isl ${o ? '' : 'c'} ${Math.abs(o) > 2 ? 'far' : ''}" style="--o:${o}" data-i="${i}"><img class="isle ${Meta.chapterOpen(base + i) ? '' : 'lock'} ${hard ? 'deep' : ''}" src="assets/ui/isle${i + 1}.webp" alt=""></div>`; }).join('');
+    const base = hard ? N : 0, isles = BIOMES.map((B, i) => { const o = i - n; return `<div class="isl ${o ? '' : 'c'} ${Math.abs(o) > 2 ? 'far' : ''}" style="--o:${o}" data-i="${i}"><img class="isle ${Meta.chapterOpen(base + i) ? '' : 'lock'} ${hard ? 'deep' : ''}" src="assets/ui/isle${i + 1}.webp" alt="">${o || !open || CX_OLD ? '' : `<i class="isl-hero" data-n="${i}"><img src="assets/god/${s.god}/idle.png" alt=""></i>`}</div>`; }).join('');
     // 지금 깨야 하는 섬(이 난이도에서 아직 못 깬 첫 챕터)으로 바로 가는 단추: 그 섬이 오른쪽에 있으면 오른쪽 화살표 위, 왼쪽에 있으면 왼쪽 화살표 위
     const tgt = BIOMES.findIndex((B, i) => !s.cleared[base + i]), jump = tgt >= 0 && tgt !== n ? `<button class="jump ${tgt > n ? 'r' : 'l'}" data-jump="${tgt}"><small>깰 차례</small><b>${tgt > n ? '' : '‹‹ '}${tgt + 1}${tgt > n ? ' ››' : ''}</b></button>` : '';
     const starOn = open && !!s.cleared[0], sb = Meta.starBits(v), stars = starOn ? `<button class="ch-stars" id="bStars" aria-label="챕터 별 ${Meta.starN(v)}개">${[0, 1, 2].map(k => starImg(sb >> k & 1)).join('')}${Meta.starBoxReady(hard) ? '<i class="dot"></i>' : ''}</button>` : '';   // v90 흐름서 M-16
-    setHTML(el, `${dtab}<div class="ch-title oL"><span class="ch-no ${hard ? 'hd' : ''}">${CI.no}</span>${CI.B.name}</div><div class="ch-sub oL">${CI.sub}</div><div class="ch-best oL">${s.cleared[v] ? '클리어' : `최고 기록: ${best} / ${STAGES}판`}</div><div class="ch-pips">${pips}</div>${rec ? `<div class="ch-rec ${Meta.power() >= rec ? 'ok' : 'low'} oL"><img src="${uiIcon('cur_power')}" alt="">권장 전투력 <b>${fmt(rec)}</b></div>` : ''}
+    setHTML(el, `${dtab}<div class="ch-title oL"><span class="ch-no ${hard ? 'hd' : ''}">${CI.no}</span>${CI.B.name}</div><div class="ch-sub oL">${CI.sub}</div><div class="ch-line"><div class="ch-best oL">${s.cleared[v] ? '클리어' : `최고 기록: ${best} / ${STAGES}판`}</div><div class="ch-pips">${pips}</div>${rec ? `<div class="ch-rec ${s.cleared[v] && !CX_OLD ? 'done' : ''} ${Meta.power() >= rec ? 'ok' : 'low'} oL"><img src="${uiIcon('cur_power')}" alt="">권장 전투력 <b>${fmt(rec)}</b></div>` : ''}</div>
       <div class="isle-wrap"><div class="isles">${isles}</div><button class="arrow l oL" data-d="-1" ${n === 0 ? 'disabled' : ''}>‹</button><button class="arrow r oL" data-d="1" ${n === N - 1 ? 'disabled' : ''}>›</button>${jump}${open ? '' : `<div class="lockmsg oL">${Meta.chapterLockMsg(v)}</div>`}${stars}${hardInfo}</div>
       <div class="startbar"><button class="btn gold start" id="bStart" ${open ? '' : `disabled data-why="${Meta.chapterLockMsg(this.chapterView)}" data-nudge="#s_battle .lockmsg"`}><span>시작</span><small><img src="${uiIcon('cur_energy')}" alt="">×5</small></button><div class="bsub">전투 ${STAGE_PLAN.filter(k => k === 'fight').length}판 · 휴식 ${STAGE_PLAN.filter(k => k === 'rest').length}판 · 중간 보스 · 최종 보스</div><button class="btn blue modesbtn ${mLock ? 'lock' : ''}" id="bModes">${!mLock ? '' : `<i class="nlock"><img src="${uiIcon('ico_lock')}" alt=""></i>`}도전${((modeOpen('seal') ? modeLeft('seal') : 0) + (modeOpen('eel') ? modeLeft('eel') : 0) > 0 || (modeOpen('seal') ? modeWeekReady('seal') : 0) + (modeOpen('eel') ? modeWeekReady('eel') : 0) > 0) ? '<i class="dot"></i>' : ''}</button>${idle ? `<button class="btn idlebtn ${idle.ready ? 'ready' : ''} ${idle.full ? 'full' : ''}" id="bIdle"><img src="${uiIcon('chest_open')}" alt=""><span class="oL">공물</span><i class="ibar"><i style="width:${Math.round(idle.ms / idle.cap * 100)}%"></i></i>${idle.ready ? '<i class="dot"></i>' : ''}</button>` : ''}</div>`);
+    this.heroSpot();
     el.onclick = e => {
+      if (!CX_OLD && e.target.closest('.ch-line')) { const b = el.querySelector('.bsub'); if (b) { sfx.tap(); this.toast(b.textContent, 2200); } return; }   // v103 시작 아래 있던 구성 설명은 판 점 줄을 누르면
       const a = e.target.closest('.arrow'); if (a && !a.disabled) { sfx.tap(); this.slideTo(base + clamp(n + +a.dataset.d, 0, N - 1), 260); return; }
       const jp = e.target.closest('.jump'); if (jp) { sfx.tap(); this.slideTo(base + +jp.dataset.jump, 420); return; }
       const dt = e.target.closest('.dt'); if (dt) { const h = +dt.dataset.h; if (h === +hard) return; sfx.tap();
         if (h && !hardOn) { this.toast(Meta.chapterLockMsg(N)); return; }
         if (h && !s.hardSeen) { s.hardSeen = true; Meta.save(); }
-        this.chapterView = (h ? N : 0) + n; this.r_battle(); return; }
+        { let v = (h ? N : 0) + n; if (h && !CX_OLD) while (v > N && !Meta.chapterOpen(v)) v--;   /* v113 보던 섬의 어려움이 아직 잠겼으면 열린 것까지 내려간다(챕터 1을 막 깨고 '어려움이 열렸어!'를 누르면 잠긴 어려움 2가 나오던 것) */ this.chapterView = v; } this.r_battle(); return; }
       if (e.target.closest('#bStart')) this.start();
       if (e.target.closest('#bModes')) { sfx.tap(); this.openModes(); }
       if (e.target.closest('#bIdle')) { sfx.tap(); this.idlePop(); }
@@ -388,8 +401,8 @@ const UI = {
     $('pop').querySelectorAll('[data-sb]').forEach(b => b.onclick = () => {
       const at = +b.dataset.sb, B = Meta.starBoxes(hard).find(x => x.at === at); if (B.got) return;
       if (!B.ready) { sfx.empty(); this.rwTip(b, B.rw, `별 ${at}개면`, `${at - Meta.starSum(hard)}개 남음`); return; }
-      const r = Meta.starBoxClaim(hard, at); if (!r) return; sfx.reward(); this.starPop(c); const x = $('pop').querySelector(`[data-sb="${at}"]`); if (x) { x.classList.add('pop'); sparkBurst(x, '#ffd34d', 16, 1); }
-      if (r.item) this.toast(`${GRADES[r.item.g].name} 장비를 받았습니다`); this.refreshTop(); this.r_battle();
+      const r = Meta.starBoxClaim(hard, at); if (!r) return; sfx.reward(); this.starPop(c); const x = $('pop').querySelector(`[data-sb="${at}"]`); if (x) { x.classList.add('pop'); sparkBurst(x, '#ffd34d', 16, 1); this.rwTip(x, B.rw, '받았어요!'); }   /* v113 별 상자: 받은 것 모두를 상자 위 말풍선으로(예전엔 어두운 위쪽 줄의 보석만 올랐다) */
+      if (r.item && !x) this.toast(`${GRADES[r.item.g].name} 장비를 받았어요`); this.refreshTop(); this.r_battle();
     });
   },
   /* v90 결과 화면 별 줄(흐름서 M-16). tS = 첫 새 별이 내려앉기 시작하는 시각 */
@@ -459,22 +472,38 @@ const UI = {
     wrap.onpointerup = end; wrap.onpointercancel = end;
   },
   start() {
-    if (runPending) return;
+    if (runPending || this._leap) return;
     const s = Meta.s; Meta.tick(); sfx.init();
     if (!Meta.chapterOpen(this.chapterView)) return;
     if (!s.equip.weapon) { this.toast('무기를 장착해야 출발할 수 있습니다'); this.sub = 'gear'; this.go('gear'); return; }
     if (s.energy < 5) { sfx.empty(); this.lack($('bStart') || document.querySelector('.startbtn'), 'energy'); this.toast('에너지가 모자랍니다. 상점에서 채울 수 있습니다'); return; }
     Meta.spendEnergy(); s.chapter = this.chapterView; Meta.save();
-    this.cover(); startRun({ chapter: this.chapterView, startSound: true });
+    const ch = this.chapterView, go = () => { this.closePop(); this.cover(); startRun({ chapter: ch, startSound: true }); }; if (!this.leap(go)) go();
+  },
+  /* v103 로비 섬 위에 지금 신이 서 있다(출발하면 여기서 뛰어내린다). 자리 = 섬 그림마다 앞쪽 땅(그림 폭 · 높이의 몫) */
+  heroSpot() {
+    const h = document.querySelector('#s_battle .isl.c .isl-hero'), im = h && h.parentNode.querySelector('.isle'); if (!h || !im || !im.naturalWidth || !im.offsetWidth) { if (im && !im.complete) im.addEventListener('load', () => this.heroSpot(), { once: true }); return; }
+    const P = [[.47, .655], [.42, .55], [.52, .47], [.5, .665], [.47, .66], [.5, .575]][+h.dataset.n] || [.5, .65], k = Math.min(im.offsetWidth / im.naturalWidth, im.offsetHeight / im.naturalHeight), w = im.naturalWidth * k, H = im.naturalHeight * k;
+    h.style.left = im.offsetLeft + (im.offsetWidth - w) / 2 + w * P[0] + 'px'; h.style.top = im.offsetTop + (im.offsetHeight - H) / 2 + H * P[1] + 'px'; h.style.visibility = ''; h.classList.add('ok'); if (!this._spotR) { this._spotR = true; addEventListener('resize', () => this.heroSpot()); }
+  },
+  /* v103 흐름서 M-51 출발 도약: 예전엔 [시작]을 누르면 화면만 어두워졌다가 판 안에서 떨어지고 있었다 → 고른 신이 섬 앞에 톡 나타나 뛰어올랐다가 화면 아래로 떨어지고(0.56초), 그대로 판 안의 낙하로 이어진다. 그림 = 판 안과 같은 프레임. ?leap=old = 예전 */
+  leap(go) {
+    const isl = document.querySelector('#s_battle .isl.c .isle'), S = $('stage'), id = Meta.s.god; if (/[?&]leap=old/.test(location.search) || window.__noLeap || !isl || !isl.animate || document.hidden || this.tab !== 'battle') return false;
+    const F = ['land', 'jump', 'fall_a'].map(k => `assets/god/${id}/${k}.png`), sr = S.getBoundingClientRect(), r = isl.getBoundingClientRect(), u = sr.width / 100, hs = document.querySelector('#s_battle .isl.c .isl-hero.ok'), hr = hs && hs.getBoundingClientRect(), z = 34 * u, x = hr ? hr.left - sr.left : r.left - sr.left + r.width / 2, y = hr ? hr.top - sr.top : r.top - sr.top + r.height * .66; if (hs) hs.style.visibility = 'hidden';
+    const h = document.createElement('div'); h.id = 'leap'; h.innerHTML = F.map((f, i) => `<img src="${f}" alt="" style="opacity:${i ? 0 : 1}">`).join(''); h.style.cssText = `position:absolute;z-index:80;pointer-events:none;width:${z}px;height:${z}px;left:${x - z / 2}px;top:${y - z * .75}px;transform-origin:50% 75%`; for (const im of h.children) im.style.cssText += ';position:absolute;inset:0;width:100%;height:100%'; S.appendChild(h); this._leap = h; const lid = document.createElement('i'); lid.style.cssText = 'position:absolute;inset:0;z-index:79'; S.appendChild(lid);   // 뛰어내리는 동안 다른 것이 눌리지 않게
+    const D = 620, down = sr.height - y + z; h.animate([{ transform: hs ? 'none' : 'scale(.2)', offset: 0, easing: 'cubic-bezier(.2,1,.4,1)' }, { transform: 'scale(1.14, .8)', offset: .2, easing: 'cubic-bezier(.2,.7,.3,1)' }, { transform: `translateY(${-26 * u}px) scale(.96, 1.06)`, offset: .52, easing: 'cubic-bezier(.6,0,.9,.5)' }, { transform: `translateY(${down}px) scale(2)`, offset: 1 }], { duration: D, fill: 'both' });
+    const [a, b, c] = h.children; a.animate([{ opacity: 1 }, { opacity: 1, offset: .2 }, { opacity: 0, offset: .201 }, { opacity: 0 }], { duration: D, fill: 'both' }); b.animate([{ opacity: 0 }, { opacity: 0, offset: .2 }, { opacity: 1, offset: .201 }, { opacity: 1, offset: .55 }, { opacity: 0, offset: .551 }, { opacity: 0 }], { duration: D, fill: 'both' }); c.animate([{ opacity: 0 }, { opacity: 0, offset: .55 }, { opacity: 1, offset: .551 }, { opacity: 1 }], { duration: D, fill: 'both' });
+    isl.animate([{ translate: '0 0' }, { translate: '0 0', offset: .2 }, { translate: `0 ${3.2 * u}px`, offset: .32 }, { translate: `0 ${-1 * u}px`, offset: .7 }, { translate: '0 0' }], { duration: D }); setTimeout(() => sfx.flap && sfx.flap(), 110); vibrate(15);
+    setTimeout(() => { h.remove(); lid.remove(); this._leap = null; go(); }, D - 60); return true;
   },
   /* v38 새 계정 로비 안내(첫 판을 마치고 돌아왔을 때 한 번): 보상 → 상자 열기 → 일괄 장착 → 강화 → 전투력 → 다시 도전.
      궁수의 전설 2 초반처럼 한 걸음씩 '여기를 누르세요'(딤 · 포커스 · 강제 터치). 건너뛰어도 보상은 받는다 */
   ftueLobby() {
     const f = Meta.s.ftue; if (!f || f.stage !== 1 || Guide.running || !$('lobby').classList.contains('on')) return;
     const R = FTUE.reward, give = () => { if (!f.rewarded) { f.rewarded = true; Meta.ftueReward(); } };
-    const end = skipped => { if (skipped && !f.rewarded) { give(); this.toast('첫 낙하 보상을 받았습니다'); } f.stage = 2; Meta.save(); this.render(); setTimeout(() => this.unlockFlow(), 500); };
+    const end = skipped => { if (skipped && !f.rewarded) { give(); this.toast('첫 낙하 보상을 받았어요'); } f.stage = 2; Meta.save(); this.render(); setTimeout(() => this.unlockFlow(), 500); };
     const reward = next => {
-      this.popup(`<div class="card-pop" style="--c:#d9962e;--d:#713f10"><div class="hd">첫 낙하 보상</div><div class="note" style="color:#fff;text-align:center">무사히 돌아왔군요! 다음 낙하를 위한 선물입니다.</div><div class="ft-rw"><div><img src="${uiIcon('cur_gold')}" alt=""><b class="oL">${fmt(R.gold)}</b></div><div><img src="${uiIcon('cur_gem')}" alt=""><b class="oL">${R.gem}</b></div><div><img src="${uiIcon('cur_scroll')}" alt=""><b class="oL">×${R.scroll * 6}</b></div></div><button class="btn gold" id="ftGo" style="width:100%">받기</button></div>`);
+      this.popup(`<div class="card-pop" style="--c:#d9962e;--d:#713f10"><div class="hd">첫 낙하 보상</div><div class="note" style="color:#fff;text-align:center">다시 일어설 선물이야!</div><div class="ft-rw"><div><img src="${uiIcon('cur_gold')}" alt=""><b class="oL">${fmt(R.gold)}</b></div><div><img src="${uiIcon('cur_gem')}" alt=""><b class="oL">${R.gem}</b></div><div><img src="${uiIcon('cur_scroll')}" alt=""><b class="oL">×${R.scroll * 6}</b></div></div><button class="btn gold" id="ftGo" style="width:100%">받기</button></div>`);
       $('pop').onclick = null;
       $('ftGo').onclick = () => { sfx.reward(); give(); this.closePop(); this.render(); next(); };
     };
@@ -483,31 +512,30 @@ const UI = {
     const upPop = () => { const p = $('pop'); if (!p.classList.contains('on') || p.classList.contains('out')) this.slotPop('weapon'); };
     Guide.run([
       { call: reward },
-      { sel: tab('shop'), text: '<b>상점</b>에서 상자를 열면 장비가 나와.' },
-      { sel: '[data-pull="obsidian"][data-free="1"]', text: '<b>흑요석 상자</b>를 무료로 한 번 열어 보자!', limit: 2500 },
-      { sel: '#gaOk', text: '', limit: 12000, skipIf: () => !$('gacha').classList.contains('on') },
-      { sel: tab('gear'), text: '얻은 장비를 껴 볼까?' },
+      { sel: tab('shop'), text: '<b>상자</b>를 열러 가자!' },
+      { sel: '[data-pull="obsidian"][data-free="1"]', text: '<b>무료</b>로 한 번!', limit: 2500 },
+      { sel: '#gaOk', dim: false, text: '', limit: 12000, wait: () => { const b = $('gaOk'); return !!b && (!b.getAnimations || b.getAnimations().every(x => x.playState === 'finished')); }, skipIf: () => !$('gacha').classList.contains('on') },
+      { sel: tab('gear'), text: '<b>장비</b>를 입자!', pre: () => { const b = $('gaOk'); if ($('gacha').classList.contains('on') && b) b.click(); } },   // v102 상자 화면이 남아 있으면 닫고 간다
       { sel: '.st[data-sub="gear"]', skipIf: () => this.sub === 'gear', limit: 1500 },
-      { sel: '#bBest', text: '<b>일괄 장착</b>을 누르면 가장 좋은 장비를 한 번에 껴.', skipIf: () => !Meta.bestPlan().length, limit: 2500 },
-      { sel: '.slot[data-slot="weapon"]', text: '장비 <b>칸</b>을 눌러 강화하자.<br>칸을 강화해 두면 장비를 바꿔도 레벨이 남아.', limit: 2500 },
-      { sel: '#pop.on:not(.out) #ipUpMax', text: '골드와 두루마리로 <b>한 번에 강화</b>!', limit: 1500, pre: upPop, recover: upPop, skipIf: () => { const b = $('ipUpMax'); return !b || b.disabled; } },
-      { sel: '#pop.on:not(.out) #ipUp', text: '골드와 두루마리로 <b>강화</b>!', limit: 1500, pre: upPop, recover: upPop, skipIf: () => Meta.s.slotLv.weapon > 1 },
-      { pre: () => this.closePop(), sel: '.pw', mode: 'card', pad: 1.6, text: '<b>전투력</b>이 올랐어!<br>전투력은 장비 · 재능 · 캐릭터를 모두 합친 내 강함이야.' },
-      { sel: tab('battle'), text: '강해졌으니 다시 내려가 보자.' },
-      { sel: '#bStart', mode: 'card', text: `챕터마다 <b>권장 전투력</b>이 있어. 막히면 장비${Meta.featOpen('talent') ? '와 재능' : ''}을 키우고 다시 도전해!` },
+      { sel: '#bBest', text: '좋은 것만 <b>한 번에!</b>', skipIf: () => !Meta.bestPlan().length, limit: 2500 },
+      { sel: '.slot[data-slot="weapon"]', text: '<b>무기</b>를 더 세게!', limit: 2500 },
+      { sel: '#pop.on:not(.out) #ipUpMax', text: '<b>한 번에</b> 강화!', limit: 1500, pre: upPop, recover: upPop, skipIf: () => { const b = $('ipUpMax'), p = $('pop'); return p.classList.contains('on') && !p.classList.contains('out') && (!b || b.disabled); } },
+      { sel: '#pop.on:not(.out) #ipUp', text: '<b>강화</b>!', limit: 1500, pre: upPop, recover: upPop, skipIf: () => Meta.s.slotLv.weapon > 1 },
+      { sel: tab('battle'), pre: () => this.closePop(), text: '<b>강해졌어!</b> 다시 가자' },
+      { sel: '#bStart', text: '<b>출발!</b>', limit: 2500 },   // v103 읽는 카드 둘(전투력 · 권장 전투력)을 빼고 바로 다음 판으로 보낸다(기준표: 보상은 바로 쓰고 곧장 다음 판)
     ], end);
   },
   enterGame() { $('lobby').classList.remove('on'); $('pause').classList.add('on'); $('mResult').classList.remove('on'); },
-  backToLobby() { if (runPending) return; eelPickClose(); verCheck(); this.unlN = 0; this.cover(); game.state = 'title'; game.p = null; { const nq = Meta.qsStep(); if (nq) setTimeout(() => { if (!Guide.running && !Guide.active) this.toast(`임무 탭에 [${{ begin: '새싹', attend: '출석', week: '주간', mail: '우편' }[nq]}] 칸이 생겼어요`); }, 1400); }   /* v86 N25 챕터 1 첫 클리어 뒤 돌아올 때마다 임무 탭 칸 하나씩 */ $('pause').classList.remove('on'); $('mResult').classList.remove('on'); $('mPause').classList.remove('on'); $('lobby').classList.add('on'); this.go('battle'); sfx.bgmFor && sfx.bgmFor('lobby'); ctx.clearRect(0, 0, view.W, view.H); if (Meta.s.ftue && Meta.s.ftue.stage === 1) setTimeout(() => this.ftueLobby(), 450); else setTimeout(() => this.unlockFlow(), 600); },
+  backToLobby() { if (runPending) return; eelPickClose(); verCheck(); this.unlN = 0; this.cover(); game.state = 'title'; game.p = null; if (game.tut) { game.tut = false; game.tutS = null; } tutSkipBtn(false); { const nq = Meta.qsStep(); if (nq) setTimeout(() => { if (!Guide.running && !Guide.active) this.toast(`임무 탭에 [${{ begin: '새싹', attend: '출석', week: '주간', mail: '우편' }[nq]}] 칸이 생겼어요`); }, 1400); }   /* v86 N25 챕터 1 첫 클리어 뒤 돌아올 때마다 임무 탭 칸 하나씩 */ $('pause').classList.remove('on'); $('mResult').classList.remove('on'); $('mPause').classList.remove('on'); $('lobby').classList.add('on'); this.go('battle'); sfx.bgmFor && sfx.bgmFor('lobby'); ctx.clearRect(0, 0, view.W, view.H); if (Meta.s.ftue && Meta.s.ftue.stage === 1) setTimeout(() => this.ftueLobby(), 1150)   /* v111 돌아와 골드가 오르는 것을 보고 나서 선물 창 */; else setTimeout(() => this.unlockFlow(), 600); },
   pause() {
     const g = game; if (g.state !== 'play') return;
     g.state = 'pause'; input.clearAll(); sfx.tap();
     const st = g.st, p = g.p, run = { hurt: g.hurtN || 0, bossHurt: g.bossHurtN || 0, time: g.runT || 0, high: g.highN || 0 };   // v90 챕터 별 지금 기록
     const el = $('mPause'); el.classList.add('on');
-    el.innerHTML = `<div class="card-pop" style="--c:#a2622a;--d:#5e3414"><div class="hd">일시정지</div><div class="ip-st">능력치</div><div class="ip-sk"><div>공격력 ${p.atk} · 체력 ${p.hp}/${p.maxHp} · 탄창 ${p.maxAmmo}</div><div>${g.fall ? `${g.fall.cur.z + 1}구역 · 점수 ${fallNum(g.fall.score)}` : `챕터 ${chapterOf(g.wave) + 1} · ${stageOf(g.wave)}/${STAGES}판`} · 처치 ${g.kills} · 파편 ${p.shards}</div>${g.mode || g.tut ? '' : (R => `<div class="ip-star">${starImg(1)}${R[1].name}: ${R[1].cur(run)} · ${R[2].name}: ${R[2].cur(run)}</div>`)(Meta.starRules(g.chapter))}</div><div class="ip-st">얻은 능력</div>${learnedHTML()}<div class="ip-acts"><button class="btn red" id="pQuit">포기</button><button class="btn gray" id="pMute">소리 ${sfx.muted ? '켜기' : '끄기'}</button><button class="btn green" id="pGo">계속</button></div></div>`;
+    el.innerHTML = `<div class="card-pop" style="--c:#a2622a;--d:#5e3414"><div class="hd">일시정지</div><div class="ip-st">능력치</div><div class="ip-sk"><div>공격력 ${CUE_OLD ? p.atk : Math.round(atkNow())} · 체력 ${p.hp}/${p.maxHp} · 탄창 ${p.maxAmmo}</div><div>${g.fall ? `${g.fall.cur.z + 1}구역 · 점수 ${fallNum(g.fall.score)}` : `챕터 ${chapterOf(g.wave) + 1} · ${stageOf(g.wave)}/${STAGES}판`} · 처치 ${g.kills} · 파편 ${p.shards}</div>${g.mode || g.tut ? '' : (R => `<div class="ip-star">${starImg(1)}${R[1].name}: ${R[1].cur(run)} · ${R[2].name}: ${R[2].cur(run)}</div>`)(Meta.starRules(g.chapter))}</div><div class="ip-st">얻은 능력</div>${learnedHTML()}<div class="ip-acts"><button class="btn red" id="pQuit">포기</button><button class="btn gray" id="pMute">소리 ${sfx.muted ? '켜기' : '끄기'}</button><button class="btn green" id="pGo">계속</button></div></div>`;
     $('pGo').onclick = () => { el.classList.remove('on'); g.state = 'play'; input.blockUntil = performance.now() + 120; };
     $('pMute').onclick = e => { sfx.setMute(!sfx.muted); e.target.textContent = `소리 ${sfx.muted ? '켜기' : '끄기'}`; };
-    $('pQuit').onclick = () => { el.classList.remove('on'); finishRun(true); };
+    $('pQuit').onclick = () => { el.classList.remove('on'); if (g.tut && g.tutS && g.tutS.v2) { g.state = 'play'; exitTutorial(); return; }   /* v106 튜토리얼에서 [포기] = 건너뛰기(결과 화면 · 정산 없이) */ finishRun(true); };
   },
   /* 죽은 뒤 이어하기. 횟수가 남았으면 창을 띄우고 true */
   offerContinue() {
@@ -526,6 +554,7 @@ const UI = {
   showResult(r, rw) {
     if (rw.cleared && typeof GFLog === 'function') GFLog('챕터 클리어', `챕터 ${r.chapter + 1}`);
     $('pause').classList.remove('on');
+    const again = !r.clear && !CX_OLD && !(Meta.s.ftue && Meta.s.ftue.stage < 2) /* 튜토리얼을 거친 계정은 끝나도 stage 2로 남는다 */ && Meta.s.energy >= 5 && Meta.s.total.runs > 3 && Meta.chapterOpen(r.chapter);   /* v110 졌을 때 한 번에 다시 도전(에너지가 있을 때만 · 처음 세 판은 로비에서 강해지는 법을 먼저 보게) */
     const items = rw.drops.map(it => itemTile(it, 'mini', 'div')).join('');
     const sc = Object.keys(rw.scrolls).map(k => `<div class="cu"><img src="${uiIcon('cur_scroll')}" alt=""><img class="mini" style="inset:auto;left:-6%;top:-6%;width:44%;height:44%" src="${uiIcon(k === 'weapon' ? 'w_' + Meta.s.god : k + '_a')}" alt=""><b class="oL">${rw.scrolls[k]}</b></div>`).join('');
     const el = $('mResult'); el.classList.add('on'); el.classList.remove('skip'); el.classList.toggle('win', !!r.clear);
@@ -539,9 +568,10 @@ const UI = {
     el.style.setProperty('--rw', tRw + 's'); el.style.setProperty('--ok', tOk + 's'); el.style.setProperty('--gap', gap + 's');
     el.innerHTML = `${r.clear ? '<div class="rs-rays"></div>' : ''}<div class="rs-t oL" style="color:${r.clear ? '#ffd24a' : '#ff6a78'}">${r.clear ? (isHard(r.chapter) ? `어려움 ${chapterInfo(r.chapter).no} 클리어!` : `챕터 ${r.chapter + 1} 클리어!`) : '심연에 떨어졌다'}</div>
       <div class="rs-g"><div><b class="oL" data-n="${Math.min(STAGES, rw.cleared)}" data-suf="/${STAGES}">${Math.min(STAGES, rw.cleared)}/${STAGES}</b>${rw.newBest ? '<i class="rs-new oL">새 기록!</i>' : ''}통과한 판</div><div><b class="oL" data-n="${r.kills}">${r.kills}</b>처치</div><div><b class="oL" data-n="${r.high || 0}" data-suf="번">${r.high || 0}번</b>신성 폭주</div></div>
-      ${this.masteryRes(rw.mastery)}${this.starRes(rw.stars, tS)}<div class="rs-r"><h4>획득 보상</h4>${rw.first ? `<div class="rs-note first st oL" style="--sd:${tA}s">첫 클리어 보너스 · 보석 +${rw.firstGem || REWARD.gemFirstClear}</div>` : ''}${rw.newGod ? `<div class="rs-note first st god oL" style="--sd:${tB}s"><img src="assets/god/${rw.newGod}/idle.png" alt="">새 신 ${GOD_BY[rw.newGod].name} 합류!</div>` : ''}<div class="rs-items">${rw.gold ? `<div class="cu"><img src="${uiIcon('cur_gold')}" alt=""><b class="oL">${fmt(rw.gold)}</b></div>` : '<div class="rs-note">받은 보상이 없습니다</div>'}${rw.gem ? `<div class="cu"><img src="${uiIcon('cur_gem')}" alt=""><b class="oL">${rw.gem}</b></div>` : ''}${rw.abyss ? `<div class="cu ab"><img src="${uiIcon('cur_abyss')}" alt=""><b class="oL">${rw.abyss}</b></div>` : ''}${items}${sc}</div>${!rw.cleared && !r.bosses ? '<div class="rs-note">웨이브를 통과해야 스크롤과 장비를 받습니다</div>' : ''}</div>
-      <button class="btn gold" id="rsOk" style="width:calc(var(--u)*56)">확인</button>`;
-    $('rsOk').onclick = () => { sfx.tap(); this.backToLobby(); };
+      ${this.masteryRes(rw.mastery)}${this.starRes(rw.stars, tS)}<div class="rs-r"><h4>획득 보상</h4>${rw.first ? `<div class="rs-note first st oL" style="--sd:${tA}s">첫 클리어 보너스 · 보석 +${rw.firstGem || REWARD.gemFirstClear}</div>` : ''}${rw.newGod ? `<div class="rs-note first st god oL" style="--sd:${tB}s"><img src="assets/god/${rw.newGod}/idle.png" alt="">새 신 ${GOD_BY[rw.newGod].name} 합류!</div>` : ''}<div class="rs-items">${rw.gold ? `<div class="cu"><img src="${uiIcon('cur_gold')}" alt=""><b class="oL">${fmt(rw.gold)}</b></div>` : '<div class="rs-note">받은 보상이 없습니다</div>'}${rw.gem ? `<div class="cu"><img src="${uiIcon('cur_gem')}" alt=""><b class="oL">${rw.gem}</b></div>` : ''}${rw.abyss ? `<div class="cu ab"><img src="${uiIcon('cur_abyss')}" alt=""><b class="oL">${rw.abyss}</b></div>` : ''}${items}${sc}${!rw.cleared && !r.bosses && !CX_OLD ? `<div class="cu miss"><img src="${uiIcon('cur_scroll')}" alt=""></div><div class="cu miss"><img src="${uiIcon('armor_a')}" alt=""></div>` : ''}</div>${!rw.cleared && !r.bosses ? `<div class="rs-note">${CX_OLD ? '판을 통과해야 두루마리와 장비를 받습니다' : '한 판만 통과해도 받아요'}</div>` : ''}</div>
+      ${again ? `<div class="rs-acts"><button class="btn gray" id="rsOk">로비로</button><button class="btn gold" id="rsRe">다시 도전 <small><img src="${uiIcon('cur_energy')}" alt="">×5</small></button></div>` : '<button class="btn gold" id="rsOk" style="width:calc(var(--u)*56)">확인</button>'}`;
+    if (again) $('rsRe').onclick = () => { if (runPending) return; sfx.tap(); Meta.tick(); if (Meta.s.energy < 5) { this.backToLobby(); return; } Meta.spendEnergy(); Meta.save(); el.classList.remove('on'); this.cover(); startRun({ chapter: r.chapter, startSound: true }); };
+    $('rsOk').onclick = () => { sfx.tap(); if (r.clear && rw.first && !CX_OLD && (r.chapter + 1) % BIOMES.length && Meta.chapterOpen(r.chapter + 1) && !Meta.s.cleared[r.chapter + 1]) { this.chapterView = Meta.s.chapter = r.chapter + 1; Meta.save(); }   /* v113 처음 깼으면 큰 [시작]이 다음 챕터를 가리키게 */ this.backToLobby(); };
     [...el.querySelectorAll('.rs-items > *')].forEach((t, i) => t.style.setProperty('--i', Math.min(i, 12)));
     // 숫자 올라가기 + 소리 박자. 창이 닫히거나 다시 열리면 멈춘다(run 번호로 구분)
     const run = this._rsRun = (this._rsRun || 0) + 1, t0 = performance.now(), nums = [...el.querySelectorAll('.rs-g b[data-n]')], alive = () => this._rsRun === run && el.classList.contains('on');
@@ -567,7 +597,7 @@ const UI = {
     const card = id => { const M = MODES[id], open = modeOpen(id), m = modeState(id), left = modeLeft(id);
       const D = MODE_WEEK[id], w = m.wk, unlocked = D.need.filter((n, i) => w.pts >= n && !w.got[i]).length, max = D.need[D.need.length - 1];
       const boxes = open ? `<div class="bg-ms mw-ms"><div class="bar"><i style="width:${modeWeekPct(id, w.pts)}%"></i><span>${w.got && D.need.every((_, j) => w.got[j]) ? '이번 주 다 받음' : `이번 주 ${w.pts}점`}</span></div>${D.need.map((n, i) => { const got = !!w.got[i], ready = w.pts >= n && !got, icon = D.icon[i]; return `<button class="bg-mk mw-mk ${ready ? 'ready' : ''} ${got ? 'got' : ''}" data-mw="${id}:${i}" style="left:${(i + 1) / D.need.length * 100}%" aria-label="${i + 1}단계 ${got ? '받음' : ready ? '받기' : n + '점 필요'}"><img src="${uiIcon(icon)}" alt=""><em class="oL">${got ? '받음' : n}</em></button>`; }).join('')}</div><div class="mw-note">${w.got && D.need.every((_, i) => w.got[i]) ? '' : unlocked ? `받을 상자 ${unlocked}개` : `다음 상자까지 ${Math.max(0, D.need.find(n => w.pts < n) - w.pts)}점`}</div>` : '';
-      return `<div class="md ${open ? '' : 'lock'}"><div class="md-t">${M.name}</div><div class="md-s">${M.sub}</div><div class="md-i">${open ? `최고 기록 <b>${m.best || 0}%</b> · ${modeDbg(id) ? '<b>디버그로 열림</b> · 횟수 제한 없음' : `오늘 남은 횟수 <b>${left}/${M.tries}</b>`}` : `챕터 ${M.open}을 깨면 열립니다`}</div><button class="btn ${id === 'eel' ? 'red' : 'gold'}" data-mode="${id}" ${open && left > 0 ? '' : 'disabled'}>${open ? (left > 0 ? '도전하기' : '내일 다시') : '잠김'}</button>${boxes}</div>`; };
+      return `<div class="md ${open ? '' : 'lock'}"><div class="md-t">${M.name}</div><div class="md-s">${M.sub}</div><div class="md-i">${open ? `최고 <b>${m.best || 0}%</b> · ${modeDbg(id) ? '<b>디버그로 열림</b> · 횟수 제한 없음' : `오늘 <b>${left}/${M.tries}</b>`}` : `챕터 ${M.open}을 깨면 열립니다`}</div><button class="btn ${CX_OLD && id === 'eel' ? 'red' : 'gold'}" data-mode="${id}" ${open && left > 0 ? '' : 'disabled'}>${open ? (left > 0 ? '도전하기' : '내일 다시') : '잠김'}</button>${boxes}</div>`; };
     this.popup(`<div class="card-pop modes" style="--c:#a64af0;--d:#4e1a8c"><div class="hd">도전</div><button class="x" data-close>✕</button>${card('seal')}${card('eel')}${fallCardHTML()}<div class="note">도전은 에너지를 쓰지 않습니다. 하루 횟수는 날이 바뀌면 다시 찹니다.</div></div>`);
     $('pop').querySelectorAll('[data-mw]').forEach(b => b.onclick = () => { const [id, ix] = b.dataset.mw.split(':'), i = +ix, m = modeState(id), got = !!m.wk.got[i], need = MODE_WEEK[id].need[i]; if (got) return; if (m.wk.pts < need) { sfx.empty(); this.rwTip(b, MODE_WEEK[id].rw[i], `이번 주 ${need}점이면`, `${need - m.wk.pts}점 남음`)   /* F12 채점 '이번 주 150점이 지금 점수로 읽힘' → '…점이면' */; return; } const r = modeWeekClaim(id, i); if (!r) return; sfx.reward(); b.classList.remove('ready'); b.classList.add('got', 'pop'); b.querySelector('em').textContent = '받음'; const count = (modeOpen('seal') ? modeWeekReady('seal') : 0) + (modeOpen('eel') ? modeWeekReady('eel') : 0); const note = b.closest('.md').querySelector('.mw-note'); note.textContent = m.wk.got && MODE_WEEK[id].need.every((_, j) => m.wk.got[j]) ? '이번 주 다 받음' : modeWeekReady(id) ? `받을 상자 ${modeWeekReady(id)}개` : `다음 상자까지 ${Math.max(0, MODE_WEEK[id].need.find(n => m.wk.pts < n) - m.wk.pts)}점`; sparkBurst(b, '#ffd34d', 16, 1); if (r.item) this.toast(`${GRADES[r.item.g].name} 장비를 받았습니다`); this.refreshTop(); });
     $('pop').querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { if (!Meta.s.equip.weapon) { this.toast('무기를 장착해야 출발할 수 있습니다'); return; } this.closePop(); $('lobby').classList.remove('on'); if (!startMode(b.dataset.mode)) { $('lobby').classList.add('on'); this.toast('지금은 도전할 수 없습니다'); } });
@@ -580,9 +610,9 @@ const UI = {
     el.innerHTML = `<div class="rs-t oL" style="color:${o.win ? '#ffd24a' : '#ff6a78'}">${o.title}</div>
       <div class="rs-g">${o.stats.map(([v, l]) => `<div><b class="oL">${v}</b>${l}</div>`).join('')}</div>
       <div class="rs-r"><h4>획득 보상</h4>${o.best ? `<div class="rs-note first oL">최고 기록 갱신! ${o.bestScore}%</div>` : `<div class="rs-note">최고 기록 ${o.bestScore || 0}%</div>`}<div class="rs-items"><div class="cu"><img src="${uiIcon('cur_gold')}" alt=""><b class="oL">${fmt(o.gold)}</b></div>${o.gem ? `<div class="cu"><img src="${uiIcon('cur_gem')}" alt=""><b class="oL">${o.gem}</b></div>` : ''}</div><div class="mw-result"><div class="bar"><i style="width:${modeWeekPct(o.id, o.wkFrom || 0)}%"></i><span>이번 주 누적 <b>${o.wkFrom || 0}</b> → <b>${o.wkFrom || 0}</b>점</span></div>${stages.length ? `<div class="rs-note first st oL" style="--sd:${stampAt}s">주간 보상 ${stages[0]}${stages.length > 1 ? `~${stages[stages.length - 1]}` : ''}단계! <small>도전 창에서 받기</small></div>` : (n => n ? `<div class="rs-note mw-next">다음 상자까지 ${n - (o.wkTo || 0)}점</div>` : '')(D.need.find(n => (o.wkTo || 0) < n))}</div></div>
-      <button class="btn gold" id="rsOk" style="width:calc(var(--u)*56)">확인</button>`;
+      ${!CUE_OLD && o.left > 0 ? `<div class="fl-acts"><button class="btn gray" id="mdLobby">로비로</button><button class="btn gold" id="rsOk">한 판 더 <small>${o.left}번 남음</small></button></div>` : '<button class="btn gold" id="rsOk" style="width:calc(var(--u)*56)">확인</button>'}`;
     const bar = el.querySelector('.mw-result .bar'), num = bar.querySelector('span'); setTimeout(() => { if (!el.classList.contains('on')) return; const t0 = performance.now(), tick = () => { if (!el.classList.contains('on')) return; const k = Math.min(1, (performance.now() - t0) / 400), v = Math.round(o.wkFrom + (o.wkTo - o.wkFrom) * k); bar.querySelector('i').style.width = modeWeekPct(o.id, v) + '%'; num.innerHTML = `이번 주 누적 <b>${o.wkFrom}</b> → <b>${v}</b>점`; if (k < 1) requestAnimationFrame(tick); }; requestAnimationFrame(tick); }, B * 1000);
-    $('rsOk').onclick = () => { sfx.tap(); this.backToLobby(); };
+    if ($('mdLobby')) { $('mdLobby').onclick = () => { sfx.tap(); this.backToLobby(); }; $('rsOk').onclick = () => { sfx.tap(); el.classList.remove('on'); if (!startMode(o.id)) this.backToLobby(); }; } else $('rsOk').onclick = () => { sfx.tap(); this.backToLobby(); };   // v109 남은 횟수가 있으면 바로 한 판 더
     if (stages.length) setTimeout(() => { if (el.classList.contains('on')) sfx.cardLock(2); }, stampAt * 1000 + 200);
     sfx.reward();
   },
@@ -604,7 +634,7 @@ const UI = {
     const stage = `<div class="hero-stage ${godsTab ? 'gods-on' : ''}">${this.heroHTML()}${side}<div class="statbar oL"><img src="${uiIcon('cur_power')}" alt=""><span><span class="sl">공격력</span>${st.atk}</span><span style="width:calc(var(--u)*1)"></span><img src="${uiIcon('armor_a')}" alt=""><span><span class="sl">체력</span>${st.hp}</span><button class="iw" id="bInfo">i</button></div></div>`;
     const tabs = `<div class="sub-tabs"><button class="st oL ${this.sub === 'gods' ? 'on' : ''}" data-sub="gods">캐릭터</button><button class="st oL ${this.sub === 'gear' ? 'on' : ''}" data-sub="gear">장비${s.inv.some(i => i.isNew) ? '<i class="badge" style="top:8%;right:30%">!</i>' : ''}</button></div>`;
     const P = this._panes || (this._panes = { gear: document.createElement('div'), gods: document.createElement('div') }), pane = P[this.sub];
-    pane.className = 'gpane'; setHTML(pane, stage + tabs + (this.sub === 'gear' ? this.gearPane() : this.godsPane()));
+    pane.className = 'gpane'; setHTML(pane, stage + tabs + (this.sub === 'gear' ? this.gearPane() : this.godsPane()), this.sub === 'gear' ? this.sort : 'gods');
     if (el.firstChild !== pane || el.childNodes.length !== 1) el.replaceChildren(pane);
     this._swap = false;
     el.onclick = e => this.gearClick(e);
@@ -619,11 +649,11 @@ const UI = {
   /* 캐릭터 탭의 무대: 장비 칸 대신 오른쪽 패널(이름 · 고유 능력 Lv.1~4 · 해금/출전/레벨 업 버튼). 궁수의 전설 2 배치 */
   godPanelHTML() {
     const s = Meta.s, cur = this.godView || s.god, G = GOD_BY[cur], lv = Meta.godLv(cur), info = Meta.godInfo(cur), cost = Meta.godCost(cur);
-    const rows = [[G.passive, 1], ...GOD_LV[cur].map(([t], n) => [t + (LINE_K.godLv[n + 2] ? ` · ${Meta.lineText(GOD_LINE[cur], LINE_K.godLv[n + 2])}` : ''), n + 2])].map(([t, n]) => `<div class="gl ${n <= lv ? 'on' : ''}"><b class="oL">Lv.${n}</b> ${t}</div>`).join('');   // v73 레벨마다 계열 강화 글
+    const rows = [[G.passive, 1], ...GOD_LV[cur].map(([t], n) => [t + (LINE_K.godLv[n + 2] ? ` · ${Meta.lineText(GOD_LINE[cur], LINE_K.godLv[n + 2])}` : ''), n + 2])].map(([t, n]) => `<div class="gl ${n <= lv ? 'on' : ''} ${CX_OLD || this._glAll || n === Math.max(1, lv) || n === Math.max(1, lv) + 1 || lv === 4 && n === 3 ? '' : 'hid'}"><b class="oL">Lv.${n}</b> ${t}</div>`).join('') + (CX_OLD ? '' : `<button class="gl-more" type="button">${this._glAll ? '간단히' : '모든 레벨 보기'}</button>`);   // v103 채점 '작은 글 네 줄이 한꺼번에' → 지금 · 다음 레벨만   // v73 레벨마다 계열 강화 글
     const cnt = c => `<small>${info.shard}/${c}</small>`;
     const price = Meta.godPrice(cur), get = GOD_GET[cur] || {};   // v38 뽑기 없음: 조각 50개면 해금, 모자라면 보석 구매(조각만큼 깎임) 또는 챕터 클리어 보상
     const act = !lv ? (info.shard >= cost ? `<button class="btn green" id="gUp">해금 ${cnt(cost)}</button>` : price !== null ? `<button class="btn gold" id="gBuy"><img src="${uiIcon('cur_gem')}" alt="">${fmt(price)} <small>데려오기</small></button>` : `<span class="gmax oL">챕터 ${get.chapter} 클리어 보상</span>`)
-      : `${s.god !== cur ? '<button class="btn gold" id="gSel">출전</button>' : ''}${cost !== null ? `<button class="btn green" id="gUp" ${info.shard >= cost ? '' : 'disabled'}>레벨 업 ${cnt(cost)}</button>` : '<span class="gmax oL">최대 레벨</span>'}`;
+      : `${s.god !== cur ? '<button class="btn gold" id="gSel">출전</button>' : ''}${cost !== null ? `<button class="btn green" id="gUp" ${info.shard >= cost ? '' : 'disabled data-why="신 조각이 모자랍니다. 상자에서 얻습니다"'}>레벨 업 ${cnt(cost)}</button>` : '<span class="gmax oL">최대 레벨</span>'}`;
     return `<div class="gpanel"><div class="gname oL"><span style="--rk:${G.rankCol}" class="grk">${G.rank}</span>${G.name}</div><div class="gsub">${G.title} · ${(w => w ? Meta.weaponName(w) : G.weapon)(Meta.godLv(cur) && Meta.equipped('weapon', cur))}</div><div class="gpips">${[1, 2, 3, 4].map(n => `<i class="${n <= lv ? 'on' : ''}"></i>`).join('')}</div>${rows}<div class="god-act">${act}</div></div>`;
   },
   /* 캐릭터 목록: 4열 카드(등급 색 바탕 · 얼굴 위주 · 조각 막대). 새 신이 들어올 자리(준비 중)를 미리 채워 12칸을 맞춘다. 안내 글은 목록 아래 */
@@ -663,7 +693,7 @@ const UI = {
     const mfH = Meta.godLv(id) ? Meta.masteryFrame(id) : 0;   // v87-night M-26 ③
     const head = `<div class="lp-head" style="--lc:#ffd34d">${mfH ? `<span class="mfh"><img src="assets/god/${id}/big_bare.webp" alt="">${mframe(mfH, .07, .07)}</span>` : `<img src="assets/god/${id}/big_bare.webp" alt="">`}<div><small>${G.name}의 숙련${t ? ` · 「${t}」` : ''}</small><b class="oL">Lv.${m.lv}${m.star ? ` ★${m.star}` : ''}</b>
       <div class="lp-st"><span>${m.max ? `별 ★${m.star + 1}` : `Lv.${m.lv + 1}까지`}</span><span class="lp-bar"><i style="width:${Math.round(m.cur / m.need * 100)}%"></i></span><em>${fmt(m.cur)}/${fmt(m.need)}</em></div></div></div>`;
-    const row = T => { const on = m.lv >= T.lv; return `<div class="td-row lp-row ms-row ${on ? 'act' : 'lock'} ${T.big ? 'big' : ''}" style="--lc:${T.big ? '#ffd34d' : LINES[GOD_LINE[id]].col}"><span class="ms-lv oL">${T.big ? '★' : ''}Lv.${T.lv}</span><div><small${T.kind === 'frame' ? ' class="mfr-t"' : ''}>${T.kind === 'frame' ? mframeMini(id, T.v) : ''}${Meta.masteryText(id, T)}${this.masteryTag(T)}</small></div><span class="lp-on oL">${on ? '✓' : ''}</span></div>`; };
+    const row = T => { const on = m.lv >= T.lv; return `<div class="td-row lp-row ms-row ${on ? 'act' : 'lock'} ${T.big ? 'big' : ''}" style="--lc:${T.big ? '#ffd34d' : LINES[GOD_LINE[id]].col}"><span class="ms-lv oL">${T.big ? '★' : ''}Lv.${T.lv}</span><div><small${T.kind === 'frame' ? ' class="mfr-t"' : ''}>${T.kind === 'frame' ? mframeMini(id, T.v) : ''}${Meta.masteryText(id, T)}${this.masteryTag(T)}</small></div><span class="lp-on oL">${on && MASTERY_LIVE.includes(T.kind) ? '✓' : ''}</span></div>`; };
     const M = GOD_MASTERY[id], subLv = Meta.masterySubLv(), sub = Meta.godInfo(id).sub, canSub = Meta.godLv(id) > 0 && m.lv >= subLv;
     const pick = M ? `<div class="ms-sub"><small>${canSub ? (sub ? '부 계열 · 언제든 바꿀 수 있어요' : '부 계열을 고르세요 · 고른 쪽 카드가 더 잘 나와요') : `부 계열 · Lv.${subLv}에 고를 수 있어요`}</small>${M.sub.map(k => `<button class="lp-chip ms-sb ${sub === k ? 'on' : ''}" data-sub="${k}" style="--lc:${LINES[k].col}" ${canSub ? '' : 'disabled'}>${LINES[k].name}${sub === k ? ' ✓' : ''}</button>`).join('')}</div>` : '';
     this.popup(`<div class="card-pop today-pop line-pop ms-pop" style="--c:#a2622a;--d:#5e3414"><div class="hd">숙련 길</div><button class="x" data-close>✕</button>${head}${pick}<div class="td-list">${MASTERY_TRACK.map(row).join('')}<div class="td-row lp-row ms-row ${m.max ? 'act' : 'lock'}" style="--lc:#ffd34d"><span class="ms-lv oL">★</span><div><small>Lv.20 뒤 ${fmt(MASTERY_STAR)}점마다 숙련 별 하나(끝 없음)</small></div><span class="lp-on oL">${m.star ? '★' + m.star : ''}</span></div></div><div class="note">숙련은 <b>${G.name}</b>(으)로 플레이해야만 쌓여요. 공격력 · 체력은 그대로이고, 카드 고르는 판이 달라집니다.<br>판 통과 ${P.stage} · 보스 ${P.boss} · 이 신으로 처음 깬 챕터 ${P.firstClear} · 신성 폭주 ${P.high}(한 판 ${P.highMax}번까지) · 어려움 ×${P.hardMul}</div></div>`);
@@ -689,11 +719,12 @@ const UI = {
     if (t.closest('#bBest')) { this.equipAll(); return; }
     if (t.closest('#bInfo')) { sfx.tap(); this.statPop(); return; }
     if (t.closest('#gLine')) { sfx.tap(); this.linePop(this.godView || Meta.s.god); return; }
+    if (t.closest('.gl-more')) { sfx.tap(); this._glAll = !this._glAll; this.r_gear(); return; }
     if (t.closest('#gMast')) { sfx.tap(); this.masteryPop(this.godView || Meta.s.god); return; }
     if (gc) { sfx.tap(); if (gc.dataset.god !== this.godView) this.heroDrop(); this.godView = gc.dataset.god; this.r_gear(); return; }
-    if (t.closest('#gSel')) { sfx.tap(); loadGod(this.godView); Meta.selectGod(this.godView); this.heroDrop(GOD_BY[this.godView].shot); this.render(); this.toast(GOD_BY[this.godView].name + ' 출전'); return; }
-    if (t.closest('#gBuy')) { const id = this.godView, p0 = Meta.power(); if (Meta.buyGod(id)) { sfx.reward(); loadGod(id); this.toast(GOD_BY[id].name + ' 합류!'); this.heroDrop(GOD_BY[id].shot); this.render(); powerPill(p0, Meta.power()); } else { sfx.empty(); this.lack(t.closest('#gBuy'), 'gem'); this.toast('보석이 모자랍니다. 임무에서 받을 수 있습니다'); } return; }
-    if (t.closest('#gUp')) { const id = this.godView || Meta.s.god, p0 = Meta.power(); if (Meta.godUp(id)) { setTimeout(() => powerPill(p0, Meta.power()), 0); sfx.reward(); this.toast(Meta.godLv(id) > 1 ? `Lv.${Meta.godLv(id)}이 되었습니다${LINE_K.godLv[Meta.godLv(id)] ? ` · ${Meta.lineText(GOD_LINE[id], LINE_K.godLv[Meta.godLv(id)])}` : ''}` : '해금했습니다'); this._swap = true; this.render(); } return; }
+    if (t.closest('#gSel')) { const p0 = Meta.power(); sfx.tap(); loadGod(this.godView); Meta.selectGod(this.godView); this.heroDrop(GOD_BY[this.godView].shot); this.render(); powerPill(p0, Meta.power()); /* v113 신을 바꾸면 전투력이 얼마나 달라지는지 */ this.toast(GOD_BY[this.godView].name + ' 출전'); return; }
+    if (t.closest('#gBuy')) { const id = this.godView, p0 = Meta.power(); if (Meta.buyGod(id)) { sfx.reward(); loadGod(id); const rise = this.godRise && this.godRise(id, true, Meta.power() - p0); if (!rise) this.toast(GOD_BY[id].name + ' 합류!'); this.heroDrop(GOD_BY[id].shot); this.render(); if (!rise) powerPill(p0, Meta.power()); } else { sfx.empty(); this.lack(t.closest('#gBuy'), 'gem'); this.toast('보석이 모자랍니다. 임무에서 받을 수 있습니다'); } return; }
+    if (t.closest('#gUp')) { const id = this.godView || Meta.s.god, p0 = Meta.power(); if (Meta.godUp(id)) { sfx.reward(); if (this.godRise && this.godRise(id, Meta.godLv(id) === 1, Meta.power() - p0)) { this._swap = true; this.render(); return; } setTimeout(() => powerPill(p0, Meta.power()), 0); this.toast(Meta.godLv(id) > 1 ? `Lv.${Meta.godLv(id)}이 되었습니다${LINE_K.godLv[Meta.godLv(id)] ? ` · ${Meta.lineText(GOD_LINE[id], LINE_K.godLv[Meta.godLv(id)])}` : ''}` : '해금했습니다'); this._swap = true; this.render(); } return; }
   },
   /* v58 장비 장착 이동(Y06): 상세 창의 장비 그림이 장착 칸까지 0.28초 날아가 끼워지고, 도착하면 칸이 튀며 불꽃(예전에는 창이 닫히자마자 칸에 들어가 있었다).
      장착 자체는 누른 순간 끝나 있다. 보이는 것만 늦춘다. 시험에서는 window.__noTopFx로 끈다 */
@@ -748,19 +779,23 @@ const UI = {
     return c;
   },
   /* v53 팝업을 사람이 닫을 때(✕ · 바깥 누름)는 0.12초 줄어들며 사라진다. 코드가 닫는 closePop()은 예전처럼 바로 닫는다 */
-  popup(html) { const el = $('pop'), k = el._k = (el._k || 0) + 1; el.innerHTML = html; el.classList.remove('out'); el.classList.add('on'); el.onclick = e => { if (e.target === el || e.target.closest('[data-close]')) { if (el.classList.contains('out')) return; sfx.tap(); this.tipOff(); el.classList.add('out'); setTimeout(() => { if (el._k === k && el.classList.contains('out')) el.classList.remove('on', 'out'); }, 120); } }; },
+  popup(html) { const el = $('pop'), k = el._k = (el._k || 0) + 1, was = el.classList.contains('on') && !el.classList.contains('out') && el.firstElementChild, wc = was ? was.className.replace(' same', '') : '', wasHd = was ? (was.querySelector('.hd') || {}).textContent : '', pos = was ? [...was.querySelectorAll('*')].filter(x => x.scrollTop > 0).map(x => [x.className, x.scrollTop]) : []; el.innerHTML = html;
+    if (pos.length && el.firstElementChild && el.firstElementChild.className === wc) for (const [c, t] of pos) { const x = [...el.querySelectorAll('*')].find(x => x.className === c); if (x) x.scrollTop = t; }   // v101 같은 창을 다시 그리면 보던 자리 그대로
+    if (wasHd && !CX_OLD && (el.querySelector('.hd') || {}).textContent === wasHd && el.firstElementChild.className === wc) el.firstElementChild.classList.add('same');   // v102 같은 창이면 다시 '열리는' 모션 없이 내용만 바뀐다(강화할 때마다 창이 깜박이던 것)
+    el.classList.remove('out'); el.classList.add('on'); el.onclick = e => { const sm = e.target.closest('.sk-more'); if (sm) { sfx.tap(); this._skAll = sm.parentNode.classList.toggle('all'); return; } if (e.target === el || e.target.closest('[data-close]')) { if (el.classList.contains('out')) return; sfx.tap(); this.tipOff(); el.classList.add('out'); setTimeout(() => { if (el._k === k && el.classList.contains('out')) el.classList.remove('on', 'out'); }, 120); } }; },
   closePop() { this.tipOff();   /* v90 채점: 창을 닫아도 '아직 모자람' 풍선이 로비에 남던 것 */ const el = $('pop'); el._k = (el._k || 0) + 1; el.classList.remove('on', 'out'); },
   itemBody(it, lvBonus) {
     const S = SLOT_BY[GEAR[it.d].slot], G = GEAR[it.d], stat = Meta.itemStat(it), lab = stat.stat === 'atk' ? '공격력' : '체력';
     const owner = S.id === 'weapon' ? it.god : null, name = owner ? `${Meta.weaponName(it)} · ${G.name}` : G.name;
     const usable = !owner || (Meta.godLv(owner) && owner === Meta.s.god);
     const own = owner ? `<div class="ip-own ${usable ? 'ok' : 'no'}"><b>${GOD_BY[owner].name} 전용</b>${usable ? '' : !Meta.godLv(owner) ? ` · ${GOD_BY[owner].name}를 해금하면 쓸 수 있습니다` : ` · 장착하면 ${GOD_BY[owner].name}의 무기 칸에 들어갑니다`}</div>` : '';
-    const sk = Meta.itemSkills(it).map(k => `<div class="sk ${k.on ? 'on' : 'off'} ${k.sig ? 'sig' : ''}" style="--c:${GRADES[k.g].color};--h:${GRADES[k.g].hi}"><i></i><em>${GRADES[k.g].name}</em><span>${k.t}</span></div>`).join('');
-    return { name, usable, html: `<div class="ip-top"><div class="ip-big">${itemTile(it, 'mini noown', 'div')}</div><div class="ip-meta"><div class="ip-tags"><span class="ip-gr g${it.g}" style="${gradeVars(it.g)}">${gradeName(it.g)}</span><span class="ip-slot">${S.name}</span></div><span class="ip-lv">레벨 ${Meta.levelOf(S.id, owner)} / ${LV_MAX}</span>${own}<div class="ip-ds">${G.desc}</div></div></div>${owner ? `<div class="ip-acc">장착하면 모든 신의 공격력 +${(ACCOUNT.weaponGrade[it.g] * 100).toFixed(1).replace('.0', '')}% (등급이 오를수록 커집니다)</div>` : ''}<div class="ip-st"><img src="${uiIcon(stat.stat === 'atk' ? 'cur_power' : 'armor_a')}" alt=""><span>${lab}</span><b>+${stat.val}</b>${lvBonus ? `<em>레벨 +${lvBonus}</em>` : ''}</div><div class="ip-sk">${sk}</div>` };
+    /* v102 창 단순하게: 켜진 능력 + 바로 다음 등급 하나만. 나머지는 단추로 펼침(펼친 상태는 기억) */ const SK = Meta.itemSkills(it), off0 = SK.findIndex(k => !k.on), nHid = SK.filter((k, i) => !k.on && i > off0).length;
+    const sk = SK.map((k, i) => `<div class="sk ${k.on ? 'on' : 'off'} ${!k.on && i > off0 ? 'hid' : ''} ${k.sig ? 'sig' : ''}" style="--c:${GRADES[k.g].color};--h:${GRADES[k.g].hi}"><i></i><em>${GRADES[k.g].name}</em><span>${k.t}</span></div>`).join('');
+    return { name, usable, html: `<div class="ip-top"><div class="ip-big">${itemTile(it, 'mini noown', 'div')}</div><div class="ip-meta"><div class="ip-tags"><span class="ip-gr g${it.g}" style="${gradeVars(it.g)}">${gradeName(it.g)}</span><span class="ip-slot">${S.name}</span></div><span class="ip-lv">레벨 ${Meta.levelOf(S.id, owner)} / ${LV_MAX}</span>${own}<div class="ip-ds">${G.desc}</div></div></div>${owner ? `<div class="ip-acc">장착하면 모든 신의 공격력 +${(ACCOUNT.weaponGrade[it.g] * 100).toFixed(1).replace('.0', '')}% (등급이 오를수록 커집니다)</div>` : ''}<div class="ip-st"><img src="${uiIcon(stat.stat === 'atk' ? 'cur_power' : 'armor_a')}" alt=""><span>${lab}</span><b>+${CX_OLD ? stat.val : stat.val + (lvBonus || 0)}</b>${CX_OLD && lvBonus ? `<em>레벨 +${lvBonus}</em>` : ''}</div><div class="ip-sk ${this._skAll ? 'all' : ''}">${sk}${nHid ? `<button class="sk-more" type="button"><span>${CX_OLD ? `높은 등급 능력 ${nHid}개 더 보기` : '자세히 보기'}</span><span>접기</span></button>` : ''}</div>` };
   },
   itemPop(uid) {
     const it = Meta.item(uid); it.isNew = false; Meta.save();
-    const b = this.itemBody(it), slot = GEAR[it.d].slot, w = slot === 'weapon', owner = w ? it.god : null, own = !w || !!Meta.godLv(owner), cur = Meta.equipped(slot, owner), other = w && owner !== Meta.s.god;
+    const slot = GEAR[it.d].slot, w = slot === 'weapon', owner = w ? it.god : null, b = this.itemBody(it, CX_OLD ? 0 : Math.round((Meta.levelOf(slot, owner) - 1) * SLOT_BY[slot].perLv)), /* v103 칸 레벨까지 더한 실제 값으로(장착 중인 것과 바로 비교되게) */ own = !w || !!Meta.godLv(owner), cur = Meta.equipped(slot, owner), other = w && owner !== Meta.s.god;
     const note = '';   // v36 전용 표기는 몸통(ip-own)에 한 줄로
     // 다른 신의 무기도 그 신의 무기 칸에 끼울 수 있다(해금했을 때). 지금 출전한 신이 아니면 '○○에게 장착'
     const usable = own, label = !own ? '장착 불가' : other ? `${GOD_BY[owner].name}에게 장착` : cur ? '교체' : '장착';
@@ -771,7 +806,7 @@ const UI = {
     if (sg) $('ipSalv').onclick = e => {
       const bt = e.currentTarget;
       if (!bt.classList.contains('arm')) { sfx.tap(); bt.classList.add('arm'); bt.innerHTML = `<span class="arm-t">한 번 더<br><small>두루마리 +${sg.scroll}</small></span>`; return; }   // 실수로 지우지 않게 두 번 누른다
-      const r = Meta.salvage([uid]); if (!r.n) return; sfx.coin && sfx.coin(); this.closePop(); this.render(); this.toast(`분해: ${SLOT_BY[sg.slot].name} 두루마리 +${sg.scroll} · 골드 +${sg.gold}`);
+      const r = Meta.salvage([uid]); if (!r.n) return; sfx.buy(); this.closePop(); this.render(); this.toast(`분해: ${SLOT_BY[sg.slot].name} 두루마리 +${sg.scroll} · 골드 +${sg.gold}`);
     };
   },
   /* 일괄 장착: 확인 없이 바로(더 좋은 것만 끼우고 빼지는 않는다). 바뀐 칸마다 빛, 전투력 변화 표시 */
@@ -793,7 +828,7 @@ const UI = {
       <div class="ua-tabs sv">${[0, 1, 2].map(g => `<button class="${gr.includes(g) ? 'on' : ''}" data-sg="${g}" style="--gc:${GRADES[g].color}">${gr.includes(g) ? '✓ ' : ''}${GRADES[g].name}</button>`).join('')}</div>
       <div class="sv-list">${list.length ? list.slice(0, 30).map(i => itemTile(i, 'mini')).join('') + (list.length > 30 ? `<span class="more">+${list.length - 30}</span>` : '') : '<div class="note">분해할 장비가 없습니다</div>'}</div>
       ${list.length ? `<div class="sv-gain">${gain}<span class="sv-g"><img src="${uiIcon('cur_gold')}" alt="">+${fmt(sum.gold)}</span></div>` : ''}
-      <div class="note">착용 중 · 무기 · 지금보다 좋은 장비(초록 화살표) · 바로 합성할 수 있는 3개 묶음은 분해하지 않습니다.</div>
+      <div class="note">착용 중 · 무기 · 지금보다 좋은 장비 · 바로 합성할 수 있는 3개 묶음은 분해하지 않습니다.</div>
       <div class="ip-acts"><button class="btn gray" data-close>취소</button><button class="btn red" id="svGo" ${list.length ? '' : 'disabled'}>분해 ${list.length ? `<small>${list.length}개</small>` : ''}</button></div></div>`);
     $('pop').querySelectorAll('[data-sg]').forEach(b => b.onclick = () => { sfx.tap(); const g = +b.dataset.sg, n = gr.includes(g) ? gr.filter(x => x !== g) : [...gr, g].sort(); this.salvagePop(n); });
     $('svGo').onclick = () => { const r = Meta.salvage(list.map(i => i.uid)); if (!r.n) return; sfx.upgrade(); this.closePop(); this.r_forge(); this.toast(`${r.n}개 분해 · 두루마리 +${Object.values(r.scrolls).reduce((a, b) => a + b, 0)} · 골드 +${fmt(r.gold)}`); };
@@ -805,28 +840,30 @@ const UI = {
     const b = this.itemBody(it, Meta.slotBonus(slot, god)), c = Meta.upgradeCost(slot, god), cap = Meta.lvCap(slot), lv = Meta.levelOf(slot, god), maxed = lv >= cap;
     const lab = S.stat === 'atk' ? '공격력' : '체력', bp = Meta.slotUpPlan(slot, god), bn = bp.to - bp.from;
     this.popup(`<div class="card-pop" style="${gradeVars(it.g)}"><div class="hd">${b.name}</div><button class="x" data-close>✕</button>${b.html}
-      <div class="ip-up"><div class="row"><span>레벨 ${lv} / ${cap}</span><span style="color:#2a8c3a">다음 레벨 ${lab} +${S.perLv}</span></div>${maxed ? `<div class="row no">최대 레벨입니다</div>` : `<div class="row"><span class="${s.gold < c.gold ? 'no' : ''}"><img src="${uiIcon('cur_gold')}" alt=""> ${fmt(c.gold)}</span><span class="${s.scrolls[slot] < c.scroll ? 'no' : ''}"><img src="${uiIcon('cur_scroll')}" alt=""> ${s.scrolls[slot]} / ${c.scroll}</span></div>`}${maxed ? '' : `<div class="row bulk ${bn ? '' : 'off'}"><span>일괄 ${bn ? `<b>Lv.${bp.from} → Lv.${bp.to}</b>` : `<i>${bp.why}</i>`}</span>${bn ? `<span><img src="${uiIcon('cur_gold')}" alt=""> ${fmt(bp.gold)} <img src="${uiIcon('cur_scroll')}" alt=""> ${bp.scroll}</span>` : ''}</div>`}</div>
-      <div class="ip-acts up3"><button class="btn gray" id="ipOff">해제</button><button class="btn green" id="ipUp" ${Meta.canUpgrade(slot, god) ? '' : `disabled ${this.upWhy(slot, god)}`}>업그레이드</button><button class="btn gold" id="ipUpMax" ${bn ? '' : 'disabled'}><span>일괄 업그레이드</span>${bn ? `<small>+${bn}레벨</small>` : ''}</button></div></div>`);
+      <div class="ip-up"><div class="row"><span>레벨 ${lv} / ${cap}</span><span style="color:#2a8c3a">다음 레벨 ${lab} +${S.perLv}</span></div>${maxed ? `<div class="row no">최대 레벨입니다</div>` : `<div class="row"><span class="${s.gold < c.gold ? 'no' : ''}"><img src="${uiIcon('cur_gold')}" alt=""> ${fmt(c.gold)}</span><span class="${s.scrolls[slot] < c.scroll ? 'no' : ''}"><img src="${uiIcon('cur_scroll')}" alt=""> ${CX_OLD ? `${s.scrolls[slot]} / ` : ''}${c.scroll}</span></div>`}${maxed ? '' : `<div class="row bulk ${bn ? '' : 'off'}"><span>일괄 ${bn ? `<b>Lv.${bp.from} → Lv.${bp.to}</b>` : `<i>${bp.why}</i>`}</span>${bn ? `<span><img src="${uiIcon('cur_gold')}" alt=""> ${fmt(bp.gold)} <img src="${uiIcon('cur_scroll')}" alt=""> ${bp.scroll}</span>` : ''}</div>`}</div>
+      <div class="ip-acts up3"><button class="btn gray" id="ipOff">해제</button><button class="btn green" id="ipUp" ${Meta.canUpgrade(slot, god) ? '' : `disabled ${this.upWhy(slot, god)}`}>강화</button><button class="btn gold" id="ipUpMax" ${bn ? '' : 'disabled'}><span>일괄 강화</span>${bn ? `<small>+${bn}레벨</small>` : ''}</button></div></div>`);
     $('ipOff').onclick = () => { Meta.unequip(slot, god); sfx.tap(); if (slot === 'weapon') this._swap = true; this.closePop(); this.render(); };
     $('ipUp').onclick = () => {
-      const p0 = Meta.power(); if (!Meta.upgrade(slot, god)) { sfx.empty(); return; }
+      const p0 = Meta.power(), v0 = Meta.slotBonus(slot, god); if (!Meta.upgrade(slot, god)) { sfx.empty(); return; }
       sfx.upgrade(); this.render(); this.slotPop(slot, god);
       const pop = $('pop'), ic = pop.querySelector('.ip-top .it'), lvEl = pop.querySelector('.ip-lv'), plus = document.createElement('span');
-      ic.classList.add('upg'); lvEl.classList.add('bump'); plus.className = 'ip-plus oL'; plus.textContent = `${lab} +${S.perLv}`; ic.append(plus);
+      ic.classList.add('upg'); lvEl.classList.add('bump'); plus.className = 'ip-plus oL'; plus.textContent = `${lab} +${S.perLv}`; if (!this.statRoll(pop, v0 - Meta.slotBonus(slot, god))) { const row = !CX_OLD && pop.querySelector('.ip-st'); if (row) plus.classList.add('row'); (row || ic).append(plus); }
       sparkBurst(ic, GRADES[it.g].glow, 16, 1); powerPill(p0, Meta.power());
     };
     $('ipUpMax').onclick = () => {   // 한 번에 여러 레벨: 같은 강화 연출을 크게, 올린 레벨 수를 띄운다
-      const p0 = Meta.power(), r = Meta.upgradeMax(slot, god); if (!r.n) { sfx.empty(); return; }
+      const p0 = Meta.power(), v0 = Meta.slotBonus(slot, god), r = Meta.upgradeMax(slot, god); if (!r.n) { sfx.empty(); return; }
       sfx.upgrade(); this.render(); this.slotPop(slot, god);
       const pop = $('pop'), ic = pop.querySelector('.ip-top .it'), lvEl = pop.querySelector('.ip-lv'), plus = document.createElement('span');
-      ic.classList.add('upg'); lvEl.classList.add('bump'); plus.className = 'ip-plus oL'; plus.textContent = `Lv.+${r.n} · ${lab} +${Math.round(r.n * S.perLv)}`; ic.append(plus);
+      ic.classList.add('upg'); lvEl.classList.add('bump'); plus.className = 'ip-plus oL'; plus.textContent = `Lv.+${r.n} · ${lab} +${Math.round(r.n * S.perLv)}`; if (!this.statRoll(pop, v0 - Meta.slotBonus(slot, god))) { const row = !CX_OLD && pop.querySelector('.ip-st'); if (row) plus.classList.add('row'); (row || ic).append(plus); }
       sparkBurst(ic, GRADES[it.g].glow, 26, 1.25); powerPill(p0, Meta.power());
       const sl = document.querySelector(`.slot[data-slot="${slot}"]`); if (sl) sl.classList.add('upg');
     };
   },
+  /* v103 채점 '올랐는지 모르겠다(같은 뜻이 네 곳)' → 창의 큰 숫자 하나가 예전 값에서 새 값으로 구르며 톡 튄다 */
+  statRoll(pop, d) { const b = !CX_OLD && pop.querySelector('.ip-st b'); if (!b) return false; const v = +b.textContent.replace(/[^0-9]/g, ''); b.classList.add('roll'); rollNum(b, v + d, v, 320, x => '+' + x); if (b.animate) b.animate([{ scale: '1' }, { scale: '1.45', offset: .4 }, { scale: '1.3', offset: .75 }, { scale: '1' }], { duration: 620, easing: 'ease-out' }); setTimeout(() => b.classList.remove('roll'), 800); return true; },
   statPop() {
     const o = Meta.stats();
-    this.popup(`<div class="card-pop" style="--c:#a2622a;--d:#5e3414"><div class="hd">능력치</div><button class="x" data-close>✕</button><div class="ip-sk"><div>전투력 ${o.power}</div><div>모든 신 보너스: 공격력 +${(Meta.accountBonus().atk * 100).toFixed(1)}% · 체력 +${(Meta.accountBonus().hp * 100).toFixed(1)}%</div><div>공격력 ${o.atk} · 체력 ${o.hp}</div><div>치명타 확률 ${Math.round(o.crit * 100)}% · 치명타 피해 +${Math.round((.5 + o.critDmg) * 100)}%</div><div>받는 피해 -${Math.round(o.dmgCut * 100)}%</div><div>파편 획득 +${Math.round(o.shardPct * 100)}% · 이동 속도 +${Math.round(o.runPct * 100)}%</div><div>탄창 ${o.god.ammo + o.ammo}칸 · 점프 높이 +${Math.round(o.jumpPct * 100)}%</div></div><div class="note">장비 칸을 업그레이드하고, 대장간에서 합성해 더 높은 등급을 만드세요.</div></div>`);
+    this.popup(`<div class="card-pop" style="--c:#a2622a;--d:#5e3414"><div class="hd">능력치</div><button class="x" data-close>✕</button><div class="ip-sk"><div>전투력 ${o.power}</div><div>모든 신 보너스: 공격력 +${(Meta.accountBonus().atk * 100).toFixed(1)}% · 체력 +${(Meta.accountBonus().hp * 100).toFixed(1)}%</div><div>공격력 ${o.atk} · 체력 ${o.hp}</div><div>치명타 확률 ${Math.round(o.crit * 100)}% · 치명타 피해 +${Math.round((.5 + o.critDmg) * 100)}%</div><div>받는 피해 -${Math.round(o.dmgCut * 100)}%</div><div>파편 획득 +${Math.round(o.shardPct * 100)}% · 이동 속도 +${Math.round(o.runPct * 100)}%</div><div>탄창 ${o.god.ammo + o.ammo}칸 · 점프 높이 +${Math.round(o.jumpPct * 100)}%</div></div><div class="note">장비 칸을 강화하고, 대장간에서 합성해 더 높은 등급을 만드세요.</div></div>`);
   },
 
   /* ───── 대장간 ───── */
@@ -847,12 +884,16 @@ const UI = {
       else if (need.stone && (s.abyss || 0) < need.stone) say = `${ABYSS.name}이 모자라오.<br><span class="fg-ab no"><img src="${uiIcon('cur_abyss')}" alt="">${s.abyss || 0} / ${need.stone}</span><br>어려움에서 구해 오시오.`;
     }
     list.sort((a, b) => b.g - a.g || SLOTS.findIndex(x => x.id === GEAR[a.d].slot) - SLOTS.findIndex(x => x.id === GEAR[b.d].slot));
+    // v112 대상 고르기: 지금 합성할 수 있는 것만 화살표 + 앞으로, 나머지는 흐리게(예전 화살표는 '낀 것보다 좋음'이라 눌러 봐야 재료가 모자란 줄 알았다)
+    const fgOk = i => { const n = Meta.mergeNeed(i); return !!n && Meta.mergeMats(i).length >= n.n && (!n.stone || (s.abyss || 0) >= n.stone); }, okSet = tgt || CX_OLD ? null : new Set(list.filter(fgOk).map(i => i.uid));
+    if (okSet) list.sort((a, b) => okSet.has(b.uid) - okSet.has(a.uid));
+    const fgTile = i => { const h = itemTile(i, (f.mats.includes(i.uid) || f.target === i.uid) ? 'sel' : okSet && !okSet.has(i.uid) ? 'fgno' : ''); return CX_OLD ? h : h.replace('<span class="it-up"></span>', '').replace(/<\/button>$/, okSet && okSet.has(i.uid) ? '<span class="it-up"></span></button>' : '</button>'); };
     const can = tgt && f.mats.length === nM && (!need.stone || (s.abyss || 0) >= need.stone);
     const res = tgt ? itemTile({ ...tgt, g: tgt.g + 1, isNew: false }, 'mini noown', 'div') : '';
     $('forge').innerHTML = `<div class="fg-top"><img class="fg-smith" src="assets/god/hephaestus/big_armed.webp" alt=""><div class="fg-slots"><div class="fbox ${this._fgFlash ? 'flash' : ''}" id="fgRes" data-cap="결과">${this._fgDone ? itemTile({ ...this._fgDone, isNew: false }, 'mini noown pop', 'div') : res}</div><div class="fg-arrow"></div><div class="fbox" id="fgT" data-cap="대상">${tgt ? itemTile(tgt, 'mini noown', 'div') : ''}</div><div class="fg-mats">${Array.from({ length: nM }, (_, i) => { const m = f.mats[i] ? Meta.item(f.mats[i]) : null; return `<div class="fbox m" data-m="${i}" data-cap="재료">${m ? itemTile(m, 'mini noown', 'div') : ''}</div>`; }).join('')}</div></div><div class="fg-say"><span>${this._fgDone ? `${gradeName(this._fgDone.g)} 완성이오!${this._fgDone.g === GRADE_S ? '<br>무기 모양이 바뀌었소!' : ''}` : say}</span></div></div>
       <div class="fg-title oL">${tgt ? '재료 장비' : '대상 장비'}</div>
-      <div class="scroll fg-grid"><div class="grid">${list.map(i => itemTile(i, (f.mats.includes(i.uid) || f.target === i.uid) ? 'sel' : '')).join('') || `<div class="muted" style="grid-column:1/6;text-align:center;padding:calc(var(--u)*6)">${tgt ? '재료가 없습니다' : '합성할 장비가 없습니다'}</div>`}</div></div>
-      <div class="fg-bot"><button class="back oL" id="fgBack">←</button>${tgt ? `<button class="btn gray" id="fgClr">선택 취소</button><button class="btn green" id="fgGo" ${can ? '' : 'disabled'}>합성</button>` : `<button class="btn red" id="fgSalv">일괄 분해</button><button class="btn green" id="fgAll">일괄 합성</button>`}</div>`;
+      <div class="scroll fg-grid"><div class="grid">${list.map(fgTile).join('') || `<div class="muted" style="grid-column:1/6;text-align:center;padding:calc(var(--u)*6)">${tgt ? '재료가 없습니다' : '합성할 장비가 없습니다'}</div>`}</div></div>
+      <div class="fg-bot"><button class="back oL" id="fgBack">←</button>${tgt ? `<button class="btn gray" id="fgClr">선택 취소</button><button class="btn green" id="fgGo" ${can ? '' : 'disabled'}>합성</button>` : `<button class="btn red" id="fgSalv">일괄 분해</button><button class="btn green" id="fgAll" ${okSet && !s.inv.some(i => i.g < 3 && Meta.mergeNeed(i) && Meta.mergeMats(i).length >= 2) ? 'disabled' : ''}>일괄 합성</button>`}</div>`;
     this._fgDone = null; this._fgFlash = false;
     $('forge').onclick = e => {
       const t = e.target, it = t.closest('.grid .it');
@@ -878,17 +919,17 @@ const UI = {
       const C = CHESTS.find(x => x.id === id), st = s.chest[id] || {}, ic = uiIcon('cur_' + C.cur), fr = C.free && (st.freeAt || 0) <= now;
       const left = C.free ? Math.max(0, (st.freeAt || 0) - now) : 0, tm = left ? `${Math.floor(left / 3600000)}시간 ${Math.floor(left / 60000) % 60}분 뒤 무료` : '';
       const pity = (C.pity ? `<span class="pity">에픽 확정까지 ${Math.max(1, C.pity - (st.pity || 0))}회</span>` : '') + (C.featured ? (() => { const fg = GOD_BY[Meta.featuredGod()], l = Meta.featuredLeft(); return `<div class="feat"><img src="${uiIcon('w_' + fg.id)}" alt=""><span>이번 회차 <b style="color:${fg.rankCol}">${fg.name}</b> · ${Math.floor(l / 864e5)}일 ${Math.floor(l / 36e5) % 24}시간 남음</span></div>`; })() : '');
-      return `<div class="chest" style="--t:${C.tint}"><div class="hd2 oL"><span>${C.name}</span><button class="info" data-rate="${id}">i</button></div><div class="bd"><img class="cimg" src="${uiIcon(C.icon)}" alt=""><div><div class="dsc">${C.desc}</div>${pity}${tm ? `<div class="pity" style="display:block;margin-top:calc(var(--u)*1)">${tm}</div>` : ''}</div></div><div class="acts">${fr ? `<button class="btn gold free" data-pull="${id}" data-n="1" data-free="1"><span>무료 1회</span></button>` : ''}<button class="btn green" data-pull="${id}" data-n="1"><span class="oL">1회 뽑기</span><span class="pr oL"><img src="${ic}" alt="">${fmt(C.one)}</span></button><button class="btn green" data-pull="${id}" data-n="10"><span class="oL">10회 뽑기</span><span class="pr oL"><img src="${ic}" alt="">${fmt(C.ten)}</span></button></div></div>`;
+      return `<div class="chest" style="--t:${C.tint}"><div class="hd2 oL"><span>${C.name}</span><button class="info" data-rate="${id}">i</button></div><div class="bd"><img class="cimg" src="${uiIcon(C.icon)}" alt=""><div>${CX_OLD ? `<div class="dsc">${C.desc}</div>` : C.featured ? '' : `<div class="wh">${C.slots.map(k => `<img src="${uiIcon(k === 'weapon' ? 'w_' + s.god : k + '_a')}" alt="">`).join('')}${C.scroll[0] === 1 ? `<img src="${uiIcon('cur_scroll')}" alt="">` : ''}</div>`}${pity}${tm ? `<div class="pity" style="display:block;margin-top:calc(var(--u)*1)">${tm}</div>` : ''}</div></div><div class="acts">${fr ? `<button class="btn gold free" data-pull="${id}" data-n="1" data-free="1"><span>무료 1회</span></button>` : ''}<button class="btn green" data-pull="${id}" data-n="1"><span class="oL">1회 뽑기</span><span class="pr oL${s[C.cur] < C.one ? ' no' : ''}"><img src="${ic}" alt="">${fmt(C.one)}</span></button><button class="btn green" data-pull="${id}" data-n="10"><span class="oL">10회 뽑기</span><span class="pr oL${s[C.cur] < C.ten ? ' no' : ''}"><img src="${ic}" alt="">${fmt(C.ten)}</span></button></div></div>`;
     }).join('');
     const GC = GOD_CHEST, gst = s.chest.god || {}, gfr = (gst.freeAt || 0) <= now, gleft = Math.max(0, (gst.freeAt || 0) - now), gic = uiIcon('cur_gem');
     const gtm = gleft ? `${Math.floor(gleft / 3600000)}시간 ${Math.floor(gleft / 60000) % 60}분 뒤 무료` : '';
-    const gcard = `<div class="chest" style="--t:${GC.tint}"><div class="hd2 oL"><span>${GC.name}</span><button class="info" data-rategod="1">i</button></div><div class="bd"><img class="cimg" src="${uiIcon(GC.icon)}" alt=""><div><div class="dsc">${GC.desc}</div><span class="pity">전설 확정까지 ${Math.max(1, GC.pity - (gst.pity || 0))}회</span>${gtm ? `<div class="pity" style="display:block;margin-top:calc(var(--u)*1)">${gtm}</div>` : ''}</div></div><div class="acts">${gfr ? `<button class="btn gold free" data-pullgod="1" data-free="1"><span>무료 1회</span></button>` : ''}<button class="btn green" data-pullgod="1"><span class="oL">1회 소환</span><span class="pr oL"><img src="${gic}" alt="">${GC.one}</span></button><button class="btn green" data-pullgod="10"><span class="oL">10회 소환</span><span class="pr oL"><img src="${gic}" alt="">${GC.ten}</span></button></div></div>`;
+    const gcard = `<div class="chest" style="--t:${GC.tint}"><div class="hd2 oL"><span>${GC.name}</span><button class="info" data-rategod="1">i</button></div><div class="bd"><img class="cimg" src="${uiIcon(GC.icon)}" alt=""><div><div class="dsc">${GC.desc}</div><span class="pity">전설 확정까지 ${Math.max(1, GC.pity - (gst.pity || 0))}회</span>${gtm ? `<div class="pity" style="display:block;margin-top:calc(var(--u)*1)">${gtm}</div>` : ''}</div></div><div class="acts">${gfr ? `<button class="btn gold free" data-pullgod="1" data-free="1"><span>무료 1회</span></button>` : ''}<button class="btn green" data-pullgod="1"><span class="oL">1회 소환</span><span class="pr oL${s.gem < GC.one ? ' no' : ''}"><img src="${gic}" alt="">${GC.one}</span></button><button class="btn green" data-pullgod="10"><span class="oL">10회 소환</span><span class="pr oL${s.gem < GC.ten ? ' no' : ''}"><img src="${gic}" alt="">${GC.ten}</span></button></div></div>`;
     // v38 캐릭터 뽑기(신의 소환)는 없앴다 → 함께하는 신의 조각을 사는 상점(레벨 업용)
     const owned = GODS.filter(g => Meta.godLv(g.id) && Meta.godCost(g.id) !== null).sort(godOrder);
     const srow = g => { const left = Meta.shardLeft(g.id), i = Meta.godInfo(g.id); return `<div class="ss-r"><img class="ss-f" src="assets/god/${g.id}/big_bare.webp" alt=""><div class="ss-n"><b class="oL" style="--rk:${g.rankCol}">${g.name}</b><small>조각 ${i.shard}/${Meta.godCost(g.id)} · 오늘 ${left}/${SHARD_SHOP.daily}</small></div><button class="btn green" data-shard="${g.id}" ${left > 0 ? '' : 'disabled'}><span>조각 ×${SHARD_SHOP.n}</span><small><img src="${gic}" alt="">${SHARD_SHOP.price[g.rank]}</small></button></div>`; };
     const scard = `<div class="chest" style="--t:#7a3fb0"><div class="hd2 oL"><span>신의 조각 상점</span></div><div class="dsc" style="margin:calc(var(--u)*1) 0">함께하는 신의 조각을 삽니다(레벨 업). 새 신은 캐릭터 화면에서 데려옵니다.</div><div class="ss">${owned.map(srow).join('') || '<div class="note">레벨을 올릴 수 있는 신이 없습니다</div>'}</div></div>`;
-    const gl = Meta.goldLeft(), gcard2 = `<div class="chest" style="--t:#9a6a12"><div class="hd2 oL"><span>골드 주머니</span></div><div class="bd"><img class="cimg" src="${uiIcon('cur_gold')}" alt=""><div><div class="dsc">보석으로 골드 <b style="color:#ffe27a">${fmt(GOLD_SHOP.gold(Meta.clearedN()))}</b>을 삽니다. 챕터를 깰수록 많아집니다.</div><span class="pity">오늘 ${gl}/${GOLD_SHOP.daily}</span></div></div><div class="acts"><button class="btn green" id="buyGold" style="grid-column:1/3" ${gl > 0 ? '' : 'disabled'}><span>골드 사기</span><span class="pr oL"><img src="${gic}" alt="">${GOLD_SHOP.gem}</span></button></div></div>`;
-    setHTML(el, `<div class="scroll">${html}${scard}${gcard2}<div class="chest" style="--t:#2a6a3a"><div class="hd2 oL"><span>에너지 충전</span></div><div class="dsc" style="margin:calc(var(--u)*1) 0">에너지 ${ENERGY.buyN}을 채웁니다. 상한을 넘어 쌓입니다.</div><div class="acts"><button class="btn green" id="buyEn" style="grid-column:1/3"><span class="pr oL"><img src="${uiIcon('cur_gem')}" alt="">${ENERGY.buyGem}</span></button></div></div><div style="height:calc(var(--u)*2)"></div></div>`);
+    const gl = Meta.goldLeft(), gcard2 = `<div class="chest" style="--t:#9a6a12"><div class="hd2 oL"><span>골드 주머니</span></div><div class="bd"><img class="cimg" src="${uiIcon('cur_gold')}" alt=""><div><div class="dsc">보석으로 골드 <b style="color:#ffe27a">${fmt(GOLD_SHOP.gold(Meta.clearedN()))}</b>을 삽니다. 챕터를 깰수록 많아집니다.</div><span class="pity">오늘 ${gl}/${GOLD_SHOP.daily}</span></div></div><div class="acts"><button class="btn green" id="buyGold" style="grid-column:1/3" ${gl > 0 ? '' : 'disabled'}><span>골드 사기</span><span class="pr oL${s.gem < GOLD_SHOP.gem ? ' no' : ''}"><img src="${gic}" alt="">${GOLD_SHOP.gem}</span></button></div></div>`;
+    setHTML(el, `<div class="scroll">${html}${scard}${gcard2}<div class="chest" style="--t:#2a6a3a"><div class="hd2 oL"><span>에너지 충전</span></div><div class="dsc" style="margin:calc(var(--u)*1) 0">에너지 ${ENERGY.buyN}을 채웁니다. 상한을 넘어 쌓입니다.</div><div class="acts"><button class="btn green" id="buyEn" style="grid-column:1/3"><span class="pr oL${s.gem < ENERGY.buyGem ? ' no' : ''}"><img src="${uiIcon('cur_gem')}" alt="">${ENERGY.buyGem}</span></button></div></div><div style="height:calc(var(--u)*2)"></div></div>`);
     el.onclick = e => {
       const t = e.target, p = t.closest('[data-pull]'), r = t.closest('[data-rate]');
       if (r) { sfx.tap(); this.ratePop(r.dataset.rate); return; }
@@ -907,7 +948,7 @@ const UI = {
   },
   ratePop(id) {
     const C = CHESTS.find(x => x.id === id);
-    this.popup(`<div class="card-pop" style="--c:#a2622a;--d:#5e3414"><div class="hd">${C.name} 확률</div><button class="x" data-close>✕</button><div class="rates">${Object.entries(C.rate).filter(([, v]) => v > 0).map(([i, v]) => `<div class="r" style="--c:${GRADES[i].color}"><span>${GRADES[i].name}</span><span>${(v * 100).toFixed(0)}%</span></div>`).join('')}<div class="r" style="--c:#8a7a7a"><span>전설 · 신화</span><span>합성으로만</span></div></div><div class="note" style="color:#fff">${C.note}${C.pity ? ` ${C.pity}회 안에 에픽 1개가 확정됩니다.` : ''}</div><div class="note">전설 · 신화는 뽑기로 나오지 않습니다. 대장간에서 같은 부위 에픽 3개로 전설을, 전설 2개로 신화를 만듭니다. 신 전용 무기는 같은 신의 무기끼리 합성하고, 신화 위로 S · SS까지 올라 S부터 모양이 바뀝니다. ${C.slots.includes('weapon') ? `${C.featured ? '이번 회차 신이 아닐 때 ' : ''}무기의 절반은 지금 출전한 신의 무기이고, 나머지는 신 1명당 ${['희귀', '영웅', '전설'].map(k => `${k} 신 ${+(WEAPON_RATE[k] * 100).toFixed(1)}%`).join(', ')}입니다.` : ''}</div></div>`);
+    this.popup(`<div class="card-pop" style="--c:#a2622a;--d:#5e3414"><div class="hd">${C.name} 확률</div><button class="x" data-close>✕</button><div class="rates">${Object.entries(C.rate).filter(([, v]) => v > 0).map(([i, v]) => `<div class="r pc" style="--c:${GRADES[i].color};--p:${(v * 100).toFixed(0)}%"><span>${GRADES[i].name}</span><span>${(v * 100).toFixed(0)}%</span></div>`).join('')}<div class="r" style="--c:#8a7a7a"><span>전설 · 신화</span><span>합성으로만</span></div></div><div class="note" style="color:#fff">${C.note}${C.pity ? ` ${C.pity}회 안에 에픽 1개가 확정됩니다.` : ''}</div><div class="note">전설 · 신화는 뽑기로 나오지 않습니다. 대장간에서 같은 부위 에픽 3개로 전설을, 전설 2개로 신화를 만듭니다. 신 전용 무기는 같은 신의 무기끼리 합성하고, 신화 위로 S · SS까지 올라 S부터 모양이 바뀝니다. ${C.slots.includes('weapon') ? `${C.featured ? '이번 회차 신이 아닐 때 ' : ''}무기의 절반은 지금 출전한 신의 무기이고, 나머지는 신 1명당 ${['희귀', '영웅', '전설'].map(k => `${k} 신 ${+(WEAPON_RATE[k] * 100).toFixed(1)}%`).join(', ')}입니다.` : ''}</div></div>`);
   },
   /* 뽑기 결과(2026-11-06): 가장 좋은 결과에 따라 상자 연출이 달라진다. 일반 = 짧게 흔들림, 희귀 = 파란 빛,
      에픽 = 두구두구(점점 세게 세 번 튀고 보라 빛이 새어 나옴), 전설 조각 = 금빛 햇살까지. 화면을 누르면 바로 결과로 넘어간다.
@@ -977,7 +1018,7 @@ const UI = {
 
   /* ───── 임무 ───── */
   /* v70 N05 임무 탭 = [임무 | 주간 | 출석 | 우편]. 받을 것이 있는 칸에 빨간 점 */
-  rwHtml(rw) { return [rw.gold && ['cur_gold', fmt(rw.gold)], rw.gem && ['cur_gem', rw.gem], rw.scroll && ['cur_scroll', rw.scroll], rw.gear !== undefined && ['chest_silver', GRADES[rw.gear].name + ' 장비']].filter(Boolean); },
+  rwHtml(rw) { return [rw.gold && ['cur_gold', fmt(rw.gold)], rw.gem && ['cur_gem', rw.gem], rw.scroll && ['cur_scroll', rw.scroll], rw.gear !== undefined && [CX_OLD ? 'chest_silver' : rw.gear >= 3 ? 'armor_c' : 'armor_b', GRADES[rw.gear].name + ' 장비']].filter(Boolean); },
   qOn() { const q = this.qsub && Meta.qsOpen(this.qsub) ? this.qsub : '', bo = Meta.begOn() && Meta.qsOpen('begin'); return q === 'begin' && !bo ? 'quest' : q || (bo ? 'begin' : 'quest'); },   /* v86 N25 아직 안 생긴 칸이면 [임무] */   // v80 새싹 기간에는 [새싹]이 먼저, 다 끝나면 [임무]
   questTabs() {
     const qb = Meta.quests().some(q => q.cur >= q.need && !Meta.questClaimed(q)), T = [['quest', '임무', qb], ['week', '주간', Meta.weekBadge()], ['attend', '출석', Meta.attendReady()], ['mail', '우편', Meta.mailBadge()]].filter(x => Meta.qsOpen(x[0])), on = this.qOn();   /* v86 N25 새 계정은 칸이 하나씩 */
@@ -995,8 +1036,9 @@ const UI = {
   },
   qAllHtml() {
     const L = this.qAllList(), n = L.length, nm = { begin: '새싹', quest: '임무', week: '주간' }, by = ['begin', 'quest', 'week'].map(k => [nm[k], L.filter(x => x[0] === k).length]).filter(x => x[1]);
-    if (n >= 2) return `<div class="qall"><span class="qall-n oL">${by.map(([a, c]) => `${a} ${c}`).join(' · ')}</span><button class="btn gold" id="qAll"><span class="oL">모두 받기</span><b class="cnt oL">${n}</b></button></div>`;
-    return this._qAllDone === this.qOn() ? `<div class="qall"><button class="btn gray" id="qAll" disabled><span class="oL">모두 받음</span></button></div>` : '';   // 검토 1점(목록이 위로 튐) → 받은 뒤에도 자리를 지키고 회색 '모두 받음'(칸을 옮기면 사라짐)
+    if (n >= 2) this._qBar = this.qOn(); const keep = this._qBar === this.qOn();   // v103 하나씩 받아 1개 · 0개가 되어도 칸을 지켜 목록이 위로 튀지 않게
+    if (n >= 2 || n && keep) return `<div class="qall"><span class="qall-n oL">${by.length > 1 || CX_OLD ? by.map(([a, c]) => `${a} ${c}`).join(' · ') : ''}</span><button class="btn gold" id="qAll"><span class="oL">${['attend', 'mail'].includes(this.qOn()) ? '임무 ' : ''}모두 받기</span><b class="cnt oL">${n}</b></button></div>`;
+    return this._qAllDone === this.qOn() || keep ? `<div class="qall"><button class="btn gray" id="qAll" disabled><span class="oL">임무 모두 받음</span></button></div>` : '';   // 검토 1점(목록이 위로 튐) → 받은 뒤에도 자리를 지키고 회색 '모두 받음'(칸을 옮기면 사라짐)
   },
   qAll() {
     const on = this.qOn(), s = Meta.s, g0 = s.gold, m0 = s.gem, sc0 = Object.values(s.scrolls || {}).reduce((a, b) => a + b, 0), p0 = Meta.begOn() ? Meta.begGotN() : 0, got = { quest: [], week: [], begin: [] }, items = [];
@@ -1026,7 +1068,7 @@ const UI = {
     const rows = on === 'begin' ? this.begHtml() : on === 'week' ? `<div class="h2 oL">이번 주 임무<small class="q-left">${Meta.weekLeft() >= 864e5 ? Math.floor(Meta.weekLeft() / 864e5) + '일' : fmtLeft(Meta.weekLeft())} 남음</small></div>` + Meta.weekly().map(q => { const done = q.cur >= q.need, cl = !!Meta.s.week.claimed[q.id], c = Math.min(q.cur, q.need); return `<div class="qrow"><div><div class="nm">${q.name}</div><div class="bar"><i style="width:${c / q.need * 100}%"></i><span>${c} / ${q.need}</span></div><div class="rw"><span><img src="${uiIcon('cur_gem')}" alt=""> ${q.gem}</span><span><img src="${uiIcon('cur_gold')}" alt=""> ${fmt(q.gold)}</span></div></div><button class="btn ${cl ? 'gray' : 'green'}" data-w="${q.id}" ${done && !cl ? '' : 'disabled'}>${cl ? '완료' : '받기'}</button></div>`; }).join('')
       : on === 'attend' ? (st => `<div class="h2 oL">7일 출석</div><div class="at-g">${ATTEND.map((rw, i) => { const got = i < st.got, now = st.can && i === st.next, r = this.rwHtml(rw); return `<div class="at-c ${got ? 'got' : ''} ${now ? 'now' : ''} ${i === ATTEND.length - 1 ? 'last' : ''}"><b class="oL">${i + 1}일</b><span class="at-r">${r.map(([ic, t]) => `<i><img src="${uiIcon(ic)}" alt=""><em class="oL">${t}</em></i>`).join('')}</span>${got ? '<u class="oL">✓</u>' : ''}</div>`; }).join('')}</div><button class="btn gold at-go" id="atGo" ${st.can ? '' : 'disabled'}>${st.can ? `${st.next + 1}일째 받기` : '내일 또 받을 수 있어요'}</button><div class="note at-n">빠진 날이 있어도 이어서 받아요.</div>`)(Meta.attendState())
       : `<div class="h2 oL">우편함</div>` + (Meta.mails().slice().reverse().map(m => `<div class="qrow mailrow"><div><div class="nm">${m.title}</div><div class="ml-b">${m.body}</div>${m.rw ? `<div class="rw">${this.rwHtml(m.rw).map(([ic, t]) => `<span><img src="${uiIcon(ic)}" alt=""> ${t}</span>`).join('')}</div>` : ''}</div><button class="btn ${m.got ? 'gray' : 'green'}" data-m="${m.id}" ${m.got ? 'disabled' : ''}>${m.got ? '완료' : m.rw ? '받기' : '확인'}</button></div>`).join('') || '<div class="note">아직 우편이 없어요.</div>');
-    setHTML(el, this.questTabs() + this.qAllHtml() + `<div class="scroll"><div class="list">${rows}</div></div>`);
+    setHTML(el, this.questTabs() + this.qAllHtml() + `<div class="scroll"><div class="list">${rows}</div></div>`, on);
   },
   /* v80 N13 초보자 7일 임무 '새싹'(흐름서 M-22): 이정표 막대 · 날 칸 7개(출석 칸 부품) · 고른 날 임무 3줄(임무 줄 부품) */
   begHtml() {
@@ -1040,12 +1082,14 @@ const UI = {
   },
   begFill(p0, d) { const el = $('s_quest'), i = el.querySelector('.bg-bar > i'), tot = BEGIN.days.flat().length; if (i && i.animate) i.animate([{ width: p0 / tot * 100 + '%' }, { width: Meta.begGotN() / tot * 100 + '%' }], { duration: 300, easing: 'ease-out' });   // 흐름서 M-22 ④ 막대가 0.3초에 한 칸
     if (BEGIN.days[d] && Meta.begList()[d].every(q => q.got)) { const c = el.querySelector(`[data-bd="${d}"]`); if (c) { c.classList.add('pop'); const u = c.querySelector('u'); if (u && u.animate) u.animate([{ scale: '.6', opacity: .1 }, { scale: '1.15', opacity: 1, offset: .6 }, { scale: '1' }], { duration: 340, easing: 'ease-out' }); } } },   // 하루 3개를 다 받으면 ✓ 도장
+  /* v103 받을 것을 위로, 이미 받은 것은 아래로. 탭에 들어올 때 한 번만 줄 세운다(받는 순간 줄이 튀지 않게) */
+  qSort(L) { if (CX_OLD) return L; const O = this._qo || (this._qo = {}); const v = q => O[q.id] !== undefined ? O[q.id] : (O[q.id] = Meta.questClaimed(q) ? 2 : q.cur >= q.need ? 0 : 1); return L.map((q, i) => [v(q), i, q]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]); },
   r_quest() {
     const el = $('s_quest'), Q = Meta.quests(), on = this.qOn(); el.className = 'screen on bg-dark bg-quest';
     const row = q => { const done = q.cur >= q.need, cl = Meta.questClaimed(q), c = Math.min(q.cur, q.need); return `<div class="qrow"><div><div class="nm">${q.name}</div><div class="bar"><i style="width:${c / q.need * 100}%"></i><span>${c} / ${q.need}</span></div><div class="rw"><span><img src="${uiIcon('cur_gem')}" alt=""> ${q.gem}</span><span><img src="${uiIcon('cur_gold')}" alt=""> ${fmt(q.gold)}</span></div></div><button class="btn ${cl ? 'gray' : 'green'}" data-q="${q.id}" ${done && !cl ? '' : 'disabled'}>${cl ? '완료' : '받기'}</button></div>`; };
-    if (on !== 'quest') this.questMore(el, on); else setHTML(el, this.questTabs() + this.qAllHtml() + `<div class="scroll"><div class="list"><div class="h2 oL">오늘의 임무</div>${Q.filter(q => q.daily).map(row).join('')}<div class="h2 oL">업적</div>${Q.filter(q => !q.daily).map(row).join('')}</div></div>`);
+    if (on !== 'quest') this.questMore(el, on); else setHTML(el, this.questTabs() + this.qAllHtml() + `<div class="scroll"><div class="list"><div class="h2 oL">오늘의 임무</div>${this.qSort(Q.filter(q => q.daily)).map(row).join('')}<div class="h2 oL">업적</div>${this.qSort(Q.filter(q => !q.daily)).map(row).join('')}</div></div>`, on);
     el.onclick = e => {
-      const st = e.target.closest('[data-qs]'); if (st) { sfx.tap(); this.qsub = st.dataset.qs; this._qAllDone = null; this.r_quest(); return; }
+      const st = e.target.closest('[data-qs]'); if (st) { sfx.tap(); this.qsub = st.dataset.qs; this._qAllDone = null; this._qBar = null; this.r_quest(); return; }
       if (e.target.closest('#qAll')) { this.qAll(); return; }   // v81 M-25
       const bd = e.target.closest('[data-bd]'); if (bd) { sfx.tap(); this.begSel = +bd.dataset.bd; this.r_quest(); return; }   // v80 새싹: 날 칸(안 열린 날도 미리 보기)
       const bq = e.target.closest('[data-bg]'); if (bq && !bq.disabled) { const p0 = Meta.begGotN(), d = +bq.dataset.bg.split('-')[0], r = Meta.begClaim(bq.dataset.bg); if (!r) return; sfx.reward(); this.render(); this.doneIn($('screens'), `[data-bg="${bq.dataset.bg}"]`); this.begFill(p0, d); if (r.item) this.toast(`${GRADES[r.item.g].name} 장비를 받았습니다`); return; }
@@ -1059,8 +1103,8 @@ const UI = {
   /* ───── 재능 ───── */
   r_talent() {
     const el = $('s_talent'), s = Meta.s; el.className = 'screen on bg-dark bg-talent';
-    setHTML(el, `<div class="scroll"><div class="h2 oL" style="padding:calc(var(--u)*3) calc(var(--u)*3) 0">재능: 골드로 영구히 강해집니다</div><div class="tal">${TALENTS.map(t => { const l = s.talent[t.id] || 0, mx = l >= t.max, c = t.cost(l); return `<div class="tc"><img src="${uiIcon(t.icon)}" alt=""><div class="nm oL">${t.name}</div><div class="lvv">Lv.${l} / ${t.max}</div><div class="dsc">${t.desc}</div><button class="btn green" data-t="${t.id}" ${mx || s.gold < c ? 'disabled' : ''}><span class="pr oL">${mx ? '최대' : `<img src="${uiIcon('cur_gold')}" alt="">${fmt(c)}`}</span></button></div>`; }).join('')}</div></div>`);
-    el.onclick = e => { const b = e.target.closest('[data-t]'); const p0 = Meta.power(); if (b && !b.disabled && Meta.talentUp(b.dataset.t)) { sfx.upgrade(); this.render(); powerPill(p0, Meta.power()); } };
+    setHTML(el, `<div class="scroll"><div class="h2 oL" style="padding:calc(var(--u)*3) calc(var(--u)*3) 0">재능: 골드로 영구히 강해집니다</div><div class="tal">${TALENTS.map(t => { const l = s.talent[t.id] || 0, mx = l >= t.max, c = t.cost(l); return `<div class="tc"><img src="${uiIcon(t.icon)}" alt=""><div class="nm oL">${t.name}</div><div class="lvv">Lv.${l} / ${t.max}</div><div class="dsc">${t.desc}</div><button class="btn green" data-t="${t.id}" ${mx || s.gold < c ? 'disabled' : ''}><span class="pr oL${!mx && s.gold < c ? ' no' : ''}">${mx ? '최대' : `<img src="${uiIcon('cur_gold')}" alt="">${fmt(c)}`}</span></button></div>`; }).join('')}</div></div>`);
+    el.onclick = e => { const b = e.target.closest('[data-t]'); const p0 = Meta.power(); if (b && !b.disabled && Meta.talentUp(b.dataset.t)) { sfx.upgrade(); this.render(); powerPill(p0, Meta.power()); if (this.talentPop) this.talentPop(b.dataset.t); } };
   },
   /* v68 N20 확률 정보(한국 출시 때 확률형 상품 확률 공개). 숫자는 모두 코드의 실제 값에서 계산한다(data.js CHESTS · GOD_CHEST · CARD_UP · CARD_EARLY · CARD_PITY,
      meta.js chestOdds · cards.js cardTierOdds) → 수치를 바꾸면 표도 저절로 바뀐다 */
@@ -1070,23 +1114,23 @@ const UI = {
     const boxes = CHESTS.map(C => row(C.name, Meta.chestOdds(C.id).map(x => [GRADES[x.tier].name, x.probability]), [C.pity ? `${C.pity}회 안에 ${GRADES[3].name} 이상 1개 확정` : '', C.featured ? `무기는 ${pc(C.featured)} 확률로 이번 회차 신의 무기` : '', C.shard && C.shard[0] ? `${pc(C.shard[0])} 확률로 신의 조각 ${C.shard[1]}개 함께` : ''].filter(Boolean).join(' · '))).join('');
     const ranges = []; let from = 0; for (const [n] of CARD_EARLY) { ranges.push([from, n, from === 0 ? `챕터 ${n}개 깨기 전` : `챕터 ${from}~${n - 1}개 깬 뒤`]); from = n; }
     ranges.push([from, null, ranges.length ? `챕터 ${from}개 이상 깬 뒤` : '']);
-    const cards = [[false, '판 끝 카드 창'], [true, '중간 보스 · 빛나는 선물']].map(([boost, nm]) => ranges.map(([n, , lb]) => row(nm + (lb ? ' · ' + lb : ''), cardTierOdds(boost, n).map((v, i) => [TIER_SEQ[i], v]))).join('')).join('');
+    const cards = [[true, '판 끝 선물 · 중간 보스'], [false, '도전 모드 카드 창']].map(([boost, nm]) => ranges.map(([n, , lb]) => row(nm + (lb ? ' · ' + lb : ''), cardTierOdds(boost, n).map((v, i) => [TIER_SEQ[i], v]))).join('')).join('');
     this.popup(`<div class="card-pop odds-pop" style="--c:#a2622a;--d:#5e3414"><div class="hd">확률 정보</div><button class="x" data-close>✕</button><div class="odds-scroll">
       <h4 class="oL">상점: 한 번 뽑을 때 등급 확률</h4>${god}${boxes}
       <h4 class="oL">판 안 능력 카드: 카드 한 장의 등급 확률</h4>${cards}
-      <p class="odds-note">카드 창에 나오는 카드 한 장마다 위 확률로 등급이 정해집니다. 영웅 이상이 ${CARD_PITY.after}번 넘게 안 나오면 다음부터 조금씩 오릅니다(전설은 중간 보스 · 빛나는 선물에서만). 처음 하는 판은 첫 카드 창에 전설 1장이 확정이고, 그 뒤는 영웅까지만 나옵니다.</p></div></div>`);
+      <p class="odds-note">카드 창에 나오는 카드 한 장마다 위 확률로 등급이 정해집니다. 영웅 이상이 ${CARD_PITY.after}번 넘게 안 나오면 다음부터 조금씩 오릅니다(전설은 판 끝 선물 · 중간 보스에서만). 처음 하는 판은 첫 카드 창에 전설 1장이 확정이고, 그 뒤는 영웅까지만 나옵니다.</p></div></div>`);
   },
   settings() {
     const o = Meta.s.opt, legacy = o.bgmVol == null;
     // v68 음량 막대는 '기본 = 100%'로 보인다(0~150%). 저장은 실제 크기(배경음 기본 .34 · 효과음 기본 .5)
     const DEF = { stBgm: .34, stSfx: .5 }, pct = (id, v) => Math.round(v / DEF[id] * 10) * 10;
-    const range = (id, label, v) => `<label class="st-range">${label}<input id="${id}" type="range" min="0" max="150" step="10" value="${pct(id, v)}"><b id="${id}v">${pct(id, v)}%</b></label>`;
+    const range = (id, label, v) => `<label class="st-range">${label}<input id="${id}" type="range" min="0" max="150" step="10" value="${pct(id, v)}" style="--v:${pct(id, v) / 1.5}%"><b id="${id}v">${pct(id, v)}%</b></label>`;
     const enc = t => btoa(unescape(encodeURIComponent(t))), dec = t => decodeURIComponent(escape(atob(t.trim())));
-    this.popup(`<div class="card-pop st-pop" style="--c:#a2622a;--d:#5e3414"><div class="hd">설정</div><button class="x" data-close>✕</button><div class="st-scroll">${range('stBgm','배경음',legacy ? (o.bgm === false || o.mute ? 0 : .34) : o.bgmVol)}${range('stSfx','효과음',legacy && o.mute ? 0 : (o.sfxVol == null ? .5 : o.sfxVol))}<label class="st-vib"><input id="stVib" type="checkbox" ${o.vibrate === false ? '' : 'checked'}> 진동 켜기</label><label class="st-vib"><input id="stLowFx" type="checkbox" ${o.lowFx ? 'checked' : ''}> 효과 줄이기(느린 폰)</label><div class="ip-acts"><button class="btn blue" id="stMute">소리 ${sfx.muted ? '켜기' : '끄기'}</button></div><div class="ip-acts"><button class="btn blue" id="stCopy">저장 코드 복사</button><button class="btn blue" id="stPaste">저장 코드 붙여넣기</button></div><div class="st-paste" id="stPasteBox" hidden><textarea id="stCode" rows="3" placeholder="복사해 둔 저장 코드를 여기에 붙여넣으세요" spellcheck="false"></textarea><div class="ip-acts"><button class="btn red" id="stApply">이 코드로 바꾸기</button></div></div><div class="ip-acts"><button class="btn blue" id="stOdds">확률 정보</button><button class="btn blue" id="stLog">기록 복사</button></div><div class="ip-acts"><button class="btn blue" id="stIntro">인트로 다시 보기</button></div><div class="ip-acts"><button class="btn blue" id="stTut">튜토리얼 다시 하기</button></div><div class="ip-acts"><button class="btn red" id="stReset">처음부터 다시</button></div><div class="note">GOD FALL${window.GF_RELEASE_MODE ? '' : ` 개발판 ${verText()}`}. 저장은 이 브라우저에 됩니다.</div></div></div>`);
+    this.popup(`<div class="card-pop st-pop" style="--c:#a2622a;--d:#5e3414"><div class="hd">설정</div><button class="x" data-close>✕</button><div class="st-scroll">${range('stBgm','배경음',legacy ? (o.bgm === false || o.mute ? 0 : .34) : o.bgmVol)}${range('stSfx','효과음',legacy && o.mute ? 0 : (o.sfxVol == null ? .5 : o.sfxVol))}<label class="st-vib"><input id="stVib" type="checkbox" ${o.vibrate === false ? '' : 'checked'}> 진동</label><label class="st-vib"><input id="stLowFx" type="checkbox" ${o.lowFx ? 'checked' : ''}> 효과 줄이기(느린 폰)</label><div class="ip-acts"><button class="btn blue" id="stMute">소리 ${sfx.muted ? '켜기' : '끄기'}</button></div><div class="ip-acts"><button class="btn blue" id="stCopy">저장 코드 복사</button><button class="btn blue" id="stPaste">저장 코드 붙여넣기</button></div><div class="st-paste" id="stPasteBox" hidden><textarea id="stCode" rows="3" placeholder="복사해 둔 저장 코드를 여기에 붙여넣으세요" spellcheck="false"></textarea><div class="ip-acts"><button class="btn red" id="stApply">이 코드로 바꾸기</button></div></div><div class="ip-acts"><button class="btn blue" id="stOdds">확률 정보</button><button class="btn blue" id="stLog">기록 복사</button></div><div class="ip-acts"><button class="btn blue" id="stIntro">인트로 다시 보기</button></div><div class="ip-acts"><button class="btn blue" id="stTut">튜토리얼 다시 하기</button></div><div class="ip-acts"><button class="btn red" id="stReset">처음부터 다시</button></div><div class="note">GOD FALL${window.GF_RELEASE_MODE ? '' : ` 개발판 ${verText()}`}. 저장은 이 브라우저에 됩니다.</div></div></div>`);
     $('stIntro').onclick = () => { this.closePop(); Intro.play(() => {}); };
     $('stTut').onclick = () => { this.closePop(); $('lobby').classList.remove('on'); sfx.init(); startTutorial({ chapter: 0, replay: true }); };   // v38.1 예전 계정도 튜토리얼을 볼 수 있게
     $('stMute').onclick = e => { sfx.setMute(!sfx.muted); e.target.textContent = `소리 ${sfx.muted ? '켜기' : '끄기'}`; };
-    const update = () => { sfx.setVolumes(+$('stBgm').value / 100 * DEF.stBgm, +$('stSfx').value / 100 * DEF.stSfx); $('stBgmv').textContent = $('stBgm').value + '%'; $('stSfxv').textContent = $('stSfx').value + '%'; $('stMute').textContent = '소리 끄기'; };
+    const update = () => { for (const k of ['stBgm', 'stSfx']) $(k).style.setProperty('--v', $(k).value / 1.5 + '%'); sfx.setVolumes(+$('stBgm').value / 100 * DEF.stBgm, +$('stSfx').value / 100 * DEF.stSfx); $('stBgmv').textContent = $('stBgm').value + '%'; $('stSfxv').textContent = $('stSfx').value + '%'; $('stMute').textContent = '소리 끄기'; };
     $('stBgm').oninput = $('stSfx').oninput = update;
     $('stVib').onchange = e => { Meta.s.opt.vibrate = e.target.checked; Meta.save(); };
     $('stLowFx').onchange = e => { Meta.s.opt.lowFx = e.target.checked; Meta.save(); };   // v68 N19 입자 절반 · 상한
@@ -1107,7 +1151,7 @@ const UI = {
 };
 
 /* ───── 부팅 ───── */
-loadImg('ui_skull', uiIcon('ico_skull')); loadImg('ui_heart', uiIcon('ico_heart'));
+loadImg('ui_skull', uiIcon('ico_skull')); loadImg('ui_heart', uiIcon('ico_heart')); loadImg('ui_power', uiIcon('cur_power'));
 const _layout0 = layout;
 layout = function () { _layout0(); stage.style.setProperty('--u', (view.W / 100) + 'px'); };
 window.GF = { W, game, input, ui, view, PPT, CARDS, startRun, T, lvl, TILE, COLS, step, sfx, IMG, heroFrame, Meta, UI, DIFF, ENEMY, buildWave, mkEnemy, nextWave, revive, finishRun, openCards, startBossIntro, enterRoom, exitRoom, killEnemy, hurt, applyCard, CARD_BY, famLv, cardPool, interactNear, ORB, SEEK };
