@@ -43,10 +43,27 @@ function zoneBuild(R, F, lastRow, sh) {
   }
 }
 /* 림보의 판 짜기: 발판 대신 벽에서 나온 가시 턱과, 틈이 하나 난 가시 바닥. buildWave의 발판 고리 대신 부른다 */
+/* v119 지형 덩어리(오너 '맵 구조도 바뀌었으면해'): 손으로 그린 구간 둘을 판의 앞쪽(10~22%) · 뒤쪽(46~58%) 자리부터 끼운다. 모양은 자료 파일(assets/map/chunks_b4.json, 한 글자 = 한 칸)이라 유니티에서도 그대로 쓴다.
+   아직 못 받았거나 폭이 다르면 예전처럼 짓는다. 어려움 · 도전에는 없다. 끄기 = 주소 ?chunk=old */
+const CHUNK = { on: !/[?&]chunk=old/.test(typeof location === 'undefined' ? '' : location.search), at: [[.1, .22], [.46, .58]], lead: 10, gap: 10, data: null, force: null };
+fetch('assets/map/chunks_b4.json').then(r => r.ok ? r.json() : null).then(j => { if (j && j.cols === COLS - 2 && j.chunks.every(c => c.rows.every(s => s.length === j.cols))) CHUNK.data = j.chunks; }).catch(() => {});
+function chunkPlan(R, r0, lastRow) {
+  const g = game, st = stageOf(g.wave); g.chunks = []; if (!CHUNK.on || !CHUNK.data || !cliffE(g.wave) || g.fk) return [];
+  const pool = CHUNK.data.filter(c => c.from <= st), o = []; if (CHUNK.force) return CHUNK.at.map(a => ({ at: Math.round(r0 + (lastRow - r0) * (a[0] + R() * (a[1] - a[0]))), c: CHUNK.data.find(c => c.id === CHUNK.force), flip: R() < .5 }));
+  for (const a of CHUNK.at) { const c = pool.splice(Math.floor(R() * pool.length), 1)[0]; o.push({ at: Math.round(r0 + (lastRow - r0) * (a[0] + R() * (a[1] - a[0]))), c, flip: c.mirror && R() < .5 }); }
+  return o;
+}
+const CHUNK_MON = { b: 'bat', e: 'eye', s: 'sac' };
+function chunkPut(P, r, put, R) {
+  const g = game, last = g.nets.length ? g.nets[g.nets.length - 1].row + CHUNK.lead : 0, top = Math.max(r, last) + P.c.pad[0], h = P.c.rows.length;   // 앞 가시 바닥에서 옆으로 옮겨 갈 만큼(lead) 비운다
+  P.c.rows.forEach((s, i) => { for (let k = 0; k < s.length; k++) { const ch = s[P.flip ? s.length - 1 - k : k], c = 1 + k, x = (c + .5) * TILE, y = (top + i + .5) * TILE; if (ch === '^') put(c, top + i, SPIKE); else if (CHUNK_MON[ch]) g.enemies.push(mkEnemy(CHUNK_MON[ch], x, y, ch === 'b' ? { sleep: true, ph: R() * 6 } : { baseX: x, baseY: y, ph: R() * 6 })); } });
+  g.chunks.push({ id: P.c.id, flip: !!P.flip, r0: top - P.c.pad[0], top, r1: top + h + P.c.pad[1] }); return top + h + P.c.pad[1];
+}
 function zoneSpikeLevel(R, put, r0, lastRow) {
   const g = game, gw = ZONE.spike.gap + (cliffE(g.wave) ? CLIFF.gapE[cliffStep(g.wave)] : 0); g.nets = [];   // v98 챕터 4 앞쪽 판은 가시 바닥의 틈을 넓게
-  let r = r0, next = r0 + 6 + Math.floor(R() * 4);
+  let r = r0, next = r0 + 6 + Math.floor(R() * 4); const plan = chunkPlan(R, r0, lastRow);
   while (r < lastRow - 2) {
+    if (plan.length && r >= plan[0].at) { const P = plan.shift(); if (r + CHUNK.lead + P.c.rows.length + P.c.pad[0] + P.c.pad[1] < lastRow - 4) { r = chunkPut(P, r, put, R); next = r + CHUNK.gap; continue; } }
     if (r >= next) {   // 가시 바닥(틈 하나)
       const gap = 1 + Math.floor(R() * (COLS - 2 - gw + 1));
       for (let c = 1; c < COLS - 1; c++) if (c < gap || c >= gap + gw) put(c, r, SPIKE);
@@ -93,7 +110,7 @@ function drawZoneObjs() {
     if (t.lit) {   // 타오르는 불(몸통 2겹 + 속불)
       const fl = Math.min(1, t.t * 4), q = g.t * 9 + t.x;
       const gl = ctx.createRadialGradient(x, by - 10 * s, 2 * s, x, by - 10 * s, 46 * s); gl.addColorStop(0, 'rgba(255,190,90,.55)'); gl.addColorStop(1, 'rgba(255,190,90,0)'); ctx.fillStyle = gl; ctx.fillRect(x - 46 * s, by - 56 * s, 92 * s, 92 * s);
-      if (inrOk()) { inr('coal', x - 12 * s, by - 6 * s, 24 * s, 8 * s); const pop = 1 + .22 * Math.max(0, 1 - Math.abs(t.t - .16) / .16); inrFlame(x, by + 5 * s, 27 * s * lk * (.55 + .45 * fl) * pop, g.t + t.x, .82); } else {   // v91 그린 불꽃 6장
+      if (inrOk()) { inr('coal', x - 12 * s, by - 6 * s, 24 * s, 8 * s); const pop = 1 + .22 * Math.max(0, 1 - Math.abs(t.t - .16) / .16); if (LAMP.on) lampTongues(x, by + 5 * s, 27 * s * (.55 + .45 * fl) * pop, t.lv || 0, g.t + t.x, t.x); else inrFlame(x, by + 5 * s, 27 * s * lk * (.55 + .45 * fl) * pop, g.t + t.x, .82); } else {   // v91 그린 불꽃 6장
       flameTongue(x, by, (26 + Math.sin(q) * 4) * s * fl, 9 * s, Math.sin(q * .7) * 2 * s, .04, '#ff6a1a', '#ffb02e', 'rgba(255,220,120,0)');
       flameTongue(x - 3 * s, by, (17 + Math.sin(q * 1.3) * 3) * s * fl, 6 * s, Math.sin(q * .9) * 2 * s, -.06, '#ffd24a', '#fff2b0', 'rgba(255,255,255,0)'); }
     } else {   // 꺼진 횃불: 어둠 속에서도 보이게 불씨가 깜박인다
@@ -147,14 +164,15 @@ function drawZoneScreen() {
     for (const t of g.torches) if (t.lit) { const y = wy(t.y - 30); if (y > -300 * s && y < H + 300 * s) holes.push([wx(t.x), y, ZONE.dark.torch * s * Math.min(1, .3 + t.t * 2)]); }
     const HL = lampHoles(holes);   // v118 등잔 · 불씨 빛
     // v105 어둠 = '구멍 밖'만 겹쳐 자르고(clip evenodd를 구멍마다) 칠하기를 반지름을 늘려 가며 열 번 → 가장자리가 부드러운 원(예전 가로 띠 방식은 계단처럼 깨지고 세 겹 띠가 보였다). 빛 밖도 20%는 남겨 아래에서 올 것이 어렴풋이 보인다(예전 6%)
-    if (LAMP.on) drawDark(HL); else {
+    if (LAMP.on) { drawDark(HL); drawDarkFoes(HL); } else {
     const nq = fxLow() ? 4 : 10, aq = 1 - Math.pow(.2, 1 / nq); for (let q = 0; q < nq; q++) { const k = .56 + (q + 1) / nq * .44;
       ctx.save(); for (const [x, y, r0] of HL) { ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.moveTo(x + r0 * k, y); ctx.arc(x, y, r0 * k, 0, 7); ctx.clip('evenodd'); }
       ctx.fillStyle = `rgba(4,3,10,${aq})`; ctx.fillRect(0, 0, W, H); ctx.restore();
     }
     }
     // 꺼진 횃불의 불씨는 어둠 위에도 보인다
-    for (const t of g.torches) if (!t.lit) { const x = wx(t.x), y = wy(t.y - 30); if (y < -20 || y > H + 20) continue; const a = .5 + .4 * Math.sin(g.t * 5 + t.x); if (inrOk()) { const q = lampFlare(t); inrCoal(x, y - 1 * s, .5 + .5 * Math.sin(g.t * 5 + t.x)); if (q > 0) { ctx.globalAlpha = .95; inrFlame(x, y + 3 * s, 25 * s * q, g.t * 1.6, .9); ctx.globalAlpha = 1; } continue; } ctx.fillStyle = `rgba(255,150,60,${a})`; ctx.beginPath(); ctx.arc(x, y, 3 * s, 0, 7); ctx.fill(); ctx.fillStyle = `rgba(255,170,80,${a * .25})`; ctx.beginPath(); ctx.arc(x, y, 12 * s, 0, 7); ctx.fill(); }
+    drawNextTorch();
+    for (const t of g.torches) if (!t.lit) { const x = wx(t.x), y = wy(t.y - 30); if (y < -20 || y > H + 20) continue; const a = .5 + .4 * Math.sin(g.t * 5 + t.x); if (inrOk()) { const q = 1.5 * lampFlare(t); inrCoal(x, y - 1 * s, .5 + .5 * Math.sin(g.t * 5 + t.x)); if (q > 0) { ctx.globalAlpha = .95; inrFlame(x, y + 3 * s, 25 * s * q, g.t * 1.6, .9); ctx.globalAlpha = 1; } continue; } ctx.fillStyle = `rgba(255,150,60,${a})`; ctx.beginPath(); ctx.arc(x, y, 3 * s, 0, 7); ctx.fill(); ctx.fillStyle = `rgba(255,170,80,${a * .25})`; ctx.beginPath(); ctx.arc(x, y, 12 * s, 0, 7); ctx.fill(); }
     drawLampTop();
   }
 }

@@ -4,7 +4,9 @@
    그림 = 이미 있던 횃불(torch.webp) · 불꽃(inrun fl) · 불씨 6장(assets/map/zone/ember.webp, 신성 폭주의 불꽃 띠를 불 색으로 다시 구움). 코드는 자리 · 크기 · 투명도 · 장 넘기기만.
    예전 모습 = 주소 ?dark=old */
 'use strict';
-const LAMP = { on: !/[?&]dark=old(?:&|$)/.test(typeof location === 'undefined' ? '' : location.search), n: [4, 6], every: 3.2, w: 27, r: 118, wide: .6, leave: .1, gate: .35, step: .12, sec: 5, more: 1, max: 3, out: .35, blink: 1, fade: .3, grow: [1, 1.25, 1.5, 1.8], lag: .085, flare: .8, hint: 62, halt: .6, holes: 8 };
+const LAMP = { on: !/[?&]dark=old(?:&|$)/.test(typeof location === 'undefined' ? '' : location.search), n: [4, 6], every: 3.2, w: 27, r: 118, wide: .6, leave: .1, gate: .35, step: .12, sec: 5, more: 1, max: 3, out: .35, blink: 1, fade: .3, grow: [1, 1.25, 1.5, 1.8], lag: .085, flare: .8, hint: 62, fly: 900, halt: .6, holes: 8,
+  // v119 단계 = 불꽃 가닥 수(처음 1 → 2 → 3 → 굵은 3). [옆으로 px, 높이 배수, 가로 배수(가닥 사이가 벌어져 세어지게)], 접시 크기 배수
+  tongue: [[[0, 1, .84]], [[-8, 1.05, .5], [8, 1.05, .5]], [[-12.5, .9, .5], [12.5, .9, .5], [0, 1.35, .5]], [[-15, 1.15, .52], [15, 1.15, .52], [0, 1.9, .6]]], dish: [1, 1.2, 1.4, 1.65] };
 const LAMP_CUT = [0, 0, 143, 62];   // 횃불 그림에서 접시만
 loadImg('fire_seed', 'assets/map/zone/ember.webp', true);
 /* 판을 지을 때: 횃불마다 '그 아래 ~ 다음 봉인 바닥 위'의 발판 윗면에 등잔 자리를 잡는다. 판의 난수를 안 쓰므로 지형 · 괴물은 예전과 똑같다 */
@@ -33,8 +35,8 @@ function lampLight(t) {
   const g = game; if (!LAMP.on || !t.lamps) return;
   t.lv = g.torches.some(o => o !== t && lampLive(o)) ? Math.min(LAMP.max, (g.lampLv || 0) + 1) : 0; g.lampLv = t.lv;
   const nx = g.torches[g.torches.indexOf(t) + 1], P = [[t.x, t.y - 34, LAMP.leave], [(t.gate[0] + t.gate.length / 2) * TILE, t.row * TILE + 10, LAMP.gate]];
-  t.lamps.forEach((l, j) => { l.k = LAMP.grow[t.lv]; l.on = LAMP.gate + LAMP.step * (j + 1); l.off = LAMP.sec + LAMP.more * t.lv + (LAMP.out - LAMP.step) * j; P.push([l.x, l.y - 12, l.on]); });
-  if (nx) P.push([nx.x, nx.y - 32, P[P.length - 1][2] + .16]); t.run = P; t.next = nx || null;
+  t.lamps.forEach((l, j) => { l.k = LAMP.grow[t.lv]; const q = P[P.length - 1]; l.on = q[2] + clamp(Math.hypot(l.x - q[0], l.y - 12 - q[1]) / LAMP.fly, LAMP.step, .4); l.off = LAMP.sec + LAMP.more * t.lv + (LAMP.out - LAMP.step) * j; P.push([l.x, l.y - 12, l.on]); });
+  if (nx) { const q = P[P.length - 1]; P.push([nx.x, nx.y - 32, q[2] + clamp(Math.hypot(nx.x - q[0], nx.y - 32 - q[1]) / LAMP.fly, .16, .5)]); } t.run = P; t.next = nx || null;
 }
 /* 불씨 자리(지나는 점들을 부드럽게 잇는다). 달리는 중이 아니면 null */
 function lampSeed(t, T_ = t.t) {
@@ -47,7 +49,7 @@ function lampTick(dt) {
   const g = game; if (!LAMP.on) return;
   for (const t of g.torches) {
     if (t.flare > 0) t.flare -= dt; if (!t.lit || !t.lamps) continue;
-    const P = t.run; if (P && t.t >= P[P.length - 1][2] && t.next && !t.next.lit && !t.next.hint) { t.next.hint = true; t.next.flare = LAMP.flare; g.fx.push({ type: 'hit', x: t.next.x, y: t.next.y - 32, r: 17, t: 0, life: .13, rot: 1 }); }   // 닿는 그 프레임에 바로 반응
+    const P = t.run; if (P && t.t >= P[P.length - 1][2] && t.next && !t.next.lit && !t.next.hint) { t.next.hint = true; t.next.flare = LAMP.flare; g.fx.push({ type: 'hit', x: t.next.x, y: t.next.y - 32, r: 34, t: 0, life: .2, rot: 1 }); sparks(t.next.x, t.next.y - 34, 10, '#ffd27a', 210, .4); }   // 닿는 그 프레임에 바로 반응
     if (P && t.t >= P[P.length - 1][2] + LAMP.lag * LAMP.max) t.run = null;
     else if (P && !fxLow()) { t.sp = (t.sp || 0) + dt; const e = t.sp > .05 && lampSeed(t); if (e) { t.sp = 0; sparks(e.x, e.y, 1, '#ffb45a', 60, .25, 2.4); } }
     for (const l of t.lamps) {
@@ -68,9 +70,9 @@ function lampK(l) {
 }
 /* 어둠에 뚫을 구멍: 화면에 걸친 것만, 화면 가운데에서 가까운 순서로 LAMP.holes개까지(주인공 포함) */
 function lampHoles(holes) {
-  const g = game, s = view.s, H = view.H; if (!LAMP.on) return holes; const o = [];
+  const g = game, s = view.s, H = view.H; if (!LAMP.on) return holes; const o = [], nx = nextTorch();
   for (const t of g.torches) if (t.lit && t.lamps) { for (const l of t.lamps) { const k = lampK(l), y = wy(l.y - 16), r = LAMP.r * s * k * (1 + (l.k - 1) * LAMP.wide); if (k > 0 && y > -r && y < H + r) o.push([wx(l.x), y, r]); } const e = lampSeed(t); if (e) o.push([wx(e.x), wy(e.y), 78 * s]); }
-  else if (t.hint && !t.lit) { const y = wy(t.y - 28); if (y > -80 * s && y < H + 80 * s) o.push([wx(t.x), y, LAMP.hint * s * (1 + .5 * lampFlare(t) + .05 * Math.sin(g.t * 5))]); }   // 불씨가 다녀간 다음 횃불: 작은 빛이 남아 '다음에 밟을 곳'을 알린다
+  else if ((t.hint || t === nx) && !t.lit) { const y = wy(t.y - 28); if (y > -80 * s && y < H + 80 * s) o.push([wx(t.x), y, LAMP.hint * s * (1 + .5 * lampFlare(t) + .05 * Math.sin(g.t * 5))]); }   // 불씨가 다녀간 다음 횃불: 작은 빛이 남아 '다음에 밟을 곳'을 알린다
   const c = wy(g.p.y) + H * .12; o.sort((a, b) => Math.abs(a[1] - c) - Math.abs(b[1] - c)); return holes.concat(o).slice(0, LAMP.holes);
 }
 /* 어둠 막: 밝은 곳이 여덟까지 늘면 예전 방식(구멍마다 오려 내기 × 열 겹)은 한 장 그리는 시간이 두 배쯤 된다(2026-12-31 잼).
@@ -78,28 +80,48 @@ function lampHoles(holes) {
 let darkMask = null;
 function drawDark(holes) {
   const W = view.W, H = view.H, w = Math.ceil(W / 4), h = Math.ceil(H / 4), c = darkMask || (darkMask = document.createElement('canvas')); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
-  const m = c.getContext('2d'); m.setTransform(1, 0, 0, 1, 0, 0); m.globalCompositeOperation = 'copy'; m.fillStyle = 'rgba(4,3,10,.8)'; m.fillRect(0, 0, w, h); m.globalCompositeOperation = 'destination-out'; m.setTransform(w / W, 0, 0, h / H, 0, 0);
-  for (const [x, y, r] of holes) { if (!(r > 1)) continue; const gr = m.createRadialGradient(x, y, r * .56, x, y, r); for (let i = 0; i <= 8; i++) gr.addColorStop(i / 8, `rgba(0,0,0,${1 - (1 - Math.pow(.2, i / 8)) / .8})`); m.fillStyle = gr; m.fillRect(x - r, y - r, r * 2, r * 2); }
+  const m = c.getContext('2d'); m.setTransform(1, 0, 0, 1, 0, 0); m.globalCompositeOperation = 'copy'; m.fillStyle = 'rgba(4,3,10,.64)'; m.fillRect(0, 0, w, h); m.globalCompositeOperation = 'destination-out'; m.setTransform(w / W, 0, 0, h / H, 0, 0);
+  for (const [x, y, r] of holes) { if (!(r > 1)) continue; const gr = m.createRadialGradient(x, y, r * .56, x, y, r); for (let i = 0; i <= 8; i++) gr.addColorStop(i / 8, `rgba(0,0,0,${1 - (1 - Math.pow(.36, i / 8)) / .64})`); m.fillStyle = gr; m.fillRect(x - r, y - r, r * 2, r * 2); }
   ctx.drawImage(c, 0, 0, w, h, 0, 0, W, H);
 }
+/* v119 다음에 밟을 횃불 = 내 발아래 첫 꺼진 횃불 하나 */
+const nextTorch = () => { const g = game; return LAMP.on && g.p && g.torches.find(t => !t.lit && t.y > g.p.y - 40) || null; };
+/* v119 불꽃 가닥: 단계가 눈에 세어지게. 주인공이 겹쳐 있으면 불꽃은 발바닥까지만(머리에 불이 붙은 것처럼 보이지 않게) */
+function lampTongues(x, y, h, lv, t, X) {
+  const p = game.p, s = view.s, near = p && Math.abs(p.x - X) < 26, feet = near ? wy(p.y + p.h / 2) : 0, cap = near && feet > y - 95 * s && feet < y + 42 * s ? Math.max(5 * s, (y - feet) / 1.3) : 1e9;
+  LAMP.tongue[lv].forEach(([ox, k, kx], i) => { const H = h * k, q = Math.min(H, cap); inrFlame(x + ox * s, y, q, t + i * .37, kx * Math.min(1.6, H / q)); });
+}
+/* v119 어둠 위: 빛 밖의 괴물은 윤곽과 몸을, 적 탄은 그대로 한 번 더. 얼마나 어두운지는 어둠 막과 같은 곡선(반지름 56% ~ 100%) */
+const darkAt = (HL, x, y) => { let k = 0; for (const [hx, hy, r] of HL) if (r > 1) k = Math.max(k, clamp((r - Math.hypot(x - hx, y - hy)) / (r * .44), 0, 1)); return 1 - k; };
+function drawDarkFoes(HL) {
+  const g = game; ctx.save(); ctx.translate(g.shX || 0, (g.shY || 0) + g.kick * view.s);
+  for (const e of g.enemies) if (e.alive) { const a = darkAt(HL, wx(e.x), wy(e.y)); const k = e.dk = clamp((a - .35) / .25, 0, 1); if (k > 0) { artB = e.B || null; darkRim = k; drawEnemy(e); if (e.tele > 0) drawMonTele(e, wx(e.x), wy(e.y)); } } darkRim = 0; artB = null;   // 빛 안의 윤곽은 괴물을 그릴 때 같이(render.js, 주인공을 덮지 않게)
+  for (const f of g.fx) if (f.type === 'beam' || f.type === 'warn' || f.type === 'warnRay' || f.type === 'mark') { const q = f.t / f.life, x = wx(f.x), y = wy(f.y); if (!drawFxArt(f, q, x, y, view.s) && inrOk()) inrFx(f, q, x, y, view.s); }   // 예고 띠 · 광선도 스스로 빛난다
+  drawLamps(true); drawEnemyShots(); ctx.restore();
+}
+/* v119 다음 횃불: 받침대를 어둠 위에 또렷이 + '지금 밟아' 꺾쇠(보스가 지쳤을 때와 같은 그림) */
+function drawNextTorch() {
+  const t = nextTorch(), im = IMG.z_torch, s = view.s; if (!t || !ok(im)) return; const x = wx(t.x), y = wy(t.y), h = 40 * s, w = h * im.naturalWidth / im.naturalHeight; if (y < -40 || y > view.H + 60) return;
+  ctx.drawImage(im, x - w / 2, y - h, w, h); drawWeakMark(t.x, t.y - 22, 0, 9);
+}
 /* 등잔 그리기(발판 앞 · 괴물 뒤) */
-function drawLamps() {
+function drawLamps(lit = false) {   // v119 켜진 등잔은 괴물 앞 · 어둠 위에(괴물이 앞에 서면 불꽃이 머리의 뿔처럼 보였다), 꺼진 접시만 뒤에
   const g = game, s = view.s, im = IMG.z_torch; if (!LAMP.on || !ok(im)) return;
   for (const t of g.torches) for (const l of t.lamps || []) {
-    if (l.gone) continue; const x = wx(l.x), y = wy(l.y); if (y < -60 || y > view.H + 60) continue;
+    if (l.gone || (l.st === 1) !== lit) continue; const x = wx(l.x), y = wy(l.y); if (y < -60 || y > view.H + 60) continue;
     // 등잔 = 발판에 바로 놓인 낮은 불 접시(횃불 그림의 접시만). 받침대가 있는 횃불만 '밟을 것'이다(채점: 같은 모양이라 밟으려 한다)
-    const w = LAMP.w * s, h = w * LAMP_CUT[3] / LAMP_CUT[2], by = y - h * .62; if (l.st === 1 && inrOk()) { const gr = LAMP.r * .72 * s * lampK(l) * (1 + (l.k - 1) * LAMP.wide); if (gr > 1) { const gl = ctx.createRadialGradient(x, by - 8 * s, 2 * s, x, by - 8 * s, gr); gl.addColorStop(0, 'rgba(255,176,84,.42)'); gl.addColorStop(.45, 'rgba(255,150,70,.17)'); gl.addColorStop(1, 'rgba(255,140,60,0)'); ctx.fillStyle = gl; ctx.fillRect(x - gr, by - 8 * s - gr, gr * 2, gr * 2); } }   // 켜진 횃불과 같은 따뜻한 둘레 빛
+    const lv = t.lit ? t.lv || 0 : 0, w = LAMP.w * s * (l.st === 1 ? LAMP.dish[lv] : 1), h = w * LAMP_CUT[3] / LAMP_CUT[2], by = y - h * .62; if (l.st === 1 && inrOk()) { const gr = LAMP.r * .72 * s * lampK(l) * (1 + (l.k - 1) * LAMP.wide); if (gr > 1) { const gl = ctx.createRadialGradient(x, by - 8 * s, 2 * s, x, by - 8 * s, gr); gl.addColorStop(0, 'rgba(255,176,84,.42)'); gl.addColorStop(.45, 'rgba(255,150,70,.17)'); gl.addColorStop(1, 'rgba(255,140,60,0)'); ctx.fillStyle = gl; ctx.fillRect(x - gr, by - 8 * s - gr, gr * 2, gr * 2); } }   // 켜진 횃불과 같은 따뜻한 둘레 빛
     ctx.drawImage(im, ...LAMP_CUT, x - w / 2, y - h, w, h); if (l.st !== 1 || !inrOk()) continue;
     const left = l.off - l.t, pop = l.t < .22 ? 1 + .5 * Math.sin(Math.PI * Math.min(1, .25 + .75 * l.t / .22)) : 1, low = left < LAMP.blink ? Math.max(.12, .35 + .65 * left / LAMP.blink) * (.85 + .15 * Math.cos(l.t * 38)) : 1;
-    inr('coal', x - 8 * s, by - 3 * s, 16 * s, 5.4 * s); inrFlame(x, by + 3 * s, 23 * s * l.k * pop * low, g.t + l.x, .84);
+    inr('coal', x - 8 * s, by - 3 * s, 16 * s, 5.4 * s); lampTongues(x, by + 3 * s, 23 * s * pop * low, lv, g.t + l.x, l.x);
   }
 }
 /* 어둠 위에: 꺼진 등잔의 숯불(어렴풋이) · 달리는 불씨 · 다음 횃불의 따뜻한 빛 */
 function drawLampTop() {
   const g = game, s = view.s; if (!LAMP.on) return;
-  for (const t of g.torches) if (t.hint && !t.lit) { const x = wx(t.x), y = wy(t.y - 28), r = LAMP.hint * s * (1.1 + .6 * lampFlare(t) + .06 * Math.sin(g.t * 5)); if (y < -r || y > view.H + r) continue; const gl = ctx.createRadialGradient(x, y, 2 * s, x, y, r); gl.addColorStop(0, 'rgba(255,190,90,.5)'); gl.addColorStop(.5, 'rgba(255,160,70,.2)'); gl.addColorStop(1, 'rgba(255,150,60,0)'); ctx.fillStyle = gl; ctx.fillRect(x - r, y - r, r * 2, r * 2); }
+  const nx = nextTorch(); for (const t of g.torches) if ((t.hint || t === nx) && !t.lit) { const x = wx(t.x), y = wy(t.y - 28), r = LAMP.hint * s * (1.1 + .6 * lampFlare(t) + .06 * Math.sin(g.t * 5)); if (y < -r || y > view.H + r) continue; const gl = ctx.createRadialGradient(x, y, 2 * s, x, y, r); gl.addColorStop(0, 'rgba(255,190,90,.5)'); gl.addColorStop(.5, 'rgba(255,160,70,.2)'); gl.addColorStop(1, 'rgba(255,150,60,0)'); ctx.fillStyle = gl; ctx.fillRect(x - r, y - r, r * 2, r * 2); }
   for (const t of g.torches) { if (!t.lamps) continue;
-    for (const l of t.lamps) if (l.st !== 1 && !l.gone && inrOk()) { const x = wx(l.x), y = wy(l.y) - 8 * s; if (y < -20 || y > view.H + 20) continue; ctx.globalAlpha = l.st === 2 ? .3 : .85 + .15 * Math.sin(g.t * 3 + l.x); const cw = l.st === 2 ? 22 : 30; inr('coal', x - cw / 2 * s, y - cw * .2 * s, cw * s, cw * .36 * s); ctx.globalAlpha = 1; }
+    for (const l of t.lamps) if (l.st !== 1 && !l.gone && inrOk()) { const x = wx(l.x), y = wy(l.y) - 8 * s; if (y < -20 || y > view.H + 20) continue; ctx.globalAlpha = l.st === 2 ? .12 : .4 + .08 * Math.sin(g.t * 3 + l.x); const cw = 18; inr('coal', x - cw / 2 * s, y - cw * .2 * s, cw * s, cw * .36 * s); ctx.globalAlpha = 1; }
     const e = t.lit && t.run; if (!e) continue; const im = IMG.fire_seed; if (!ok(im)) { const q = imageLoads.get(im), z = lampSeed(t); if (q) q.start(); if (z && inrOk()) inrFlame(wx(z.x), wy(z.y) + 12 * s, 24 * s, g.t, 1); continue; }
     const cw = im.naturalWidth / 3, ch = im.naturalHeight / 2, f = Math.floor(t.t * 18) % 6, L = 62 * s * (1 + .08 * (t.lv || 0)), hh = L * ch / cw;
     for (let q = t.lv || 0; q >= 0; q--) { const z = lampSeed(t, t.t - q * LAMP.lag); if (!z) continue; const n = (f + q * 2) % 6, k = 1 - q * .1; ctx.save(); ctx.translate(wx(z.x) + (q % 2 ? 9 : -9) * s * (q ? 1 : 0), wy(z.y)); ctx.rotate(z.a); if (Math.cos(z.a) < 0) ctx.scale(1, -1); ctx.drawImage(im, n % 3 * cw, (n / 3 | 0) * ch, cw, ch, -L * .84 * k, -hh / 2 * k, L * k, hh * k); ctx.restore(); }   // 이어 붙일 때마다 불씨가 하나씩 더 줄지어 달린다(1 → 2 → 3 → 4개)

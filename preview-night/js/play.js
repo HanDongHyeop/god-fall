@@ -214,8 +214,11 @@ function mkEnemy(kind, x, y, o) {
   return e;
 }
 function pickKind(R, w, solo = false) {
-  const tbl = game.biome.enemies, pool = [], N = introOf(w);
-  if (N) { for (const k in N.air) if (!solo || k === N.neu || k === N.pal) for (let i = 0; i < N.air[k]; i++) pool.push(k); if (pool.length) return pool[Math.floor(R() * pool.length)]; }   // v118 등장 순서표
+  const tbl = game.biome.enemies, pool = [], N = introOf(w), V = solo ? null : game.vibe, pick = () => {   // v119 판 성격: 같은 풀에서 종마다 무게만 1.3배 / 0.7배
+    if (!V) return pool[Math.floor(R() * pool.length)];
+    let t = 0; for (const k of pool) t += vibeK(V, k); t *= R(); for (const k of pool) if ((t -= vibeK(V, k)) < 0) return k; return pool[pool.length - 1];
+  };
+  if (N) { for (const k in N.air) if (!solo || k === N.neu || k === N.pal) for (let i = 0; i < N.air[k]; i++) pool.push(k); if (pool.length) return pick(); }   // v118 등장 순서표
   for (const k in tbl) {
     if ((k === 'tick' || k === 'leech') && w < 2 && game.chapter === 0) continue;
     if ((k === 'spit' || k === 'shade') && w < 3 && game.chapter === 0) continue;
@@ -224,7 +227,7 @@ function pickKind(R, w, solo = false) {
     for (let i = 0; i < n; i++) pool.push(k);
   }
   if (CLIFF.shadeTaste && chapterOf(w) === 0 && stageOf(w) === STAGE_PLAN.lastIndexOf('fight') + 1) for (let i = 0; i < CLIFF.shadeTaste; i++) pool.push('shade');   // v63 챕터 1 마지막 전투 판에서 그림자를 미리 맛본다
-  return pool[Math.floor(R() * pool.length)];
+  return pick();
 }
 /* 시작 낙하: 모든 맵 공통. 빈 수직굴을 조작 없이 떨어져 발판에 안착한 뒤에야 판이 시작된다.
    수직굴은 지형을 아래로 밀어 만들므로 벽과 배경이 실제로 위로 지나간다. 자동 시험의 수동 진행에서는 __intro를 켰을 때만 쓴다 */
@@ -252,11 +255,43 @@ function tickDescent(dt) {
     if (g.descT <= 0) { g.state = 'play'; g.cine = 0; $('pause').style.visibility = ''; input.blockUntil = performance.now() + 60; }
   }
 }
+/* v119 판 짓기 = 뼈대(layoutWave) + 마무리. 판 성격(data.js VIBE)이 켜진 판은 뼈대를 몇 번 지어 보고 위험 합(괴물 경험치 합)이 기준값에 가장 가까운 것을 쓴다. 꺼진 판은 예전과 똑같이 한 번만 짓는다 */
+const waveRisk = () => game.enemies.reduce((a, e) => a + xpOf(e), 0);
 function buildWave() {
-  const g = game, w = g.wave, R = g.rand = rng(g.seed + w * 7919), mid = isMidWave(w), boss = isBossWave(w) || mid, rest = isRestWave(w), L = g.lv = dlv(w); g.lvM = Math.min(L, MOVE_L_CAP);
+  const g = game, w = g.wave;
+  g.fk = g.forkNext || null; g.forkNext = null; g.forks = null; g.forkPick = null; g.bonusWait = null; if (g.p) g.p.suck = 0;   // v81 N10 앞 판 갈림 포탈에서 고른 것(다음 판 내용만 바꿈, 판 차례는 그대로)
+  g.vibe = vibeOf(w); const s0 = g.seed + w * 7919, want = g.vibe && vibeBase(w);
+  let out = layoutWave(s0, 1);
+  if (want) {
+    let sp = 1, seed = s0, best = null, last = '';
+    for (let i = 0; i < VIBE.tries; i++) {
+      if (i) out = layoutWave(seed, sp);
+      const r = waveRisk() / want, d = Math.abs(r - 1); last = seed + ':' + sp; if (!best || d < best.d) best = { d, seed, sp, key: last };
+      if (d <= VIBE.tol) break;
+      sp = clamp(sp * clamp(r, .75, 1.35), .5, 1.8); if (i % 2) seed = s0 + (i + 1) * 104729;   // 모자라면 촘촘하게, 넘치면 성기게. 두 번에 한 번은 지형도 새로
+    }
+    if (best.key !== last) out = layoutWave(best.seed, best.sp);
+  }
+  const { R, F, sh, mid, boss, rest, restKind } = out;
+  g.hearts = [];
+  g.gbar = g.wave > g.startWave && !g.fall && g.xpNeed > 0 && !g.huntFull ? { missT: g.t } : {};   // v101 못 채우고 내려왔으면 새 판 첫 0.9초 동안 막대가 붉게 두 번 뛰며 비워진다
+  g.xp = 0; g.huntFull = false; g.xpNeed = !rest && !mid && g.enemies.length ? Math.max(XP.min, Math.round(g.enemies.reduce((a, e) => a + xpOf(e), 0) * XP.k)) : 0;   // v62 이번 판 괴물의 절반 남짓을 잡으면 판 끝 카드가 '빛나는 선물'
+  const p = g.p;
+  p.x = WORLD_W / 2; p.y = 120; p.vx = 0; p.vy = 0; p.onGround = false; p.ammo = p.maxAmmo; p.gauge = 100; p.jumps = 0; p.olive = has('olive');
+  if (g.st.waveHeal) healBy(p.maxHp * g.st.waveHeal);
+  g.cam = 0; g.dust = [];
+  for (let i = 0; i < 28; i++) g.dust.push({ x: R() * WORLD_W, y: R() * view.worldH, z: .35 + R() * .6, r: .8 + R() * 1.6 });
+  const ci = chapterInfo(chapterOf(w)), st = stageOf(w);
+  g.banner = { t: g.gbar.missT !== undefined ? -.7 : 0, life: CUE_OLD ? 1.9 : 1.25, thin: !CUE_OLD, hard: g.deep, a: g.deep ? `어려움 ${ci.no} · ${ci.B.name}` : `챕터 ${chapterOf(w) + 1} · ${ci.name}`, b: mid ? `${st} / ${STAGES} · 중간 보스` : boss ? `${st} / ${STAGES} · 보스` : rest ? `${st} / ${STAGES} · 휴식 · ${REST_TITLE[restKind]}` : g.fk === 'elite' ? '정예 판 · 끝에 좋은 카드' : FORK.rooms.includes(g.fk) ? `${ROOM_LABEL[g.fk]} 문을 찾으세요` : `${st} / ${STAGES} 판` };
+  if (g.fk === 'elite' && !rest) { g.banner.hard = true; g.banner.a = `챕터 ${chapterOf(w) + 1} · ${st} / ${STAGES}판 · 단단한 적`; } else if (FORK.rooms.includes(g.fk)) { g.banner.gold = true; g.banner.a = `챕터 ${chapterOf(w) + 1} · ${st} / ${STAGES}판 · 벽에 문이 있어요`; }   // 채점 '핵심이 9px 작은 줄 · 정예 띠와 방 띠가 같은 모양(1점)' → 큰 줄에 핵심, 정예 = 붉은 띠(어려움 띠 부품) · 방 = 금빛 띠   // v81 N10 흐름서 M-24 ⑤
+  waveBgm();
+  g.traps = new Map();   // v46 가시 함정 턱 상태(zones.js)
+  if (g.deep && w === g.startWave && !g.mode) { g.hardWarnAt = performance.now(); sfx.alarm && sfx.alarm(); }   // v46 어려움 판 시작 경고
+}
+function layoutWave(waveSeed, spK) {
+  const g = game, w = g.wave, R = g.rand = rng(waveSeed), V = g.vibe, mid = isMidWave(w), boss = isBossWave(w) || mid, rest = isRestWave(w), L = g.lv = dlv(w); g.lvM = Math.min(L, MOVE_L_CAP);
   g.biome = biomeOf(w); loadBiomeArt(g.biome); g.isBossWave = boss; g.isMidWave = mid; g.midStage = null; g.boss = null; g.minis = null; g.bossDone = false; g.rest = null; g.deep = chapterOf(w) >= BIOMES.length;
   g.zone = boss || rest || g.mode ? null : window.__zone !== undefined ? window.__zone : ZONE_PLAN[chapterOf(w) % ZONE_PLAN.length];   // v41 구역 규칙(zones.js). 시험에서는 window.__zone으로 고정한다(null = 규칙 없음)
-  g.fk = g.forkNext || null; g.forkNext = null; g.forks = null; g.forkPick = null; g.bonusWait = null; if (g.p) g.p.suck = 0;   // v81 N10 앞 판 갈림 포탈에서 고른 것(다음 판 내용만 바꿈, 판 차례는 그대로)
   let restKind = rest ? pickRestKind(R) : null; if (rest && (g.fk === 'wheel' || g.fk === 'nymph')) restKind = g.fk;
   const sh = g.introRows || 0;   // 시작 낙하 수직굴 높이(칸)
   g.enemies = []; g.jars = []; g.shards = []; g.bossLoot = null; g.hudBump = 0; g.bullets = []; g.fx = []; g.popups = []; g.decor = []; g.doors = []; g.ebul = []; g.decals = []; g.haz = []; g.later = []; g.cfx = []; g.dark = 0; g.darkT = 0;
@@ -274,9 +309,10 @@ function buildWave() {
   // 안착 발판: 맵과 상관없이 같은 자리, 양옆은 내려가는 길
   if (sh) { const cm = (COLS - 1) >> 1; for (let c = cm - 1; c <= cm + 1; c++) lvl.set(c, sh, HARD); }
   if (g.zone === 'spike') { zoneSpikeLevel(R, put, r, lastRow); r = lastRow; }   // v41 림보: 발판 없이 가시 턱 · 가시 바닥만
+  const [tJ, tB, tO, tH] = V && V.tiles || [.30, .58, .76, .88];   // v119 판 성격 '돌 판'은 부서지는 돌이 많다
   while (r < lastRow - 2) {
     const roll = R(), side = R() < .5 ? 0 : 1;
-    if (roll < .30) { // 벽에서 튀어나온 턱
+    if (roll < tJ) { // 벽에서 튀어나온 턱
       const len = 1 + Math.floor(R() * 3), th = R() < .35 ? 2 : 1;
       for (let i = 0; i < len; i++) for (let t = 0; t < th; t++) put(side ? COLS - 2 - i : 1 + i, r + t, HARD);
       const c = side ? COLS - 2 - Math.floor(len / 2) : 1 + Math.floor(len / 2);
@@ -284,15 +320,15 @@ function buildWave() {
       if (R() < (restKind === 'gold' ? .85 : rest ? .4 : .16)) g.jars.push({ x: (c + .5) * TILE, y: r * TILE - 14, r: 13, alive: true });
       if (!rest && R() < DIFF.spike(w)) { const k = side ? COLS - 2 : 1; for (let q = 0; q < len && q < 2; q++) { const cc = side ? k - q : k + q; if (lvl.at(cc, r) === HARD) lvl.set(cc, r, SPIKE); } }
       else if (g.deep && !rest && !boss && R() < HARDM.wallTrap) for (let i = 0; i < len; i++) { const cc = side ? COLS - 2 - i : 1 + i; if (lvl.at(cc, r) === HARD) lvl.set(cc, r, TRAP); }   // v46 어려움: 벽 턱이 가시 함정 턱(밟으면 잠시 뒤 가시가 솟는다)
-    } else if (roll < .58) { // 부서지는 블록 뭉치
+    } else if (roll < tB) { // 부서지는 블록 뭉치
       const c0 = 1 + Math.floor(R() * (COLS - 4)), ww = 1 + Math.floor(R() * 3), hh = 1 + Math.floor(R() * 2);
       for (let i = 0; i < ww; i++) for (let t = 0; t < hh; t++) put(c0 + i, r + t, BREAK);
       if (ww >= 2) breakLands.push([c0, c0 + ww - 1, r]);
-    } else if (roll < .76) { // 통과 발판
+    } else if (roll < tO) { // 통과 발판
       const c0 = 1 + Math.floor(R() * (COLS - 4)), ww = 2 + Math.floor(R() * 2);
       for (let i = 0; i < ww; i++) put(c0 + i, r, ONEWAY);
       landings.push([c0, c0 + ww - 1, r]);
-    } else if (roll < .88) { // 가운데 단단한 덩어리
+    } else if (roll < tH) { // 가운데 단단한 덩어리
       const c0 = 2 + Math.floor(R() * (COLS - 5)), ww = 1 + Math.floor(R() * 2);
       for (let i = 0; i < ww; i++) put(c0 + i, r, HARD);
       if (ww === 2) landings.push([c0, c0 + 1, r]);
@@ -326,7 +362,7 @@ function buildWave() {
   }
   if (reach < F - 1) for (let rr = reach; rr < F; rr++) lvl.set((COLS - 1) >> 1, rr, EMPTY);
   for (let rr = F; rr < rows; rr++) for (let c = 0; c < COLS; c++) lvl.set(c, rr, HARD);
-  g.portal = null;
+  g.portal = null; if (g.zone !== 'spike') g.chunks = null;
   if (boss) { g.arenaTop = F + 1 - arenaRows; buildArena(F, g.arenaTop); }
   else if (rest) { g.arenaTop = F + 1 - arenaRows; setupRest(restKind, F); }
   else if (forkOn() && FORK.at.includes(stageOf(w)) && ['fight', 'rest'].includes(STAGE_PLAN[stageOf(w)])) {
@@ -338,17 +374,19 @@ function buildWave() {
   // 황금 낙하: 발판마다 항아리, 공중에는 파편 덩어리(통과 발판 위)
   if (restKind === 'gold') for (const [c0, c1, rr] of landings) for (let c = c0; c <= c1; c += 2) if (!lvl.at(c, rr - 1)) g.jars.push({ x: (c + .5) * TILE, y: rr * TILE - 14, r: 13, alive: true });
   // 공중 적: 다운웰처럼 촘촘하게
-  const spacing = DIFF.spacing(w) * spaceRamp(w) * (g.zone === 'spike' ? ZONE.spike.spacing : 1) * (g.deep ? HARDM.spacing : 1) * FIELD_DENSE * (introOf(w) && introOf(w).neu ? INTRO.few : 1), endY = rest ? 0 : (boss ? g.arenaTop * TILE - 240 : F * TILE - 180);
+  const spacing = DIFF.spacing(w) * spaceRamp(w) * (g.zone === 'spike' ? ZONE.spike.spacing : 1) * (g.deep ? HARDM.spacing : 1) * FIELD_DENSE * (introOf(w) && introOf(w).neu ? INTRO.few : 1) * spK, endY = rest ? 0 : (boss ? g.arenaTop * TILE - 240 : F * TILE - 180);
   const free = (x, y) => lvl.at(Math.floor(x / TILE), Math.floor(y / TILE)) === EMPTY;
   const N = introOf(w), y00 = 380 + sh * TILE, soloY = N && N.neu ? y00 + (endY - y00) * INTRO.first : 0;   // v118 새 괴물을 짝 하나와만 만나는 앞쪽 구간
+  const flock = .13 * vibeK(V, 'bat'), inChunk = g.zone === 'spike' && g.chunks ? g.chunks.map(q => [q.r0 * TILE, q.r1 * TILE]) : [];
   for (let y = 380 + sh * TILE; y < endY; y += spacing * (.55 + R() * .9)) {
+    if (inChunk.length) { const k = inChunk.find(q => y > q[0] && y < q[1]); if (k) { y = k[1]; continue; } }   // v119 손으로 그린 덩어리 안에는 거기 적힌 괴물만
     const roll = R();
-    if (roll < .13 && w >= 1 && !(y < soloY && N.neu !== 'bat' && N.pal !== 'bat')) { // 떼 박쥐
+    if (roll < flock && w >= 1 && !(y < soloY && N.neu !== 'bat' && N.pal !== 'bat')) { // 떼 박쥐
       const cx = TILE * 2 + R() * (WORLD_W - TILE * 4), n = 3 + Math.floor(R() * 3);
       for (let i = 0; i < n; i++) { const x = clamp(cx + (R() - .5) * 110, TILE + 12, WORLD_W - TILE - 12), yy = y + R() * 70; if (free(x, yy)) g.enemies.push(mkEnemy('bat', x, yy, { sleep: true, ph: R() * 6 })); }
       y += 40; continue;
     }
-    if (g.zone !== 'spike' && roll >= .13 && roll < .13 + Math.min(.12, L * .012) * wallRamp(w) * (N ? (y < soloY ? 0 : N.wall ?? 1) : 1)) { // 가시 장벽: 한 줄에 틈 하나
+    if (g.zone !== 'spike' && roll >= flock && roll < flock + Math.min(.12, L * .012) * wallRamp(w) * (N ? (y < soloY ? 0 : N.wall ?? 1) : 1)) { // 가시 장벽: 한 줄에 틈 하나
       const gap = 1 + Math.floor(R() * (COLS - 3));
       for (let c = 1; c < COLS - 1; c += 2) { if (c === gap || c === gap + 1) continue; const x = (c + .5) * TILE; if (free(x, y)) g.enemies.push(mkEnemy('urchin', x, y, { baseX: x, baseY: y, ph: R() * 6, still: true })); }
       y += 70; continue;
@@ -362,7 +400,7 @@ function buildWave() {
     else g.enemies.push(mkEnemy(kind, x, y, { baseX: x, baseY: y, ph: R() * 6 }));
   }
   // 땅 위 적과 장식
-  const walkChance = rest ? -1 : Math.min(.82, .5 + L * .035) * (g.zone === 'water' ? ZONE.water.walk : 1);   // v62 수중: 바닥을 걷는 괴물은 적게
+  const walkChance = rest ? -1 : Math.min(.82, .5 + L * .035) * (g.zone === 'water' ? ZONE.water.walk : 1) * vibeK(V, 'ground');   // v62 수중: 바닥을 걷는 괴물은 적게
   const putWalker = (c, rr) => {
     const tb = N && N.ground || g.biome.enemies, rollK = R(), W_ = tb.mound + tb.tick + tb.spit;
     let kind = rollK < tb.mound / W_ ? 'mound' : rollK < (tb.mound + tb.tick) / W_ ? 'tick' : 'spit';
@@ -391,20 +429,7 @@ function buildWave() {
   if (mid) { g.xpNeed = 0; g.enemies = []; g.doors = []; g.jars = []; }
   decorateWave(R);   // 챕터별 능력·강화 개체(monskill.js)
   zoneBuild(R, F, lastRow, sh);   // v41 구역 물건(횃불 · 봉인 바닥 · 조개)
-  g.hearts = [];
-  g.gbar = g.wave > g.startWave && !g.fall && g.xpNeed > 0 && !g.huntFull ? { missT: g.t } : {};   // v101 못 채우고 내려왔으면 새 판 첫 0.9초 동안 막대가 붉게 두 번 뛰며 비워진다
-  g.xp = 0; g.huntFull = false; g.xpNeed = !rest && !mid && g.enemies.length ? Math.max(XP.min, Math.round(g.enemies.reduce((a, e) => a + xpOf(e), 0) * XP.k)) : 0;   // v62 이번 판 괴물의 절반 남짓을 잡으면 판 끝 카드가 '빛나는 선물'
-  const p = g.p;
-  p.x = WORLD_W / 2; p.y = 120; p.vx = 0; p.vy = 0; p.onGround = false; p.ammo = p.maxAmmo; p.gauge = 100; p.jumps = 0; p.olive = has('olive');
-  if (g.st.waveHeal) healBy(p.maxHp * g.st.waveHeal);
-  g.cam = 0; g.dust = [];
-  for (let i = 0; i < 28; i++) g.dust.push({ x: R() * WORLD_W, y: R() * view.worldH, z: .35 + R() * .6, r: .8 + R() * 1.6 });
-  const ci = chapterInfo(chapterOf(w)), st = stageOf(w);
-  g.banner = { t: g.gbar.missT !== undefined ? -.7 : 0, life: CUE_OLD ? 1.9 : 1.25, thin: !CUE_OLD, hard: g.deep, a: g.deep ? `어려움 ${ci.no} · ${ci.B.name}` : `챕터 ${chapterOf(w) + 1} · ${ci.name}`, b: mid ? `${st} / ${STAGES} · 중간 보스` : boss ? `${st} / ${STAGES} · 보스` : rest ? `${st} / ${STAGES} · 휴식 · ${REST_TITLE[restKind]}` : g.fk === 'elite' ? '정예 판 · 끝에 좋은 카드' : FORK.rooms.includes(g.fk) ? `${ROOM_LABEL[g.fk]} 문을 찾으세요` : `${st} / ${STAGES} 판` };
-  if (g.fk === 'elite' && !rest) { g.banner.hard = true; g.banner.a = `챕터 ${chapterOf(w) + 1} · ${st} / ${STAGES}판 · 단단한 적`; } else if (FORK.rooms.includes(g.fk)) { g.banner.gold = true; g.banner.a = `챕터 ${chapterOf(w) + 1} · ${st} / ${STAGES}판 · 벽에 문이 있어요`; }   // 채점 '핵심이 9px 작은 줄 · 정예 띠와 방 띠가 같은 모양(1점)' → 큰 줄에 핵심, 정예 = 붉은 띠(어려움 띠 부품) · 방 = 금빛 띠   // v81 N10 흐름서 M-24 ⑤
-  waveBgm();
-  g.traps = new Map();   // v46 가시 함정 턱 상태(zones.js)
-  if (g.deep && w === g.startWave && !g.mode) { g.hardWarnAt = performance.now(); sfx.alarm && sfx.alarm(); }   // v46 어려움 판 시작 경고
+  return { R, F, sh, mid, boss, rest, restKind };
 }
 /* v46 판 배경음: 보통은 느린 곡(b1~b6), 어려움은 빠른 곡(h1~h6) */
 function waveBgm() { const g = game; if (sfx.bgmFor && g.biome) sfx.bgmFor('wave', (g.deep ? 'h' : 'b') + g.biome.id.slice(1)); }
@@ -814,7 +839,7 @@ function tick(dt) {
   if (p.ammo <= 0 || p.onGround) p.tapShot = false;   // 쏠 수 없으면 탭 한 발 약속은 끝
   p.emptyT = Math.max(0, p.emptyT - dt);
   // 아틀라스의 짐: 공중에서 0.6초마다 탄 1발
-  if (has('atlas') && !p.onGround && p.ammo < p.maxAmmo) { p.atlasT = (p.atlasT || 0) + dt; if (p.atlasT >= .3) { p.atlasT = 0; p.ammo++; } } else p.atlasT = 0;
+  if (has('atlas') && !p.onGround && p.ammo < p.maxAmmo) { p.atlasT = (p.atlasT || 0) + dt; if (p.atlasT >= CARD_K.atlas) { p.atlasT = 0; p.ammo++; } } else p.atlasT = 0;
   if (p.ammoFlash) p.ammoFlash = Math.max(0, p.ammoFlash - dt);
   // 이동
   if (zw && p.vy < 0) p.vy *= Math.exp(-zw.drag * dt);   // v62 수중: 위로 솟을 때 물이 잡아끈다

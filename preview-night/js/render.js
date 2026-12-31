@@ -150,6 +150,9 @@ function drawShard(sh) {
    rim = 괴물 둘레 흰 빛(그림자 흐림으로 실루엣을 따라감 · 오프스크린 캔버스 안 씀) · red = 밟으면 다치는 괴물(stomp:false)은 붉은 빛 + 몸 뒤 붉은 기운 · dim = 뒤 배경만 한 단계 어둡게 */
 const READ_MODES = ['', 'rim', 'red', 'dim'], READ_NAME = { '': '지금', rim: '윤곽', red: '+가시 빨강', dim: '+배경 어둡게' };
 const readLv = () => game.tut ? 0 : Math.max(0, READ_MODES.indexOf(window.__readMode || ''));
+/* v119 옅은 흰 보랏빛 윤곽: 흰 그림을 네 방향으로 밀어 몸 뒤에 */
+function monRim(wim, a, w, h, dy) { if (!ok(wim)) return; const o = 1.3 * view.s; ctx.globalAlpha = a; for (const [ox, oy] of fxLow() ? [[o, 0], [-o, 0]] : [[o, 0], [-o, 0], [0, o], [0, -o]]) ctx.drawImage(wim, -w / 2 + ox, dy + oy, w, h); ctx.globalAlpha = 1; }
+let darkRim = 0;   // v119 0보다 크면 drawEnemy가 '어둠 위 윤곽'만 그린다(darkfire.js drawDarkFoes)
 function drawEnemy(e) {
   const s = view.s, E = ENEMY[e.kind], x = wx(e.x), y = wy(e.y), g = game;
   if (y < -70 || y > view.H + 70) return;
@@ -162,7 +165,7 @@ function drawEnemy(e) {
   // 가시로 늘어난 프레임은 그만큼 키워 몸 크기를 맞춘다
   const sc = e.sc || 1, ext = waterMon(name) ? 0 : (MON_EXT[artBiome().id] || {})[name] || 0, h = E.h * sc * s * im.naturalHeight / (im.naturalHeight - ext), w = h * im.naturalWidth / im.naturalHeight, extH = h - E.h * sc * s;
   // 강화 개체의 붉은 기운(몸 뒤), 사라지는 그림자는 흐려진다
-  drawMonAura(e, x, y + (e.kind === 'mound' || e.kind === 'tick' || e.kind === 'spit' ? -E.h * sc * s * .45 + e.r * s : 0));
+  if (!darkRim) drawMonAura(e, x, y + (e.kind === 'mound' || e.kind === 'tick' || e.kind === 'spit' ? -E.h * sc * s * .45 + e.r * s : 0));
   const fadeA = e.hidden ? clamp(e.blinkT / .3 - 1, 0, 1) : 1; if (fadeA <= 0) return;
   const ground = e.kind === 'mound' || e.kind === 'tick' || e.kind === 'spit';
   // 움직임: 땅 위는 눌렸다 펴지고, 공중은 둥실거리고, 맞으면 튀어 오른다
@@ -174,7 +177,7 @@ function drawEnemy(e) {
   if (e.tele > 0 && e.teleMax && !CUE_OLD) { const q = 1 - e.tele / e.teleMax; sy *= 1 - .16 * q; sx *= 1 + .12 * q; }   // v103 쏘기 직전 웅크림 → 쏘는 순간 e.pop으로 튐
   if (e.kind === 'spit' && e.swell) { sx *= 1.08; sy *= .95; }
   // 발밑 그림자: 땅 위 괴물만
-  if (ground) { ctx.fillStyle = 'rgba(6,4,14,.42)'; ctx.beginPath(); ctx.ellipse(x, y + e.r * s, w * .44, 3.2 * s, 0, 0, 7); ctx.fill(); }
+  if (ground && !darkRim) { ctx.fillStyle = 'rgba(6,4,14,.42)'; ctx.beginPath(); ctx.ellipse(x, y + e.r * s, w * .44, 3.2 * s, 0, 0, 7); ctx.fill(); }
   const mvx = e.mvx || 0, mvy = e.mvy || 0, spd = Math.hypot(mvx, mvy), st = Math.min(.22, spd * .0011);
   ctx.save(); ctx.translate(x, y + (ground ? e.r * s : 0));
   if (e.kind === 'urchin') ctx.rotate(Math.sin(g.t * 1.6 + e.x) * .25);
@@ -185,15 +188,21 @@ function drawEnemy(e) {
   else { const fk = e.fk ?? (e.face > 0 ? 1 : -1); ctx.scale(-(fk < 0 ? Math.min(-.3, fk) : Math.max(.3, fk)), 1); }   // v90 방향 전환 = 짧게 돈다(그림은 왼쪽 보기)
   ctx.scale(sx, sy);
   const dy = ground ? -h : -E.h * sc * s / 2 - extH;
+  if (darkRim > 0) {   // v119 챕터 6 빛 밖의 괴물: 어둠 위에 윤곽 + 몸만 한 번 더(같은 자리 · 같은 변형)
+    monRim(wim, .36 * darkRim * darkRim * darkRim * fadeA, w, h, dy);   /* 반쯤 비칠 때 속이 허옇게 뜨지 않게 윤곽은 늦게 */ ctx.globalAlpha = darkRim * fadeA; ctx.drawImage(im, -w / 2, dy, w, h); if (e.kind === 'bat' && ok(wim)) { ctx.globalAlpha = .08 * darkRim; ctx.drawImage(wim, -w / 2, dy, w, h); } ctx.restore(); ctx.globalAlpha = 1; return;
+  }
   // 어두운 맵과 분리하는 옅은 빛
   const rl = readLv(), bad = rl >= 2 && !E.stomp;   // v68 N08
-  const gr = Math.max(w, h) * .7, gl = ctx.createRadialGradient(0, dy + h / 2, gr * .25, 0, dy + h / 2, gr); gl.addColorStop(0, bad ? `rgba(255,40,70,${.34 + .1 * Math.sin(g.t * 5 + e.x)})` : 'rgba(255,214,240,.2)'); gl.addColorStop(1, bad ? 'rgba(255,40,70,0)' : 'rgba(255,214,240,0)'); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(0, dy + h / 2, gr, 0, 7); ctx.fill();
+  const dk1 = g.zone === 'dark' && e.dk === 1;   // v119 어둠 위에 다시 그릴 괴물은 여기서 둘레 빛 · 윤곽을 건너뛴다(어차피 어둠이 덮음)
+  if (!dk1) { const gr = Math.max(w, h) * .7, gl = ctx.createRadialGradient(0, dy + h / 2, gr * .25, 0, dy + h / 2, gr); gl.addColorStop(0, bad ? `rgba(255,40,70,${.34 + .1 * Math.sin(g.t * 5 + e.x)})` : 'rgba(255,214,240,.2)'); gl.addColorStop(1, bad ? 'rgba(255,40,70,0)' : 'rgba(255,214,240,0)'); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(0, dy + h / 2, gr, 0, 7); ctx.fill(); }
+  if (g.zone === 'dark' && LAMP.on && !g.room && !dk1) monRim(wim, .36 * fadeA, w, h, dy);   // v119 챕터 6: 검은 몸이 보랏빛 배경에서 떨어져 보이게
   if (e.kind === 'shade') ctx.globalAlpha = .82 + Math.sin(g.t * 7 + e.x) * .12;
   ctx.globalAlpha *= fadeA;
   if (e.tele > 0) ctx.translate((Math.random() - .5) * 2.4 * s, 0);
   if (rl) { ctx.shadowColor = bad ? '#ff2e55' : 'rgba(255,248,236,.95)'; ctx.shadowBlur = (bad ? 9 : 6) * s * view.dpr; }   // v68 N08 둘레 빛(그림의 투명 부분을 따라 번진다)
   ctx.drawImage(im, -w / 2, dy, w, h);
   if (rl) { if (bad) ctx.drawImage(im, -w / 2, dy, w, h); ctx.shadowBlur = 0; ctx.shadowColor = 'transparent'; }   // 붉은 빛은 두 번 그려 더 진하게
+  if (e.kind === 'bat' && g.zone === 'dark' && LAMP.on && !g.room && ok(wim)) { ctx.globalAlpha = .08; ctx.drawImage(wim, -w / 2, dy, w, h); }   // v119 작고 새까만 박쥐는 몸을 조금 밝혀 덩어리로 보이게(채점: 몰리면 뭉친다)
   if (e.flash > 0 && ok(wim)) { ctx.globalAlpha = 1; ctx.drawImage(wim, -w / 2, dy, w, h); }
   else if ((e.stoneU || 0) > g.t && ok(wim)) { ctx.globalAlpha = .34; ctx.drawImage(wim, -w / 2, dy, w, h); }   // v36 돌이 된 적
   ctx.restore(); ctx.globalAlpha = 1;
@@ -659,7 +668,7 @@ function render(dt) {
   // 심층 챕터(7~12): 배경만 더 어둡고 붉게 가라앉힌다(몬스터·지형은 그대로 밝아 구분된다)
   if (g.deep && !g.room) { ctx.globalAlpha = g.deepK ?? 1; ctx.fillStyle = 'rgba(14,2,10,.38)'; ctx.fillRect(0, 0, view.W, view.H); const q = ctx.createRadialGradient(view.W / 2, view.H * .45, view.H * .2, view.W / 2, view.H * .45, view.H * .75); q.addColorStop(0, 'rgba(120,0,30,0)'); q.addColorStop(1, `rgba(110,0,24,${(.36 + .12 * Math.sin(g.t * 2.2)).toFixed(3)})`); ctx.fillStyle = q; ctx.fillRect(0, 0, view.W, view.H); ctx.globalAlpha = 1; }
   ctx.save();
-  if (g.shake > .05) ctx.translate((Math.random() - .5) * g.shake * view.s * .7, (Math.random() - .5) * g.shake * view.s * .7);
+  g.shX = g.shY = 0; if (g.shake > .05) ctx.translate(g.shX = (Math.random() - .5) * g.shake * view.s * .7, g.shY = (Math.random() - .5) * g.shake * view.s * .7);   // v119 어둠 위에 다시 그리는 것(darkfire.js)도 같은 만큼 흔들린다
   ctx.translate(0, g.kick * view.s);
   drawDecor();
   // 중간 보스 방은 발판이 전투 공간이라 어두운 막 위에 그린다. 다른 방은 막이 앞쪽이다

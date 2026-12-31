@@ -299,7 +299,7 @@ const sfx = {
   hurt() { this.tone('sawtooth', 300, 60, .24, .34); this.noise(.16, .3, 1200); },
   reward() { [0, .07, .14].forEach((d, i) => this.tone('square', 620 * (1 + i * .25), 660 * (1 + i * .25), .09, .14, d)); },
   over() { this.tone('sawtooth', 300, 40, .7, .3); },
-  charge() {}, warn() {}, tired() {}, wake() {}, dash() {},   // v110 아래 SFX_FILE의 녹음 소리로만(파일이 없으면 조용히)
+  charge() {}, warn() {}, tired() {}, wake() {}, dash() {}, light() {},   // v110 아래 SFX_FILE의 녹음 소리로만(파일이 없으면 조용히)
   card() { this.tone('square', 660, 990, .1, .16); },
 };
 

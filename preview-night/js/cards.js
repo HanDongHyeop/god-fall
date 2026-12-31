@@ -80,9 +80,9 @@ const CARDS = [
   { id: 'orbit3', name: '원소 구슬', tier: '전설', fam: 'orb', lv: 3, desc: '불 · 얼음 · 번개 · 바람 구슬 4개가 적을 때리고({70}) 적 탄을 지웁니다.', note: '보스에게는 감전만 듭니다' },
   { id: 'storm', name: '천둥 폭풍', tier: '전설', desc: '2.2초마다 화면 안 적에게 벼락이 떨어지고({100}) 옆 1마리로 번집니다.' },
   { id: 'avatar', name: '신의 현현', tier: '전설', desc: '판 내내 공격력 +35%, 탄 1.5배, 파편 2배. 5콤보 폭주 중에는 공격력 ×1.6.' },
-  { id: 'hydra', name: '히드라의 독니', tier: '전설', desc: '공격이 맞으면 적을 쫓는 독니 3발로 갈라집니다(한 발에 탄의 10%).' },
+  { id: 'hydra', name: '히드라의 독니', tier: '전설', desc: '공격이 맞으면 적을 쫓는 독니 3발로 갈라집니다(한 발에 탄의 9%).' },
   { id: 'thanatos', name: '타나토스의 유예', tier: '전설', desc: '판마다 한 번, 죽는 순간 체력을 모두 채워 되살아나며 주변 적을 쓸어 버립니다.' },
-  { id: 'atlas', name: '아틀라스의 짐', tier: '전설', desc: '탄창 +4. 공중에서 0.3초마다 탄이 1발씩 저절로 찹니다.', apply: p => { p.maxAmmo += 4; p.ammo = p.maxAmmo; } },
+  { id: 'atlas', name: '아틀라스의 짐', tier: '전설', desc: '탄창 +3. 공중에서 0.4초마다 탄이 1발씩 저절로 찹니다.', apply: p => { p.maxAmmo += CARD_K.atlasN; p.ammo = p.maxAmmo; } },
   { id: 'titan3', name: '티폰의 굶주린 발', tier: '전설', fam: 'titan', lv: 3, desc: '못 밟던 적까지 밟아 큰 충격파를 내고({150}), 준 피해의 20%만큼 체력을 회복합니다.', noMini: true },
   { id: 'kronos', name: '크로노스의 모래시계', tier: '전설', desc: '적과 적의 탄이 40% 느려집니다.' },
 ];

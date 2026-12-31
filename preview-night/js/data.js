@@ -336,7 +336,7 @@ const CLIFF = { shade2: [.3, .6, 1], shadeTaste: 1, wi2: [0, 0, 0, 1, 1, 1, 1, 2
   // v97 챕터 1이 목표(40~60%)보다 쉬워져(67%) 4판 · 8판 괴물 피해만 조금 올림. 괴물을 더 촘촘히 놓는 것은 밟을 것이 늘어 오히려 쉬워진다(재 봄)
   dmg1: { 2: 1.4, 4: 1.75, 5: 1.2, 6: 1.4, 8: 1.55 },   /* v103 보스가 숨을 고르며 밟을 틈을 주게 되어(BREATHE) 보스 앞 판의 괴물을 올려 맞춤. 목표보다 쉽던 2 · 4 · 6 · 8판부터 */   /* v98 성게를 줄인 만큼 · 너무 쉽던 4판 */ dmg2: { 4: .9, 5: .95, 8: 1.12, 9: 1.12 } /* v115 챕터 2가 v100보다 어려워져(기준 봇 57 → 46%, 보스에서 지는 비율 13 → 31%) 챕터 3보다도 어려웠음 → 막판 · 보스를 낮춤 */, dmg3x: { 8: 1.12 },
   // v97-night(2026-12-25 밤, 오너 카드 1) 보통 챕터 4~6 앞쪽 판. 챕터 3을 막 깬 성장으로 챕터 4에 들어가면 360판 중 359판이 첫 판에서 졌다 → 판마다 피해 배수(없는 판 = 예전 dmg), wiE = 판별 능력 · 강화 단계, spaceE = 괴물 간격 배수, mixE = 그림자 · 가시 성게 · 가시 장벽 배수, gapE = 챕터 4 가시 바닥 틈에 더할 칸([판 1 · 2, 판 4 · 5, 그 뒤]). 도전 모드(장어가 1판 번호를 쓴다) · 어려움에는 안 들어간다
-  dmgE: { 4: { 1: .3, 2: .34, 4: .64, 5: .79 }, 5: { 1: .22, 2: .235, 4: .35, 5: .43 }, 6: { 1: .15, 2: .18, 4: .33, 5: .48, 8: 1.1, 9: 1.2 } /* v104 v102에서 챕터 6을 너무 낮췄음: 봇 한 도전의 시간 한도(8분)에 걸려 '40번 못 깸'으로 보였는데, 한도를 풀면 첫 도전에 깸 → 다시 올려 3 · 8 · 27번 */ },
+  dmgE: { 4: { 1: .3, 2: .34, 4: .7, 5: .88, 8: 1.12 } /* v119 지형 덩어리를 넣으니 조금 쉬워져(49 → 57%) 4 · 5 · 8판을 10% 안팎 더 아프게 */, 5: { 1: .22, 2: .235, 4: .35, 5: .43 }, 6: { 1: .15, 2: .18, 4: .33, 5: .48, 8: 1.1, 9: 1.2 } /* v104 v102에서 챕터 6을 너무 낮췄음: 봇 한 도전의 시간 한도(8분)에 걸려 '40번 못 깸'으로 보였는데, 한도를 풀면 첫 도전에 깸 → 다시 올려 3 · 8 · 27번 */ },
   wiE: [0, 0, 0, 1, 2, 2, 2, 2, 2], spaceE: [1.4, 1.2, 1], mixE: [.4, .55, 1], gapE: [1, 0, 0] };   // v97 챕터 2 8판 · 보스 피해(보스에서 지는 비율 10 → 19%, 목표 15~28%)   // dmg = 보통 챕터 2~6에서 판 1 · 2 / 4 · 5의 괴물 피해 배수(그 뒤 1)
 const cliffE = w => { const c = chapterOf(w); return c > 2 && c < 6 && !game.mode; };   // v98 앞쪽 판 계단이 걸리는 보통 챕터 4~6
 const cliffStep = w => { const s = stageOf(w); return s <= 2 ? 0 : s <= 5 ? 1 : 2; };
@@ -346,23 +346,46 @@ const urchinRamp = w => chapterOf(w) === 0 ? CLIFF.urchin1[cliffStep(w)] : chapt
 /* v118(2026-12-30 밤, 36번 문서 카드 3 · 영상 '새 적은 혼자 → 짝 → 섞어서') 등장 순서표. 보통 챕터 1 · 2의 본 게임에만(도전 · 끝없는 낙하 · 어려움 · 샛길은 그대로).
    판마다 air = 공중 괴물 무게, ground = 땅 괴물 무게, wall = 가시 장벽 확률 배수, sk = 능력을 쓸 수 있는 종(없으면 예전대로), neu = 이 판에서 처음 나오는 것, pal = 그 짝이 되는 아는 괴물.
    neu가 있는 판은 마리 수를 줄이고(few = 간격 배수), 앞쪽 first 구간에는 neu와 pal만 나온다. 매번 같은 뼈대라 '판마다 성격 흔들기'와는 다르다. 없는 판(9판 등)은 예전 무게표 */
-const INTRO = { on: false, few: 1.15, first: .34, neuRate: .7,   // neuRate = 새 능력은 그 판에서 적어도 이만큼의 개체가 쓴다(열에 둘만 쓰면 배울 수가 없다)
+const INTRO = { on: [1],   // 켠 챕터(0부터). true = 둘 다
+  few: 1.15, first: .34, neuRate: .7, soft: .4,   // neuRate = 새 능력은 그 판에서 적어도 이만큼의 개체가 쓴다(열에 둘만 쓰면 배울 수가 없다). soft = 새 괴물은 소개하는 판에서만 이만큼만 아프다, dmg = 그 판 괴물 피해 배수(종류를 줄인 만큼 아는 괴물이 더 아프게, v119)
+  // v119(2026-12-31 밤) 챕터 1은 배우는 1 · 2판만 순서대로(셋 → 가시 성게), 4판부터는 예전 표. 챕터 2는 능력이 8판에 몰아 나오던 것을 판마다 하나씩. air가 없는 판 = 예전 무게표 그대로
   0: {
-    1: { air: { eye: 4, bat: 3 }, ground: { mound: 1, tick: 0, spit: 0 }, wall: 0 },
-    2: { air: { eye: 4, bat: 3, sac: 3 }, ground: { mound: 1, tick: 0, spit: 0 }, wall: 0, neu: 'sac', pal: 'eye' },
-    4: { air: { eye: 4, bat: 3, sac: 3, urchin: 2 }, ground: { mound: 1, tick: 0, spit: 0 }, wall: 0, neu: 'urchin', pal: 'eye' },
-    5: { air: { eye: 4, bat: 3, sac: 3, urchin: 1, leech: 2 }, ground: { mound: 5, tick: 3, spit: 0 }, wall: 0, neu: 'leech', pal: 'bat' },
-    8: { air: { eye: 4, bat: 3, sac: 3, urchin: 1, leech: 2, shade: 1 }, ground: { mound: 5, tick: 2, spit: 2 } },
+    1: { air: { eye: 4, bat: 3 }, ground: { mound: 1, tick: 0, spit: 0 }, wall: 0, dmg: 1.2 },
+    2: { air: { eye: 4, bat: 3, urchin: 2 }, ground: { mound: 1, tick: 0, spit: 0 }, wall: 0, dmg: 1.15, neu: 'urchin', pal: 'eye' },
+    4: { soft: ['sac', 'leech', 'tick', 'spit'] }, 8: { soft: ['shade'] },   // 종류 · 비율은 예전 표 그대로(여기를 줄이면 '서둘러 내려감'이 18 → 39~43%로 유리해졌다, 세 번 재 봄). 처음 보는 것만 덜 아프게
   },
   1: {
     1: { air: { eye: 4, bat: 4, sac: 3, urchin: 1, shade: 2 }, wall: 0, sk: ['shade'], neu: 'shade', pal: 'eye' },
     2: { air: { eye: 4, bat: 4, sac: 3, urchin: 1, shade: 1, leech: 3 }, wall: 0, sk: ['shade', 'leech'], neu: 'leech', pal: 'eye' },
-    4: { air: { eye: 4, bat: 4, sac: 3, urchin: 2, shade: 2, leech: 3 }, sk: ['shade', 'leech'] },
-    5: { air: { eye: 4, bat: 5, sac: 3, urchin: 2, shade: 2, leech: 3 }, sk: ['shade', 'leech', 'bat'], neu: 'bat', pal: 'eye' },
-    8: { air: { shade: 4, eye: 4, leech: 3, urchin: 2, bat: 4, sac: 3 } },
+    4: { air: { eye: 4, bat: 4, sac: 3, urchin: 2, shade: 2, leech: 3 }, sk: ['shade', 'leech', 'eye'], neu: 'eye', pal: 'bat' },
+    5: { air: { eye: 4, bat: 5, sac: 3, urchin: 2, shade: 2, leech: 3 }, sk: ['shade', 'leech', 'eye', 'bat'], dmg: 1.12, neu: 'bat', pal: 'eye' },
+    8: { air: { shade: 4, eye: 4, leech: 3, urchin: 2, bat: 4, sac: 3 }, dmg: 1.12, soft: ['sac'] },
   },
 };
-const introOf = w => { const g = game, c = chapterOf(w); return INTRO.on && c < 2 && !g.mode && !g.fall && INTRO[c][stageOf(w)] || null; };
+const introOf = w => { const g = game, c = chapterOf(w); return (INTRO.on === true || INTRO.on && INTRO.on.includes(c)) && c < 2 && !g.mode && !g.fall && INTRO[c][stageOf(w)] || null; };
+/* v119(2026-12-31 밤, 오너 '판마다 성격 주기는 좋은데') 판 성격: 보통 챕터 전투 판마다 하나를 뽑아 괴물 종류의 무게를 바꾼다(up = 1.3배, 나머지 0.7배). 위험 합(괴물 경험치 합)은 base에 맞춰 ±5% 안(play.js buildWave).
+   on = 켠 챕터(0부터). 등장 순서표가 새 괴물을 소개하는 판은 절반 세기(intro), 새 괴물과 짝만 나오는 앞쪽 구간은 그대로. 도전 · 끝없는 낙하 · 장어 · 어려움 · 갈림 포탈 판은 그대로. 알림 글자는 띄우지 않는다. 끄기 = 주소 ?vibe=old
+   base = 성격 없는 판 200개의 위험 합 평균(tools/sim/vibe_base.py로 다시 잰다. 괴물 표나 간격을 바꾸면 꼭 다시) */
+const VIBE = { on: [1, 2, 3], k: .3, intro: .5, tries: 6, tol: .03, force: null,
+  list: [
+    { id: 'bats', name: '박쥐 떼', kinds: ['bat'] }, { id: 'eyes', name: '눈알', kinds: ['eye'] }, { id: 'sacs', name: '주머니', kinds: ['sac'] },
+    { id: 'ground', name: '땅 괴물', kinds: ['ground'] }, { id: 'stone', name: '돌밭', tiles: [.18, .68, .78, .86] },   // 괴물 비율은 보통, 부서지는 돌이 28 → 50%
+  ],
+  ch: { 2: ['bats', 'sacs', 'ground', 'stone'], 3: ['bats', 'eyes'] },   // 그 챕터에서 쓰는 성격(없으면 모두). 고정해서 잰 승률이 다른 것과 10%p 넘게 벌어진 것은 뺐다: 챕터 3 눈알 44%(나머지 51~58), 챕터 4 주머니 38%(박쥐 52 · 눈알 44). 챕터 4는 발판이 없어 땅 · 돌은 못 씀
+  base: { 0: { 1: 65, 2: 70, 4: 74, 5: 79, 8: 105 }, 1: { 1: 46, 2: 46, 4: 54, 5: 57, 8: 72 }, 2: { 1: 122, 2: 124, 4: 146, 5: 151, 8: 221 }, 3: { 1: 195, 2: 195, 4: 244, 5: 263, 8: 314 }, 4: { 1: 157, 2: 159, 4: 193, 5: 204, 8: 244 }, 5: { 1: 129, 2: 129, 4: 156, 5: 161, 8: 200 } },
+  baseIntro: { 0: { 1: 60, 2: 60, 4: 74, 5: 79, 8: 105 }, 1: { 1: 37, 2: 38, 4: 45, 5: 46, 8: 71 } },   // 등장 순서표가 켜진 판의 기준값
+};
+const vibeBase = w => (introOf(w) ? VIBE.baseIntro : VIBE.base)[chapterOf(w)][stageOf(w)];
+const vibeK = (V, k) => !V || !V.kinds ? 1 : 1 + (V.kinds.includes(k) ? 1 : -1) * VIBE.k * V.m;
+function vibeOf(w) {
+  const g = game, c = chapterOf(w), s = stageOf(w), off = typeof location !== 'undefined' && /[?&]vibe=old/.test(location.search);
+  if (off || c > 5 || !VIBE.on.includes(c) || !VIBE.base[c] || g.mode || g.fall || g.fk || STAGE_PLAN[s - 1] !== 'fight') return null;
+  const N = introOf(w), m = N && N.neu ? VIBE.intro : 1, B = BIOMES[c].enemies, has = k => k === 'ground' ? 1 : N && N.air ? N.air[k] : B[k];
+  const L = VIBE.list.filter(v => (!VIBE.ch[c] || VIBE.ch[c].includes(v.id)) && (!v.kinds || v.kinds.some(has))).map(v => ({ ...v, m })); if (VIBE.force) return L.find(v => v.id === VIBE.force) || { id: 'plain' };
+  // 한 도전 안에서는 겹치지 않게: 도전 씨앗으로 섞은 차례에서 전투 판 순서대로 뽑는다
+  const R = rng(g.seed * 31 + c * 977 + 5), o = L.map(v => [R(), v]).sort((a, b) => a[0] - b[0]).map(x => x[1]), n = STAGE_PLAN.slice(0, s - 1).filter(k => k === 'fight').length;
+  return o[n % o.length];
+}
 const MON_SKILL_RATE = [.3, .6, .9];          // 챕터 안 웨이브 1·2·3에서 능력을 가진 개체 비율. 챕터 1은 기본 행동만 익히는 챕터라 능력이 없다(MON_SKILL.b1은 심층 챕터 7에서 쓴다)
 const ELITE = { rate: [0, .08, .16], hp: 2.4, size: 1.3, gem: 3 };
 /* 재사용 대기(초)와 강화 개체일 때 바뀌는 값 */
@@ -501,6 +524,9 @@ const FURY = { at: .6, w: 4, n: 3, warn: { bite: [.95, .85], slam: [.95, .85] },
   // v98 흐름서 M-43 챕터 1 · 2 중간 보스(6판)의 한 번짜리: 체력 at 아래에서 처음 한 번은 꼭, 그 뒤 무게 w. jump = 솟는 첫 속도, grav = 떨어지는 힘(입을 내민 자리에서 jump²/2grav = 233px 올라 바닥 위 약 215px, 화면 끝까지 가는 보스보다 낮게), rest = 지침(보스 1.9)
   // v98(2026-12-27) at · w · dmg = [챕터 1, 챕터 2]. 챕터 1은 v97 그대로: 어떤 식으로 세게 해도 '서둘러 내려감' 승률부터 떨어졌다(9가지 안, 출시점검/중간보스_안비교_2026-12-27.md)
   mini: { on: true, at: [.65, .9], w: [2, 4], warn: .85, peek: .3, biteAt: 14, rest: 1.6, restHit: .9, slamV: 700, slamG: 3600, jump: 1100, grav: 2600, dmg: [1.5, 1.5] } };
+/* v119(2026-12-31 밤, 보스가 7~18초면 죽음 → 첫 목표 20~30초) 보통 챕터 보스 판: hp = 체력 배수, dmg = 보스와 싸우는 동안의 피해 배수(보스 방에 내려가기 전 괴물은 그대로), 챕터 1~6. 밟는 횟수는 늘어난 체력의 60%만큼만 늘린다(stomp: 똑같이 늘리면 밟기로 노는 사람이 챕터 3에서 65 → 50%로 떨어졌다). 도전 · 어려움은 그대로 */
+const BOSS_LONG = { hp: [2.1, 4, 3, 2.9, 2.8, 1.9], dmg: [.6, .38, .31, .42, .45, .58], stomp: .6 };
+const bossLong = k => { const c = chapterOf(game.wave); return c < 6 && !game.mode && !game.fall ? BOSS_LONG[k][c] : 1; };
 const FIRST_BOSS = { hp: .75, tempo: .85 };   // 챕터 1 보스만
 const SHADE = { sight: 300, leash: 360, maxSpd: 140 };   // 그림자: 알아채는 거리, 자기 자리에서 따라오는 한계, 최고 속도(주인공 235)
 /* 옛 6판 좌표로 환산: 첫 판=1, 마지막=6을 정확히 유지한다. */
@@ -526,7 +552,7 @@ for (const k in DIFF_L) DIFF[k] = w => DIFF_L[k](dlv(w));
 const HELP = { from: 4, dmg: .8, hp: 1 }, helpK = k => game.help ? HELP[k] : 1;
 const CARD_EASE = { hp: [-.05, .3, .46, .45, .52, .42], dmg: [.1, .14, .25, .34, .3, .22], hard: { hp: .35, dmg: .15 } }, cardEase = (w, k) => game.mode || game.fall ? 1 : 1 - (chapterOf(w) > 5 ? CARD_EASE.hard[k] : CARD_EASE[k][chapterOf(w)] || 0) * Math.min(1, (stageOf(w) - 1) / 5);   // 1판 0 → 6판부터 다
 for (const k of ['hp', 'bossHp']) { const f = DIFF[k]; DIFF[k] = w => f(w) * cardEase(w, 'hp') * helpK('hp'); }
-{ const d0 = DIFF.dmg; DIFF.dmg = w => d0(w) * cliffDmg(w) * cardEase(w, 'dmg') * helpK('dmg'); }   // v63 챕터 안 계단: 보통 챕터 2~6의 앞쪽 판은 괴물 피해를 낮췄다가 6판(중간 보스)부터 원래대로
+{ const d0 = DIFF.dmg; DIFF.dmg = w => d0(w) * cliffDmg(w) * cardEase(w, 'dmg') * helpK('dmg') * ((introOf(w) || 0).dmg || 1) * (game.boss && game.boss.alive && !game.boss.mini && w === game.wave ? bossLong('dmg') : 1); }   // v63 챕터 안 계단: 보통 챕터 2~6의 앞쪽 판은 괴물 피해를 낮췄다가 6판(중간 보스)부터 원래대로
 /* 판 보상은 '이번 판에 통과한 판·처치·보스'로만 계산한다. 시작 판 번호만으로는 아무것도 받지 못한다.
    깊은 판일수록 한 칸의 값이 크고, 높은 챕터일수록 스크롤이 많다(높은 챕터를 깨는 편이 이득). 값은 난이도 단계 L 기준 */
 const REWARD = {
@@ -558,7 +584,7 @@ const TIER = {
 /* v103 채점 '첫 보스에서 언제 밟나가 안 읽힌다' → 땅에 있는 챕터 보스는 큰 공격을 마칠 때마다 납작하게 헐떡이며 쉰다(지친 얼굴 · 별 고리 · 꺾쇠, 닿아도 안 다침). 쉰 만큼 다음 공격까지의 뜸(cool)을 줄여 전체 박자는 거의 그대로. ?breathe=old = 예전 */
 const BREATHE = { on: !/[?&]breathe=old/.test(typeof location === 'undefined' ? '' : location.search), sec: .95, after: .3 };
 const STOMP = { small: 1, normal: 3, elite: 5, mini: 18, boss: 45, c1: { mini: 14, boss: 34 } };   // v103 c1 = 챕터 1만: 밟기로 노는 사람이 쏘기보다 30%p 덜 깼다(32 대 62) → 보스를 밟는 보람을 올림(62 대 70)
-const bossStomps = b => { const c = !game.mode && !game.fall && chapterOf(game.wave) === 0 ? STOMP.c1 : STOMP; return b.mini ? Math.max(1, Math.round(c.mini / ((game.minis && game.minis.length) || 1))) : c.boss; };
+const bossStomps = b => { const c = !game.mode && !game.fall && chapterOf(game.wave) === 0 ? STOMP.c1 : STOMP; return b.mini ? Math.max(1, Math.round(c.mini / ((game.minis && game.minis.length) || 1))) : Math.round(c.boss * (1 + (bossLong('hp') - 1) * BOSS_LONG.stomp)); };
 const stompN = e => e.child || e.kind === 'bat' ? STOMP.small : e.elite ? STOMP.elite : STOMP.normal;
 const stompDmg = e => Math.ceil((e.maxHp || e.hp) / stompN(e));
 /* v93(2026-12-23 밤) 밟은 직후 되맞기 고침: 제대로 밟았는데 아직 몸이 겹친 다음 1프레임에 같은 괴물에게 다치던 것(밟기의 14~28%, tools/sim/stomp_repro.py).
@@ -590,7 +616,8 @@ const REC_POWER = [440, 990, 1600, 2020, 2260, 2730, 1800, 2250, 2550, 3050, 375
    hp 암브로시아(fill = 늘어난 만큼 바로 회복) · hebe 헤베의 잔 · hide 두꺼운 가죽 · snack 넥타르 · nike 월계관(웨이브마다) · feast 포식의 제단 · atk = 생존 카드 10종에 붙는 공격력. 주소 ?surv=old = 예전 세기. 장어 모드는 오너 확정 값이라 늘 예전 세기 */
 const SURV_OLD = { hp: .2, fill: 0, hebe: .3, hide: .08, snack: .06, nike: .15, feast: .08, atk: 0 }, SURV_NEW = { hp: .2, fill: 1, hebe: .4, hide: .11, snack: .08, nike: .18, feast: .1, atk: .05 };
 const SURV = { .../[?&]surv=old(?:&|$)/.test(location.search) ? SURV_OLD : SURV_NEW }, surv = () => game.mode === 'eel' ? SURV_OLD : SURV;
-const CARD_K = { chain: .28, chainN: 1, corpse: .18, pierceN: 1, hydra: .1, avatarPct: .35, side: .2, fanIn: .22, fanOut: .16, owl: .24, strike: .85, heavyPct: .25, aresCrit: .12, seek: [36, 70, 120, 180] };   // v67a 카드 숫자 한곳(문구와 같은지 qa_v67a가 본다): 번개 탄 옮겨 가는 피해 · 마리 수, 망자의 폭죽 폭발, 관통 횟수, 히드라 독니, 신의 현현 공격력 %. v67b(오너 '아직 세, 더 낮춰', 31번 문서 2-5) 더 낮추고 세 갈래 양옆 · 부채 안쪽/바깥 · 올빼미 · 낙뢰 · 무거운 일격(+20%로 내리면 발사 간격 +20%와 상쇄돼 이득이 0 → +25% 그대로) · 아레스 치명 · 유도 거리(일반 ~ 전설)도 여기로 모았다
+const CARD_K = { atlas: .4, atlasN: 3, chain: .28, chainN: 1, corpse: .18, pierceN: 1, hydra: .09, avatarPct: .35, side: .2, fanIn: .22, fanOut: .16, owl: .24, strike: .85, heavyPct: .25, aresCrit: .12, seek: [36, 70, 120, 180] };   // v119(오너 '센 카드 3장 조금 너프'): 아틀라스 공중 충전 0.3 → 0.4초 · 탄창 +4 → +3, 독니 10 → 9%. 번개 탄은 다시 재 보니 이미 같은 등급 가운데보다 약해 그대로(출시점검/센카드3장_2026-12-31.md)
+// v67a 카드 숫자 한곳(문구와 같은지 qa_v67a가 본다): 번개 탄 옮겨 가는 피해 · 마리 수, 망자의 폭죽 폭발, 관통 횟수, 히드라 독니, 신의 현현 공격력 %. v67b(오너 '아직 세, 더 낮춰', 31번 문서 2-5) 더 낮추고 세 갈래 양옆 · 부채 안쪽/바깥 · 올빼미 · 낙뢰 · 무거운 일격(+20%로 내리면 발사 간격 +20%와 상쇄돼 이득이 0 → +25% 그대로) · 아레스 치명 · 유도 거리(일반 ~ 전설)도 여기로 모았다
 const CARD_PITY = { after: 4, hero: .12, legend: .05, specialLegendOnly: true };   // v67a 전설 연속 보정은 중간 보스·빛나는 선물에만
 /* v99(2026-12-27 밤, 흐름서 M-44 · 카드 5) 피해 숫자를 또렷하게 — v100(오너 2026-12-28) **c 확정 = 기본**. 비교 주소: ?dmg=old = 예전(v99까지) 모습 · ?dmg=a · ?dmg=b · ?dmg=c(기본과 같음). a = 밝은 겉테 한 겹 더 · b = 크기 · c = 흰 글자 + 뜻은 테 색 + 좌우로 비켜 뜸.
    n 보통 · c 치명/밟기 · h 내가 맞음 · m 피함 = [크기 px, 글자색, 테 색, 테 굵기, 겉테 색, 겉테 굵기]. up = 내가 맞음 · 피함이 시작하는 자리를 더 올리는 px, side = 좌우로 비키는 px, stack = 0.35초 안에 같은 곳에 이어지면 두 개마다 위로 한 칸(px) */

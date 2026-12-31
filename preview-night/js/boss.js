@@ -16,6 +16,7 @@ function startBossIntro() {
   g.state = 'intro'; input.clearAll(); g.camLock = true; g.bossCam = Math.max(0, g.levelH + TILE - view.worldH); g.bullets = [];
   const floorY = g.floorRow * TILE;
   g.boss = { def: b, idx: g.biome.boss, alive: true, x: WORLD_W / 2, y: floorY + b.h + 20, w: b.w, h: b.h, floorY, hp: DIFF.bossHp(g.wave) * b.hpMul, maxHp: DIFF.bossHp(g.wave) * b.hpMul, state: 'intro', t: 0, flash: 0, pop: 0, open: 0, barK: 0, cool: 1, phase: 1, vy: 0, vx: 0, sx: 1, sy: 1, dir: 1, last: '' };
+  g.boss.hp = g.boss.maxHp = g.boss.maxHp * bossLong('hp');   // v119
   // 첫 챕터 보스는 익히는 보스: 체력 0.75배, 공격 박자 0.85배(2026-11-06 봇 대조로 정함)
   if (chapterOf(g.wave) === 0) { g.boss.hp = g.boss.maxHp = g.boss.maxHp * FIRST_BOSS.hp; g.boss.easy = FIRST_BOSS.tempo; }
   for (const n of b.frames) loadImg('m_' + n + '_rg', `assets/mon/rage/${n}.webp`);   // v102 분노 뒤 붉은 몸빛
@@ -120,7 +121,9 @@ function pickAttack(b) {
   if (b.phase === 2 && !b.mini && b.def.p2) for (const k in b.def.p2) w[k] = (w[k] || 0) + b.def.p2[k];
   if (b.def.fury && !b.mini && b.hp < b.maxHp * (b.def.furyAt || FURY.at)) { if (!b.furyN) { b.furyN = 1; b.last = 'fury'; return 'fury'; } if (b.last !== 'fury') w.fury = FURY.w; }   // v97 M-42
   if (miniFury(b) && b.hp < b.maxHp * FURY.mini.at[chapterOf(game.wave)]) { if (!b.furyN) { b.furyN = 1; b.last = 'fury'; return 'fury'; } if (b.last !== 'fury') w.fury = FURY.mini.w[chapterOf(game.wave)]; }   // v98 M-43
-  if (b.mini || game.darkT > 0) delete w.dark; for (const k in w) { if (k === b.last && pool.length) continue; for (let i = 0; i < w[k]; i++) pool.push(k); }
+  if (b.mini || game.darkT > 0) delete w.dark;
+  const S = !b.mini && bossLong('hp') > 1 ? b.seen || (b.seen = {}) : null; if (S) { if (b.last) S[b.last] = 1; if (Object.keys(w).some(k => !S[k])) for (const k in w) if (S[k]) delete w[k]; }   // v119 오래 싸우는 대신 아직 안 보여 준 공격부터(같은 공격 되풀이가 아니라 새 공격을 더 보게)
+  for (const k in w) { if (k === b.last && pool.length) continue; for (let i = 0; i < w[k]; i++) pool.push(k); }
   const a = pool[Math.floor(Math.random() * pool.length)] || 'erupt'; b.last = a; return a;
 }
 function bossShot(x, y, vx, vy, b, gv = 0) { game.ebul.push({ x, y, vx, vy, g: gv, r: 7, dmg: Math.round(22 * DIFF.dmg(game.wave)), t: 0, col: b.def.col[2], ghost: true }); }

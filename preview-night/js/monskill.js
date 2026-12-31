@@ -10,6 +10,7 @@ function decorateWave(R) {
   const rate = Math.min(.95, MON_SKILL_RATE[wi] * easy * (stageOf(g.wave) <= 2 ? chapterOf(g.wave) === 1 ? CLIFF.skill2 : chapterOf(g.wave) === 2 ? CLIFF.skill3 : 1 : 1) * (g.deep ? 1.25 : 1)), er = ELITE.rate[wi] * easy * (g.deep ? 1.8 : 1);
   const N = introOf(g.wave);   // v118 능력도 순서표대로 하나씩
   for (const e of g.enemies) {
+    if (N && !e.still && (N.soft || [N.neu]).includes(e.kind)) e.dmg = Math.round(e.dmg * INTRO.soft);   // v119 처음 보는 괴물은 소개하는 판에서만 덜 아프다
     if (g.deep && !e.still && R() < HARDM.rage) { e.rage = true; e.dmg = Math.round(e.dmg * HARDM.rageDmg); if (e.spd) e.spd *= HARDM.rageSpd; }   // v46 어려움: 분노 개체(붉은 불길, 더 빠르고 아프다)
     const sk = tbl[e.kind]; if (!sk || e.still || N && N.sk && !N.sk.includes(e.kind)) continue;   // 가시 장벽(멈춘 성게)은 그대로 둔다
     if (R() >= (N && easy && e.kind === N.neu ? Math.max(rate, INTRO.neuRate) : rate)) continue;
